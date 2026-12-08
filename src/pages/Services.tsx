@@ -395,7 +395,7 @@ export default function Services() {
             fetchData();
             const actionLink = (purchasedService?.action_link || '').trim();
             if (actionLink) {
-              window.open(/^https?:\\/\\//i.test(actionLink) ? actionLink : 'https://' + actionLink, '_blank');
+              window.open(/^https?:\/\//i.test(actionLink) ? actionLink : 'https://' + actionLink, '_blank');
             } else if (purchasedService) {
               toast.info('Malipo yamekamilika. Huduma yako imefunguliwa; wasiliana na admin kwa maelekezo ya kuitumia.');
             }
