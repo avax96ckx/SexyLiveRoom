@@ -104,7 +104,6 @@ Deno.serve(async (req) => {
     return json({ error: 'Could not store webhook event.' }, 500);
   }
 
-  const eventId = eventKey;
   try {
     if (payload.service !== 'Collection' || payload.type !== 'CHARGE') {
       await admin.from('payment_webhook_events').update({ processed_at: new Date().toISOString() }).eq('event_key', eventKey);
