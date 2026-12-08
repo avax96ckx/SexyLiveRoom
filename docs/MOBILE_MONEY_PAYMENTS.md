@@ -36,5 +36,6 @@ Supabase's standard `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_RO
 - The webhook checks the raw-body HMAC signature and calls an idempotent database function.
 - Only an exact, final successful payment unlocks VIP, Business, Blue Tick or the purchased service.
 - Repeated webhook deliveries cannot approve the same transaction twice.
+- While the checkout is open, the app checks the provider's payment record every 12 seconds as a fallback; it does not create a second charge.
 
 MALIPOPAY collection fees shown in its published docs are 2.5% for mobile-money collections. Settlement timing and eligibility of a personal NMB account must be confirmed with the provider before production use.
