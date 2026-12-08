@@ -196,7 +196,17 @@ Deno.serve(async (req) => {
     const { error: updateError } = await admin.from('transactions')
       .update({ provider_reference: providerReference })
       .eq('payment_reference', customerReference);
-    if (updateError) throw updateError;
+    if (updateError) {
+      // The provider has accepted the collection. Do not tell the payer to retry:
+      // the signed webhook can still match the local customerReference.
+      console.error('Could not save provider reference; awaiting webhook:', updateError.message);
+      return json({
+        ok: true,
+        paymentReference: customerReference,
+        status: 'pending',
+        message: 'Ombi limepokelewa. Tunangoja uthibitisho; usirudie malipo kwa sasa.',
+      }, 202);
+    }
 
     return json({
       ok: true,
