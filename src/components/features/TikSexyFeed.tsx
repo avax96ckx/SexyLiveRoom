@@ -486,19 +486,11 @@ export function FeedItem({
 
     const tryPlay = async () => {
       if (attempt !== playAttemptRef.current) return;
-      // First try with audio (works if user has interacted with page before)
-      vid.muted = false;
-      vid.volume = 1.0;
+      // Muted autoplay is the reliable browser-standard behavior.
+      // Viewers can turn sound on using the visible volume control.
+      vid.muted = true;
+      vid.volume = 1;
       try {
-        await vid.play();
-        if (attempt === playAttemptRef.current) { setPlaying(true); setMuted(false); }
-        return;
-      } catch {
-        // Autoplay blocked with audio - try muted autoplay
-      }
-      // Fallback: muted autoplay
-      try {
-        vid.muted = true;
         await vid.play();
         if (attempt === playAttemptRef.current) { setPlaying(true); setMuted(true); }
       } catch { setPlaying(false); }
@@ -518,11 +510,22 @@ export function FeedItem({
     if (!videoRef.current) return;
     const vid = videoRef.current;
     vid.muted = false;
-    vid.volume = 1.0;
+    vid.volume = 1;
     setMuted(false);
     setUserInteracted(true);
-    // Resume play if paused
     if (vid.paused) vid.play().catch(() => {});
+  };
+
+  const handleToggleMute = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const vid = videoRef.current;
+    if (!vid) return;
+    const nextMuted = !vid.muted;
+    vid.muted = nextMuted;
+    vid.volume = 1;
+    setMuted(nextMuted);
+    setUserInteracted(true);
+    if (vid.paused && isActive) vid.play().then(() => setPlaying(true)).catch(() => {});
   };
 
   const handleTap = (e: React.MouseEvent) => {
@@ -949,6 +952,12 @@ export function FeedItem({
             <Download className="w-7 h-7 text-white" />
             <span className="text-white text-[10px] font-bold drop-shadow-md">Pakua</span>
           </button>
+          {isVideo && (
+            <button data-overlay="true" onClick={handleToggleMute} className="flex flex-col items-center gap-0.5" aria-label={muted ? 'Washa sauti' : 'Zima sauti'}>
+              {muted ? <VolumeX className="w-7 h-7 text-white" /> : <Volume2 className="w-7 h-7 text-white" />}
+              <span className="text-white text-[10px] font-bold drop-shadow-md">{muted ? 'Sauti OFF' : 'Sauti ON'}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1306,7 +1315,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   );
 
   return (
-    <div ref={containerRef} className="flex-1 relative overflow-hidden bg-black">
+    <div ref={containerRef} tabIndex={0} aria-label="TikSexy video feed" className="tiksexy-feed-stage flex-1 relative overflow-hidden bg-black">
       {activePosts.length === 0 ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
           <TikSexyLogo size={64} />
@@ -1318,7 +1327,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
         </div>
       ) : (
         activePosts.map((post, idx) => (
-          <div key={post.id} className="absolute inset-0 transition-transform duration-300"
+          <div key={post.id} className="tiksexy-feed-card absolute inset-0 transition-transform duration-300"
             style={{ transform: `translateY(${(idx - activeIdx) * 100}%)` }}>
             <FeedItem post={post} isActive={idx === activeIdx} onNext={goNext} onPrev={goPrev}
               myProfile={profile} onOpenProfile={onOpenProfile} saveData={saveData} autoSwap={autoSwap} />
