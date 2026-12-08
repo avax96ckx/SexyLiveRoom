@@ -133,11 +133,26 @@ export default function AdminServices() {
   const [paidSvcIds, setPaidSvcIds] = useState<Set<string>>(new Set());
   const [giftModal, setGiftModal] = useState<any | null>(null);
 
-  useEffect(() => { fetchServices(); }, []);
+  useEffect(() => { fetchServices(); }, [user?.id]);
 
   async function fetchServices() {
     const { data } = await supabase.from('services').select('*').eq('type', 'admin_service').eq('is_active', true).order('is_pinned', { ascending: false }).order('display_order').order('created_at', { ascending: false });
-    setServices(data || []);
+    const activeServices = data || [];
+    setServices(activeServices);
+    if (user?.id) {
+      const { data: purchases } = await supabase.from('transactions')
+        .select('plan_name,description')
+        .eq('user_id', user.id)
+        .eq('type', 'admin_service')
+        .eq('status', 'approved');
+      const purchasedNames = new Set((purchases || []).flatMap((purchase: any) => {
+        const name = purchase.plan_name || purchase.description?.replace(/^Huduma:\\s*/, '');
+        return name ? [name] : [];
+      }));
+      setPaidSvcIds(new Set(activeServices.filter((service: any) => purchasedNames.has(service.name)).map((service: any) => service.id)));
+    } else {
+      setPaidSvcIds(new Set());
+    }
     setLoading(false);
   }
 
@@ -202,7 +217,7 @@ export default function AdminServices() {
     if ((profile.balance || 0) < price) { toast.error('Salio halitooshi. Ongeza pesa kwenye Wallet.'); navigate('/wallet'); return; }
     const { error } = await supabase.from('user_profiles').update({ balance: (profile.balance || 0) - price }).eq('id', user.id);
     if (error) { toast.error('Hitilafu ya malipo'); return; }
-    await supabase.from('transactions').insert({ user_id: user.id, amount: price, type: 'admin_service', status: 'approved', description: `Huduma: ${svc.name}` });
+    await supabase.from('transactions').insert({ user_id: user.id, amount: price, type: 'admin_service', status: 'approved', plan_name: svc.name, description: `Huduma: ${svc.name}` });
     // Notify admin
     const { data: adminProf } = await supabase.from('user_profiles').select('id').eq('is_admin', true).limit(1).single();
     if (adminProf) {
