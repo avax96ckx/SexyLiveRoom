@@ -30,8 +30,8 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
       toast.error('Ingia kwenye akaunti kwanza.');
       return;
     }
-    const digits = phone.replace(/\\D/g, '');
-    if (!/^0[67]\\d{8}$/.test(digits) && !/^255[67]\\d{8}$/.test(digits)) {
+    const digits = phone.replace(/\D/g, '');
+    if (!/^0[67]\d{8}$/.test(digits) && !/^255[67]\d{8}$/.test(digits)) {
       toast.error('Weka namba sahihi ya Tanzania, mfano 07XXXXXXXX.');
       return;
     }
