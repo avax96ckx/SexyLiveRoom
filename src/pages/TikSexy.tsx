@@ -124,6 +124,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   async function handleUpload() {
     if (!user || !profile) { navigate('/login'); return; }
     setUploading(true);
+    try {
     const ext = file.name.split('.').pop() || 'mp4';
     const path = `posts/${user.id}/${Date.now()}.${ext}`;
     const mediaUrl = await uploadFile('content', path, file, p => { setProgress(Math.round(p)); setUploadedMB(file.size * p / 100 / 1024 / 1024); });
@@ -151,14 +152,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         audioUrl = await uploadFile('content', audioPath, audioFile);
       } catch {}
     }
-    await supabase.from('content_posts').insert({
+    const { error: postError } = await supabase.from('content_posts').insert({
       type: isVideo ? 'video' : 'malaya', title: title.trim() || undefined,
       media_url: mediaUrl, thumbnail_url: thumbUrl || undefined,
       uploader_id: user.id, is_free: true, price: 0, views: 0,
-      show_in_tiksexy: true,
+      show_in_tiksexy: showInTiksexy,
       source: 'tiksexy',
       audio_url: audioUrl || null,
     } as any).select('id').single();
+    if (postError) throw postError;
 
     // Notify all followers about new upload
     try {
@@ -179,8 +181,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
     } catch {}
 
     setProcessing(false);
-    setDone(true); setUploading(false);
+    setDone(true);
     toast.success('✅ Imepakiwa!');
+    } catch (error: any) {
+      console.error('[TikSexy Upload]', error);
+      setProcessing(false);
+      toast.error(error?.message || 'Upload imeshindwa. Angalia intaneti kisha jaribu tena.');
+    } finally {
+      setUploading(false);
+    }
   }
 
   if (done) return (
@@ -219,6 +228,10 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         )}
         <textarea value={title} onChange={e => setTitle(e.target.value)} placeholder="Andika maelezo ya post yako..." rows={4}
           className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-white text-base outline-none focus:border-primary/60 resize-none" />
+        <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-gray-200">
+          <input type="checkbox" checked={showInTiksexy} onChange={e => setShowInTiksexy(e.target.checked)} className="h-4 w-4 accent-pink-500" />
+          <span>Onyesha post hii kwenye TikSexy feed</span>
+        </label>
         {/* Mute + Add Music — WORKING implementation */}
         {isVideo && (
           <div className="flex gap-2">
