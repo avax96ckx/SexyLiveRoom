@@ -10,7 +10,7 @@ import { PlanPickerModal } from '@/pages/Services';
 import { useMediaViewer } from '@/components/features/GlobalMediaViewer';
 import { useApp } from '@/contexts/AppContext';
 
-const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
+const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/i;
 
 // ─── LocalStorage Message Cache (survives navigation) ───────────────────────
 const MSG_CACHE_KEY = 'slr_msg_cache_v2';
@@ -396,6 +396,8 @@ export default function SexyRoom() {
   const [searchParams] = useSearchParams();
   const { user, profile } = useAuth();
   // Load cached messages immediately so they survive navigation
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>(() => {
     const cached = loadMsgCache();
     return cached.length > 0 ? cached : [];
@@ -461,6 +463,9 @@ export default function SexyRoom() {
   const holdFired = useRef(false);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const userIdRef = useRef<string | null>(user?.id || null);
+  userIdRef.current = user?.id || null;
+  const olderMessagesRef = useRef<RoomMessage[]>([]);
   const fetchInProgressRef = useRef(false);
   const hasLoadedMessagesRef = useRef(false);
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
@@ -508,7 +513,7 @@ export default function SexyRoom() {
         .select('content, user_id')
         .eq('media_type', 'typing')
         .gte('created_at', since)
-        .neq('user_id', user?.id || '')
+        .neq('user_id', userIdRef.current || '')
         .order('created_at', { ascending: false });
       if (!data) return;
       // Deduplicate by user_id and collect usernames
@@ -617,10 +622,11 @@ export default function SexyRoom() {
       );
 
       // Supabase returns newest first; the room renders oldest-to-newest.
+      setHasMoreMessages((data || []).length === 200);
       const msgs = (filtered as RoomMessage[]).reverse();
       const knownIds = knownMessageIdsRef.current;
       const trulyNew = hasLoadedMessagesRef.current
-        ? msgs.filter(m => !knownIds.has(m.id) && m.user_id !== user?.id && !playedMsgIds.current.has(m.id))
+        ? msgs.filter(m => !knownIds.has(m.id) && m.user_id !== userIdRef.current && !playedMsgIds.current.has(m.id))
         : [];
 
       if (trulyNew.length > 0) {
@@ -644,7 +650,11 @@ export default function SexyRoom() {
         )
       );
 
-      const merged = [...msgs, ...cachedPending].sort(
+      const mergedById = new Map<string, RoomMessage>();
+      [...olderMessagesRef.current, ...msgs, ...cachedPending].forEach(message => {
+        mergedById.set(message.id, message as RoomMessage);
+      });
+      const merged = Array.from(mergedById.values()).sort(
         (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       );
       setMessages(merged);
@@ -660,6 +670,62 @@ export default function SexyRoom() {
       console.error('SexyRoom messages fetch failed:', error);
     } finally {
       fetchInProgressRef.current = false;
+    }
+  }
+
+  async function loadOlderMessages() {
+    if (loadingOlderMessages || !hasMoreMessages) return;
+    const visibleMessages = [...olderMessagesRef.current, ...messages]
+      .filter(message => !String(message.id).startsWith('optimistic_'))
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const oldest = visibleMessages[0];
+    if (!oldest) { setHasMoreMessages(false); return; }
+
+    setLoadingOlderMessages(true);
+    try {
+      const cursorTime = oldest.created_at;
+      const cursorId = oldest.id;
+      const { data, error } = await supabase
+        .from('room_messages')
+        .select('*, user:user_id(id,username,avatar_url,blue_tick,is_vip,is_business,is_admin)')
+        .eq('is_deleted', false)
+        .or(`created_at.lt.${cursorTime},and(created_at.eq.${cursorTime},id.lt.${cursorId})`)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(200);
+      if (error) throw error;
+
+      const older = ((data || []).filter((m: any) =>
+        m.media_type !== 'signal' &&
+        m.media_type !== 'webrtc_signal' &&
+        m.media_type !== 'typing' &&
+        !String(m.content || '').startsWith('{"type":"viewer') &&
+        !String(m.content || '').startsWith('{"type":"host') &&
+        !String(m.content || '').startsWith('{"type":"ice') &&
+        !String(m.content || '').startsWith('{"type":"offer') &&
+        !String(m.content || '').startsWith('{"type":"answer') &&
+        !String(m.content || '').startsWith('{"type":"cohost') &&
+        !String(m.content || '').startsWith('{"type":"end')
+      ) as RoomMessage[]).reverse();
+
+      const olderById = new Map<string, RoomMessage>();
+      [...older, ...olderMessagesRef.current].forEach(message => olderById.set(message.id, message));
+      olderMessagesRef.current = Array.from(olderById.values()).sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      setHasMoreMessages((data || []).length === 200);
+      setMessages(prev => {
+        const all = new Map<string, RoomMessage>();
+        [...olderMessagesRef.current, ...prev].forEach(message => all.set(message.id, message));
+        return Array.from(all.values()).sort(
+          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+      });
+    } catch (error) {
+      console.error('SexyRoom older messages fetch failed:', error);
+      toast.error('Imeshindwa kupakia ujumbe wa zamani. Jaribu tena.');
+    } finally {
+      setLoadingOlderMessages(false);
     }
   }
 
@@ -1027,6 +1093,15 @@ export default function SexyRoom() {
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-2 space-y-1" style={{ paddingTop: '72px', paddingBottom: '8px' }}>
+        {hasMoreMessages && (
+          <div className="flex justify-center py-3">
+            <button type="button" onClick={loadOlderMessages} disabled={loadingOlderMessages}
+              className="px-4 py-2 rounded-full text-xs font-semibold text-white/80 disabled:opacity-50"
+              style={{ background: 'rgba(255,20,147,0.16)', border: '1px solid rgba(255,20,147,0.28)' }}>
+              {loadingOlderMessages ? 'Inapakia ujumbe...' : 'Pakia ujumbe wa zamani'}
+            </button>
+          </div>
+        )}
         {messages.map(msg => {
           const isOwn = msg.user_id === user?.id;
           const msgUser = msg.user as UserProfile;
