@@ -1366,7 +1366,7 @@ export default function LiveStream() {
   }, [id, user?.id, isHost, isGuest, reqSent]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col overflow-hidden select-none"
+    <div className="slr-live-room fixed inset-0 z-50 bg-black flex flex-col overflow-hidden select-none"
       style={{ fontFamily: 'system-ui' }} onClick={handleScreenTap}>
 
       {/* ── VIDEO AREA ── z-0, UI overlay z-30 always on top */}
