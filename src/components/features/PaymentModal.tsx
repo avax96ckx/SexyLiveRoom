@@ -63,6 +63,14 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
     let attempts = 0;
 
     const checkStatus = async () => {
+      attempts += 1;
+      if (attempts % 4 === 0) {
+        // Provider status checks are deliberately spaced 12 seconds apart.
+        await supabase.functions.invoke('reconcile-mobile-money-payment', {
+          body: { paymentReference },
+        }).catch(() => undefined);
+      }
+
       const { data, error } = await supabase.from('transactions')
         .select('status')
         .eq('payment_reference', paymentReference)
@@ -81,8 +89,7 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
         return;
       }
 
-      attempts += 1;
-      if (attempts < 30) {
+      if (attempts < 100) {
         timer = setTimeout(checkStatus, 3000);
       } else {
         setMessage('Bado tunasubiri uthibitisho. Usitume ombi jipya kwa muamala huohuo; bonyeza Angalia tena baada ya muda mfupi.');
@@ -101,9 +108,9 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
     setPollAttempt((value) => value + 1);
   }
 
-  async function closeAfterSuccess() {
-    await refreshProfile();
+  function closeAfterSuccess() {
     onSuccess?.();
+    void refreshProfile();
     onClose();
   }
 
