@@ -280,7 +280,7 @@ export default function LiveSetup() {
   const currentPreset = QUALITY_PRESETS.find(p => p.id === selectedQuality)!;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col overflow-hidden" style={{ fontFamily: 'system-ui' }}>
+    <div className="slr-live-setup fixed inset-0 z-50 bg-black flex flex-col overflow-hidden" style={{ fontFamily: 'system-ui' }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-2 flex-shrink-0 z-10 relative">
         <button onClick={() => { streamRef.current?.getTracks().forEach(t => t.stop()); navigate(-1); }}
           className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center backdrop-blur-md">
@@ -294,7 +294,7 @@ export default function LiveSetup() {
 
       <div className="flex-1 overflow-y-auto">
         {/* Camera Preview */}
-        <div className="mx-4 mb-3 rounded-3xl overflow-hidden bg-[#0a0a0a] border border-white/10 relative"
+        <div className="slr-live-camera-preview mx-4 mb-3 rounded-3xl overflow-hidden bg-[#0a0a0a] border border-white/10 relative"
           style={{ aspectRatio: previewAspect, maxHeight: showPreview ? '45vh' : '0px', transition: 'max-height 0.3s ease', minHeight: showPreview ? '180px' : '0px' }}>
           <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 w-full h-full"
             style={{ objectFit: 'contain', transform: mirrorMode && facing === 'user' ? 'scaleX(-1)' : 'none', filter: fullFilter }} />

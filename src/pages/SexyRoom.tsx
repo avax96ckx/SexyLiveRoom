@@ -10,7 +10,7 @@ import { PlanPickerModal } from '@/pages/Services';
 import { useMediaViewer } from '@/components/features/GlobalMediaViewer';
 import { useApp } from '@/contexts/AppContext';
 
-const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
+const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/i;
 
 // ─── LocalStorage Message Cache (survives navigation) ───────────────────────
 const MSG_CACHE_KEY = 'slr_msg_cache_v2';
@@ -396,6 +396,8 @@ export default function SexyRoom() {
   const [searchParams] = useSearchParams();
   const { user, profile } = useAuth();
   // Load cached messages immediately so they survive navigation
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [messages, setMessages] = useState<RoomMessage[]>(() => {
     const cached = loadMsgCache();
     return cached.length > 0 ? cached : [];
@@ -461,7 +463,12 @@ export default function SexyRoom() {
   const holdFired = useRef(false);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const lastMsgCount = useRef(0);
+  const userIdRef = useRef<string | null>(user?.id || null);
+  userIdRef.current = user?.id || null;
+  const olderMessagesRef = useRef<RoomMessage[]>([]);
+  const fetchInProgressRef = useRef(false);
+  const hasLoadedMessagesRef = useRef(false);
+  const knownMessageIdsRef = useRef<Set<string>>(new Set());
   const playedMsgIds = useRef<Set<string>>(new Set());
   const settingsRef = useRef<AppSettings>({});
   const swipeStartX = useRef<Record<string, number>>({});
@@ -506,7 +513,7 @@ export default function SexyRoom() {
         .select('content, user_id')
         .eq('media_type', 'typing')
         .gte('created_at', since)
-        .neq('user_id', user?.id || '')
+        .neq('user_id', userIdRef.current || '')
         .order('created_at', { ascending: false });
       if (!data) return;
       // Deduplicate by user_id and collect usernames
@@ -587,52 +594,139 @@ export default function SexyRoom() {
   }
 
   async function fetchMessages(scrollToBottom = true) {
-    const { data } = await supabase
-      .from('room_messages')
-      .select('*, user:user_id(id,username,avatar_url,blue_tick,is_vip,is_business,is_admin)')
-      .eq('is_deleted', false)
-      .order('created_at').limit(200);
-    const filtered = (data || []).filter((m: any) =>
-      m.media_type !== 'signal' &&
-      m.media_type !== 'webrtc_signal' &&
-      m.media_type !== 'typing' &&
-      !String(m.content || '').startsWith('{"type":"viewer') &&
-      !String(m.content || '').startsWith('{"type":"host') &&
-      !String(m.content || '').startsWith('{"type":"ice') &&
-      !String(m.content || '').startsWith('{"type":"offer') &&
-      !String(m.content || '').startsWith('{"type":"answer') &&
-      !String(m.content || '').startsWith('{"type":"cohost') &&
-      !String(m.content || '').startsWith('{"type":"end')
-    );
-    const msgs = filtered as RoomMessage[];
-    if (lastMsgCount.current > 0 && msgs.length > lastMsgCount.current) {
-      const newMsgs = msgs.slice(lastMsgCount.current);
-      const trulyNew = newMsgs.filter(m => m.user_id !== user?.id && !playedMsgIds.current.has(m.id));
+    // Prevent overlapping polling requests from racing and replacing newer messages.
+    if (fetchInProgressRef.current) return;
+    fetchInProgressRef.current = true;
+    try {
+      const { data, error } = await supabase
+        .from('room_messages')
+        .select('*, user:user_id(id,username,avatar_url,blue_tick,is_vip,is_business,is_admin)')
+        .eq('is_deleted', false)
+        // Fetch the newest 200 rows, not the first 200 rows ever created.
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(200);
+
+      if (error) throw error;
+
+      const filtered = (data || []).filter((m: any) =>
+        m.media_type !== 'signal' &&
+        m.media_type !== 'webrtc_signal' &&
+        m.media_type !== 'typing' &&
+        !String(m.content || '').startsWith('{"type":"viewer') &&
+        !String(m.content || '').startsWith('{"type":"host') &&
+        !String(m.content || '').startsWith('{"type":"ice') &&
+        !String(m.content || '').startsWith('{"type":"offer') &&
+        !String(m.content || '').startsWith('{"type":"answer') &&
+        !String(m.content || '').startsWith('{"type":"cohost') &&
+        !String(m.content || '').startsWith('{"type":"end')
+      );
+
+      // Supabase returns newest first; the room renders oldest-to-newest.
+      setHasMoreMessages((data || []).length === 200);
+      const msgs = (filtered as RoomMessage[]).reverse();
+      const knownIds = knownMessageIdsRef.current;
+      const trulyNew = hasLoadedMessagesRef.current
+        ? msgs.filter(m => !knownIds.has(m.id) && m.user_id !== userIdRef.current && !playedMsgIds.current.has(m.id))
+        : [];
+
       if (trulyNew.length > 0) {
         playSound('sound_sexyroom', settingsRef.current);
         trulyNew.forEach(m => playedMsgIds.current.add(m.id));
         if (playedMsgIds.current.size > 500) {
-          const arr = Array.from(playedMsgIds.current);
-          playedMsgIds.current = new Set(arr.slice(-200));
+          playedMsgIds.current = new Set(Array.from(playedMsgIds.current).slice(-200));
         }
       }
-      if (scrollToBottom) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+
+      knownMessageIdsRef.current = new Set(msgs.map(m => m.id));
+      hasLoadedMessagesRef.current = true;
+
+      // Remove optimistic cache rows that have now been confirmed by the database.
+      cleanMsgCache(msgs);
+      const cachedPending = loadMsgCache().filter(opt =>
+        !msgs.some(real =>
+          real.user_id === opt.user_id &&
+          real.content === opt.content &&
+          Math.abs(new Date(real.created_at).getTime() - new Date(opt.created_at).getTime()) < 30000
+        )
+      );
+
+      const mergedById = new Map<string, RoomMessage>();
+      [...olderMessagesRef.current, ...msgs, ...cachedPending].forEach(message => {
+        mergedById.set(message.id, message as RoomMessage);
+      });
+      const merged = Array.from(mergedById.values()).sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      setMessages(merged);
+
+      // Keep the view pinned only when requested or when the reader was already near the bottom.
+      const list = bottomRef.current?.parentElement;
+      const wasNearBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 140;
+      if (scrollToBottom || (trulyNew.length > 0 && wasNearBottom)) {
+        requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      }
+    } catch (error) {
+      // Keep the last good message list visible if a poll temporarily fails.
+      console.error('SexyRoom messages fetch failed:', error);
+    } finally {
+      fetchInProgressRef.current = false;
     }
-    lastMsgCount.current = msgs.length;
-    // Merge: keep optimistic messages that don't yet have a real match
-    // Clean cache of messages now confirmed in DB
-    cleanMsgCache(msgs);
-    // Merge: real DB messages + any still-pending cached messages
-    const cachedPending = loadMsgCache().filter(opt =>
-      !msgs.some(real =>
-        real.user_id === opt.user_id &&
-        real.content === opt.content &&
-        Math.abs(new Date(real.created_at).getTime() - new Date(opt.created_at).getTime()) < 30000
-      )
-    );
-    setMessages([...msgs, ...cachedPending]);
-    if (scrollToBottom) {
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+  }
+
+  async function loadOlderMessages() {
+    if (loadingOlderMessages || !hasMoreMessages) return;
+    const visibleMessages = [...olderMessagesRef.current, ...messages]
+      .filter(message => !String(message.id).startsWith('optimistic_'))
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    const oldest = visibleMessages[0];
+    if (!oldest) { setHasMoreMessages(false); return; }
+
+    setLoadingOlderMessages(true);
+    try {
+      const cursorTime = oldest.created_at;
+      const cursorId = oldest.id;
+      const { data, error } = await supabase
+        .from('room_messages')
+        .select('*, user:user_id(id,username,avatar_url,blue_tick,is_vip,is_business,is_admin)')
+        .eq('is_deleted', false)
+        .or(`created_at.lt.${cursorTime},and(created_at.eq.${cursorTime},id.lt.${cursorId})`)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(200);
+      if (error) throw error;
+
+      const older = ((data || []).filter((m: any) =>
+        m.media_type !== 'signal' &&
+        m.media_type !== 'webrtc_signal' &&
+        m.media_type !== 'typing' &&
+        !String(m.content || '').startsWith('{"type":"viewer') &&
+        !String(m.content || '').startsWith('{"type":"host') &&
+        !String(m.content || '').startsWith('{"type":"ice') &&
+        !String(m.content || '').startsWith('{"type":"offer') &&
+        !String(m.content || '').startsWith('{"type":"answer') &&
+        !String(m.content || '').startsWith('{"type":"cohost') &&
+        !String(m.content || '').startsWith('{"type":"end')
+      ) as RoomMessage[]).reverse();
+
+      const olderById = new Map<string, RoomMessage>();
+      [...older, ...olderMessagesRef.current].forEach(message => olderById.set(message.id, message));
+      olderMessagesRef.current = Array.from(olderById.values()).sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      setHasMoreMessages((data || []).length === 200);
+      setMessages(prev => {
+        const all = new Map<string, RoomMessage>();
+        [...olderMessagesRef.current, ...prev].forEach(message => all.set(message.id, message));
+        return Array.from(all.values()).sort(
+          (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+      });
+    } catch (error) {
+      console.error('SexyRoom older messages fetch failed:', error);
+      toast.error('Imeshindwa kupakia ujumbe wa zamani. Jaribu tena.');
+    } finally {
+      setLoadingOlderMessages(false);
     }
   }
 
@@ -640,10 +734,14 @@ export default function SexyRoom() {
 
   async function sendMessage() {
     if (!user || !profile) { navigate('/login'); return; }
-    const hasMedia = selectedFiles.length > 0;
+    const filesToSend = [...selectedFiles];
+    const hasMedia = filesToSend.length > 0;
     const trimmedText = text.trim();
     const hasContent = trimmedText.length > 0;
+    const originalReplyTo = replyTo;
+    const originalViewOnce = viewOnce;
     if (!hasMedia && !hasContent) return;
+    if (sending) return;
 
     if (!isPrivileged) {
       if (hasMedia) { showRestriction('Kutuma picha/video unahitaji VIP au Business Account'); return; }
@@ -660,134 +758,148 @@ export default function SexyRoom() {
     setUploadProgress(0);
     setUploadedMB(0);
     setTotalUploadMB(0);
-
-    // Optimistic update: show message immediately + cache it in localStorage (survives navigation)
-    if (!hasMedia && hasContent && user && profile) {
-      const optimisticMsg: RoomMessage = {
-        id: `optimistic_${Date.now()}`,
-        user_id: user.id,
-        content: trimmedText,
-        media_url: null,
-        media_type: null,
-        reply_to: replyTo?.id || null,
-        reactions: {},
-        is_deleted: false,
-        created_at: new Date().toISOString(),
-        user: profile as any,
-      } as any;
-      // Add to localStorage cache so message persists if user navigates away and returns
-      addMsgToCache(optimisticMsg);
-      setMessages(prev => [...prev, optimisticMsg]);
-      setText('');
-      setReplyTo(null);
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 30);
-    }
+    let optimisticMessageId: string | null = null;
 
     try {
-      const { uploadFile } = await import('@/lib/supabase');
+      if (!hasMedia && hasContent) {
+        optimisticMessageId = `optimistic_${Date.now()}`;
+        const optimisticMsg: RoomMessage = {
+          id: optimisticMessageId,
+          user_id: user.id,
+          content: trimmedText,
+          media_url: null,
+          media_type: null,
+          reply_to: originalReplyTo?.id || null,
+          reactions: {},
+          is_deleted: false,
+          created_at: new Date().toISOString(),
+          user: profile as any,
+        } as any;
+        setMessages(prev => [...prev, optimisticMsg]);
+        setText('');
+        setReplyTo(null);
+        requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+      }
 
       if (hasMedia) {
         const uploadedUrls: string[] = [];
         let thumbUrl = '';
-
-        // Compress images first, then calculate total size
         const processedFiles: File[] = [];
-        for (const file of selectedFiles) {
-          const processed = file.type.startsWith('image') ? await compressImageFile(file) : file;
-          processedFiles.push(processed);
+        for (const file of filesToSend) {
+          processedFiles.push(file.type.startsWith('image') ? await compressImageFile(file) : file);
         }
 
-        const totalSize = processedFiles.reduce((s, f) => s + f.size, 0);
+        const totalSize = processedFiles.reduce((sum, file) => sum + file.size, 0);
         setTotalUploadMB(totalSize / 1024 / 1024);
         setUploadSpeedMBs(0);
         uploadSpeedRef.current = { bytes: 0, time: Date.now() };
         let uploadedSoFar = 0;
 
+        const { uploadFile } = await import('@/lib/supabase');
         for (let i = 0; i < processedFiles.length; i++) {
           const file = processedFiles[i];
           const ext = file.name.split('.').pop() || 'jpg';
           const path = `room/${user.id}/${Date.now()}_${i}.${ext}`;
-          try {
-            const fileStartBytes = uploadedSoFar;
-            const url = await uploadFile('room-media', path, file, (pct) => {
-              const bytesThisFile = file.size * pct / 100;
-              const totalDone = fileStartBytes + bytesThisFile;
-              setUploadProgress(Math.round(totalDone / Math.max(totalSize, 1) * 100));
-              setUploadedMB(totalDone / 1024 / 1024);
-              // Calculate speed
-              const now = Date.now();
-              const elapsed = (now - uploadSpeedRef.current.time) / 1000;
-              if (elapsed >= 0.5) {
-                const bytesDelta = totalDone - uploadSpeedRef.current.bytes;
-                const speed = bytesDelta / elapsed / 1024 / 1024;
-                setUploadSpeedMBs(Math.max(0, speed));
-                uploadSpeedRef.current = { bytes: totalDone, time: now };
-              }
-            });
-            uploadedSoFar += file.size;
-            uploadedUrls.push(url);
-            // Auto-generate thumbnail for first video
-            if (!thumbUrl && file.type.startsWith('video')) {
-              try {
-                const { generateVideoThumbnail } = await import('@/lib/generateThumbnail');
-                const blob = await generateVideoThumbnail(file);
-                if (blob) {
-                  const thumbFile = new File([blob], `thumb_${Date.now()}.jpg`, { type: 'image/jpeg' });
-                  thumbUrl = await uploadFile('room-media', `room/${user.id}/thumb_${Date.now()}.jpg`, thumbFile);
-                }
-              } catch {}
+          const fileStartBytes = uploadedSoFar;
+          const url = await uploadFile('room-media', path, file, (pct) => {
+            const bytesThisFile = file.size * pct / 100;
+            const totalDone = fileStartBytes + bytesThisFile;
+            setUploadProgress(Math.round(totalDone / Math.max(totalSize, 1) * 100));
+            setUploadedMB(totalDone / 1024 / 1024);
+            const now = Date.now();
+            const elapsed = (now - uploadSpeedRef.current.time) / 1000;
+            if (elapsed >= 0.5) {
+              const bytesDelta = totalDone - uploadSpeedRef.current.bytes;
+              setUploadSpeedMBs(Math.max(0, bytesDelta / elapsed / 1024 / 1024));
+              uploadSpeedRef.current = { bytes: totalDone, time: now };
             }
-          } catch { toast.error(`Hitilafu ya kupakia faili ${i + 1}`); }
+          });
+          uploadedSoFar += file.size;
+          uploadedUrls.push(url);
+
+          if (!thumbUrl && file.type.startsWith('video')) {
+            try {
+              const { generateVideoThumbnail } = await import('@/lib/generateThumbnail');
+              const blob = await generateVideoThumbnail(file);
+              if (blob) {
+                const thumbFile = new File([blob], `thumb_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                thumbUrl = await uploadFile('room-media', `room/${user.id}/thumb_${Date.now()}.jpg`, thumbFile);
+              }
+            } catch (thumbnailError) {
+              console.warn('SexyRoom thumbnail generation failed:', thumbnailError);
+            }
+          }
         }
 
-        if (uploadedUrls.length > 0) {
-          const firstFile = processedFiles[0];
-          const isVideo = selectedFiles[0].type.startsWith('video');
-          const isAudio = selectedFiles[0].type.startsWith('audio');
-          const mediaType = isAudio ? 'audio' : isVideo ? 'video' : 'image';
-
-          // Optimistic update for media - show immediately before DB confirm
-          const optimisticMediaMsg: any = {
-            id: `optimistic_media_${Date.now()}`,
-            user_id: user.id,
-            content: trimmedText || null,
-            media_url: uploadedUrls[0],
-            media_urls: uploadedUrls,
-            media_type: mediaType,
-            reply_to: replyTo?.id || null,
-            reactions: {},
-            is_deleted: false,
-            created_at: new Date().toISOString(),
-            user: profile,
-            thumbnail_url: thumbUrl || null,
-            view_once: viewOnce,
-            view_once_opened: false,
-          };
-          addMsgToCache(optimisticMediaMsg);
-          setMessages(prev => [...prev, optimisticMediaMsg]);
-          setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 30);
-
-          await supabase.from('room_messages').insert({
-            user_id: user.id, content: trimmedText || null,
-            media_url: uploadedUrls[0], media_urls: uploadedUrls,
-            media_type: mediaType,
-            reply_to: replyTo?.id,
-            view_once: viewOnce,
-            ...(thumbUrl ? { thumbnail_url: thumbUrl } : {}),
-          } as any);
+        if (uploadedUrls.length !== processedFiles.length) {
+          throw new Error('Baadhi ya faili hazikupakiwa. Jaribu tena.');
         }
-        // Clear files BEFORE fetchMessages
-        setSelectedFiles([]);
+
+        const isVideo = filesToSend[0].type.startsWith('video');
+        const isAudio = filesToSend[0].type.startsWith('audio');
+        const mediaType = isAudio ? 'audio' : isVideo ? 'video' : 'image';
+        optimisticMessageId = `optimistic_media_${Date.now()}`;
+        const optimisticMediaMsg: any = {
+          id: optimisticMessageId,
+          user_id: user.id,
+          content: trimmedText || null,
+          media_url: uploadedUrls[0],
+          media_urls: uploadedUrls,
+          media_type: mediaType,
+          reply_to: originalReplyTo?.id || null,
+          reactions: {},
+          is_deleted: false,
+          created_at: new Date().toISOString(),
+          user: profile,
+          thumbnail_url: thumbUrl || null,
+          view_once: originalViewOnce,
+          view_once_opened: false,
+        };
+        setMessages(prev => [...prev, optimisticMediaMsg]);
+        requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+
+        const { error: insertError } = await supabase.from('room_messages').insert({
+          user_id: user.id,
+          content: trimmedText || null,
+          media_url: uploadedUrls[0],
+          media_urls: uploadedUrls,
+          media_type: mediaType,
+          reply_to: originalReplyTo?.id || null,
+          view_once: originalViewOnce,
+          ...(thumbUrl ? { thumbnail_url: thumbUrl } : {}),
+        } as any);
+        if (insertError) throw insertError;
       } else {
-        await supabase.from('room_messages').insert({ user_id: user.id, content: trimmedText, reply_to: replyTo?.id });
-        setText(''); setReplyTo(null);
+        const { error: insertError } = await supabase.from('room_messages').insert({
+          user_id: user.id,
+          content: trimmedText,
+          reply_to: originalReplyTo?.id || null,
+        });
+        if (insertError) throw insertError;
       }
 
-      setUploadProgress(0); setUploadedMB(0); setTotalUploadMB(0); setViewOnce(false); setUploadSpeedMBs(0);
+      // Only clear the composer after the database confirms the message.
+      setText('');
+      setReplyTo(null);
+      if (hasMedia) setSelectedFiles([]);
+      setUploadProgress(0);
+      setUploadedMB(0);
+      setTotalUploadMB(0);
+      setViewOnce(false);
+      setUploadSpeedMBs(0);
       await fetchMessages(true);
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
-    } catch { toast.error('Imeshindwa kutuma'); }
-    finally { setSending(false); }
+      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }));
+    } catch (error: any) {
+      if (optimisticMessageId) {
+        setMessages(prev => prev.filter(message => message.id !== optimisticMessageId));
+      }
+      if (!hasMedia && hasContent) setText(current => current || trimmedText);
+      if (originalReplyTo) setReplyTo(current => current || originalReplyTo);
+      console.error('SexyRoom send message failed:', error);
+      toast.error(error?.message || 'Imeshindwa kutuma ujumbe. Hakikisha intaneti ipo kisha jaribu tena.');
+    } finally {
+      setSending(false);
+    }
   }
 
   const isRecordingRef = useRef(false);
@@ -982,6 +1094,15 @@ export default function SexyRoom() {
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-2 space-y-1" style={{ paddingTop: '72px', paddingBottom: '8px' }}>
+        {hasMoreMessages && (
+          <div className="flex justify-center py-3">
+            <button type="button" onClick={loadOlderMessages} disabled={loadingOlderMessages}
+              className="px-4 py-2 rounded-full text-xs font-semibold text-white/80 disabled:opacity-50"
+              style={{ background: 'rgba(255,20,147,0.16)', border: '1px solid rgba(255,20,147,0.28)' }}>
+              {loadingOlderMessages ? 'Inapakia ujumbe...' : 'Pakia ujumbe wa zamani'}
+            </button>
+          </div>
+        )}
         {messages.map(msg => {
           const isOwn = msg.user_id === user?.id;
           const msgUser = msg.user as UserProfile;

@@ -215,7 +215,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
               </button>
             </div>
           ) : (
-            <div className="px-4 pt-3 pb-6">
+            <div className="tik-live-content px-4 pt-3 pb-6">
               {/* Featured first live */}
               {filtered[0] && (
                 <button
@@ -270,7 +270,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
               )}
 
               {/* Grid for remaining live sessions */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="tik-live-grid grid grid-cols-2 gap-3">
                 {filtered.slice(1).map(s => (
                   <div
                     key={s.id}

@@ -124,6 +124,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   async function handleUpload() {
     if (!user || !profile) { navigate('/login'); return; }
     setUploading(true);
+    try {
     const ext = file.name.split('.').pop() || 'mp4';
     const path = `posts/${user.id}/${Date.now()}.${ext}`;
     const mediaUrl = await uploadFile('content', path, file, p => { setProgress(Math.round(p)); setUploadedMB(file.size * p / 100 / 1024 / 1024); });
@@ -151,14 +152,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         audioUrl = await uploadFile('content', audioPath, audioFile);
       } catch {}
     }
-    await supabase.from('content_posts').insert({
+    const { error: postError } = await supabase.from('content_posts').insert({
       type: isVideo ? 'video' : 'malaya', title: title.trim() || undefined,
       media_url: mediaUrl, thumbnail_url: thumbUrl || undefined,
       uploader_id: user.id, is_free: true, price: 0, views: 0,
-      show_in_tiksexy: true,
+      show_in_tiksexy: showInTiksexy,
       source: 'tiksexy',
       audio_url: audioUrl || null,
     } as any).select('id').single();
+    if (postError) throw postError;
 
     // Notify all followers about new upload
     try {
@@ -179,8 +181,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
     } catch {}
 
     setProcessing(false);
-    setDone(true); setUploading(false);
+    setDone(true);
     toast.success('✅ Imepakiwa!');
+    } catch (error: any) {
+      console.error('[TikSexy Upload]', error);
+      setProcessing(false);
+      toast.error(error?.message || 'Upload imeshindwa. Angalia intaneti kisha jaribu tena.');
+    } finally {
+      setUploading(false);
+    }
   }
 
   if (done) return (
@@ -219,6 +228,10 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         )}
         <textarea value={title} onChange={e => setTitle(e.target.value)} placeholder="Andika maelezo ya post yako..." rows={4}
           className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-white text-base outline-none focus:border-primary/60 resize-none" />
+        <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-gray-200">
+          <input type="checkbox" checked={showInTiksexy} onChange={e => setShowInTiksexy(e.target.checked)} className="h-4 w-4 accent-pink-500" />
+          <span>Onyesha post hii kwenye TikSexy feed</span>
+        </label>
         {/* Mute + Add Music — WORKING implementation */}
         {isVideo && (
           <div className="flex gap-2">
@@ -438,7 +451,7 @@ function TikSexyInbox() {
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 function TikBottomNav({ activeTab, onTab, liveBadge, inboxBadge, profileBadge }: { activeTab: string; onTab: (t: string) => void; liveBadge?: number; inboxBadge?: number; profileBadge?: number }) {
   return (
-    <div className="flex-shrink-0 flex items-center justify-around bg-black border-t border-white/10 h-14 px-2">
+    <div className="tiksexy-mobile-nav flex-shrink-0 flex items-center justify-around bg-black border-t border-white/10 h-14 px-2">
       {[
         { key: 'home', Icon: Home, label: 'home', badge: 0 },
         { key: 'live', Icon: Radio, label: 'live', badge: liveBadge || 0 },
@@ -469,6 +482,33 @@ function TikBottomNav({ activeTab, onTab, liveBadge, inboxBadge, profileBadge }:
         </button>
       ))}
     </div>
+  );
+}
+
+// ─── Desktop navigation: TikTok-style left rail ──────────────────────────────
+function TikSexyDesktopNav({ activeTab, onTab }: { activeTab: string; onTab: (tab: string) => void }) {
+  const items = [
+    { key: 'home', Icon: Home, label: 'Kwako' },
+    { key: 'live', Icon: Radio, label: 'LIVE' },
+    { key: 'upload', Icon: Plus, label: 'Pakia' },
+    { key: 'inbox', Icon: MessageCircle, label: 'Inbox' },
+    { key: 'profile', Icon: User, label: 'Wasifu' },
+  ];
+  return (
+    <aside className="tiksexy-desktop-nav" aria-label="TikSexy navigation">
+      <div className="tiksexy-desktop-brand"><TikSexyLogo size={36} /><span>TikSexy</span></div>
+      <nav className="tiksexy-desktop-links">
+        {items.map(({ key, Icon, label }) => (
+          <button key={key} type="button" onClick={() => onTab(key)}
+            className={`tiksexy-desktop-link ${activeTab === key ? 'is-active' : ''} ${key === 'upload' ? 'is-upload' : ''}`}
+            aria-current={activeTab === key ? 'page' : undefined}>
+            <Icon size={key === 'upload' ? 23 : 22} strokeWidth={activeTab === key ? 2.6 : 2} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="tiksexy-desktop-footer">SEXY LIVE ROOM</div>
+    </aside>
   );
 }
 
@@ -636,10 +676,12 @@ export default function TikSexy() {
       : 'flex-1 flex flex-col overflow-hidden';
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-black" style={{ fontFamily: 'system-ui, sans-serif' }}>
+    <div className="tiksexy-shell fixed inset-0 z-[100] flex flex-row bg-black" style={{ fontFamily: 'system-ui, sans-serif' }}>
+      <TikSexyDesktopNav activeTab={activeTab} onTab={handleTabChange} />
+      <div className="tiksexy-main-area">
       {/* Top bar */}
       {showTopBar && (
-        <div className="flex-shrink-0 flex items-center gap-2 px-3"
+        <div className="tiksexy-topbar flex-shrink-0 flex items-center gap-2 px-3"
           style={{
             height: 52, zIndex: 50,
             background: isFullscreen ? 'transparent' : 'rgba(0,0,0,0.9)',
@@ -712,6 +754,8 @@ export default function TikSexy() {
 
       {/* Bottom nav - always visible (including live tab now inline) */}
       {!showGoLive && <TikBottomNav activeTab={activeTab} onTab={handleTabChange} liveBadge={tikLiveBadge} inboxBadge={tikInboxBadge} profileBadge={tikProfileBadge} />}
+
+      </div>
 
       {/* User Profile overlay */}
       {openProfileId && (
