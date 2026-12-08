@@ -387,7 +387,19 @@ export default function Services() {
 
       {selectedPlan && (
         <PaymentModal onClose={() => setSelectedPlan(null)} amount={selectedPlan.amount} planName={selectedPlan.name} type={selectedPlan.type} settings={settings}
-          onSuccess={() => { setSelectedPlan(null); fetchData(); }} />
+          onSuccess={() => {
+            const purchasedService = selectedPlan?.type === 'admin_service'
+              ? adminServices.find(service => service.name === selectedPlan.name)
+              : null;
+            setSelectedPlan(null);
+            fetchData();
+            const actionLink = (purchasedService?.action_link || '').trim();
+            if (actionLink) {
+              window.open(/^https?:\\/\\//i.test(actionLink) ? actionLink : 'https://' + actionLink, '_blank');
+            } else if (purchasedService) {
+              toast.info('Malipo yamekamilika. Huduma yako imefunguliwa; wasiliana na admin kwa maelekezo ya kuitumia.');
+            }
+          }} />
       )}
 
       {balancePayService && profile && (
