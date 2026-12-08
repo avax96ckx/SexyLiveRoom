@@ -514,9 +514,15 @@ input, textarea, select {
 .tiksexy-feed-card { width:100%; max-width:100%; min-width:0; overflow:hidden; background:#000; }
 @media (min-width:768px) {
   .tiksexy-feed-stage { padding:10px 0; background:radial-gradient(ellipse at center, rgba(70,12,58,.18), transparent 68%), #050505; }
-  .tiksexy-feed-card { width:min(100%,470px); border:1px solid rgba(255,20,147,.22); border-radius:18px; box-shadow:0 18px 70px rgba(0,0,0,.55); }
+  .tiksexy-feed-card { left:50%; right:auto; width:470px; margin-left:-235px; border:1px solid rgba(255,20,147,.22); border-radius:18px; box-shadow:0 18px 70px rgba(0,0,0,.55); }
 }
-@media (min-width:1200px) { .tiksexy-feed-card { width:min(100%,500px); } }
+@media (min-width:1200px) { .tiksexy-feed-card { width:500px; margin-left:-250px; } }
+
+@media (min-width:900px) {
+  .slr-live-setup > .flex-1.overflow-y-auto { width:100%; max-width:1120px; margin-inline:auto; }
+  .slr-live-camera-preview { max-width:520px; margin-inline:auto; }
+  .slr-live-room > div:first-child { width:min(100%, 1240px); left:50%; right:auto; transform:translateX(-50%); }
+}
 
 /* Live discovery grid adapts from phone to large desktop */
 .tik-live-content { width:100%; max-width:1240px; margin-inline:auto; }
