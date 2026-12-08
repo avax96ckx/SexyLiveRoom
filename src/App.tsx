@@ -10,7 +10,6 @@ import { MediaViewerProvider } from "@/components/features/GlobalMediaViewer";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/lib/supabase";
-import { useNavigate } from "react-router-dom";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import EditProfile from "./pages/EditProfile";
