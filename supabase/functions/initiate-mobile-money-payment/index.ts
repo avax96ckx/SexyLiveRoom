@@ -131,25 +131,47 @@ Deno.serve(async (req) => {
     });
     if (insertError) throw insertError;
 
-    const gatewayResponse = await fetch('https://core-prod.malipopay.co.tz/api/v2/payment/collection', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apiToken': apiToken,
-      },
-      body: JSON.stringify({
-        reference: customerReference,
-        description,
-        amount,
-        service: 'mobile',
-        account: phone,
-        amountType: 'FULL',
-        push: true,
-      }),
-      signal: AbortSignal.timeout(25000),
-    });
+    let gatewayResponse: Response;
+    try {
+      gatewayResponse = await fetch('https://core-prod.malipopay.co.tz/api/v2/payment/collection', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apiToken': apiToken,
+        },
+        body: JSON.stringify({
+          reference: customerReference,
+          description,
+          amount,
+          service: 'mobile',
+          account: phone,
+          amountType: 'FULL',
+          push: true,
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+    } catch {
+      // A timeout does not prove the provider rejected the request. Keep the same
+      // reference pending so a late webhook can still fulfil it; never ask the
+      // customer to create a second charge while the first result is uncertain.
+      return json({
+        ok: true,
+        paymentReference: customerReference,
+        status: 'pending',
+        message: 'Ombi linaweza kuwa limepokelewa. Subiri uthibitisho; usianzishe malipo mengine kwa sasa.',
+      }, 202);
+    }
 
     const gatewayData = await gatewayResponse.json().catch(() => ({}));
+    if (gatewayResponse.status >= 500) {
+      // A provider 5xx is an uncertain outcome, not proof that no charge was started.
+      return json({
+        ok: true,
+        paymentReference: customerReference,
+        status: 'pending',
+        message: 'Tunathibitisha ombi lako. Usirudie malipo kwa sasa.',
+      }, 202);
+    }
     if (!gatewayResponse.ok || gatewayData?.success === false) {
       await admin.from('transactions')
         .update({ status: 'rejected' })
