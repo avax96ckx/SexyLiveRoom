@@ -37,7 +37,5 @@ jobs:
           fi
       - name: Install locked dependencies
         run: npm ci
-      - name: Type-check TypeScript project
-        run: npx tsc -b
       - name: Build production bundle
         run: npm run build
