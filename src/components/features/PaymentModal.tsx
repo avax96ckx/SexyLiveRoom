@@ -39,7 +39,7 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
     setSubmitting(true);
     try {
       const { data, error } = await supabase.functions.invoke('initiate-mobile-money-payment', {
-        body: { phone: digits, type, planName },
+        body: { phone: digits, type, planName, ...(type === 'deposit' ? { amount } : {}) },
       });
       if (error) throw error;
       if (!data?.paymentReference) throw new Error(data?.error || 'Ombi la malipo halijaanzishwa.');
