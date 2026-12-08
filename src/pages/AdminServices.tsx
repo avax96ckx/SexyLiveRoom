@@ -146,7 +146,7 @@ export default function AdminServices() {
         .eq('type', 'admin_service')
         .eq('status', 'approved');
       const purchasedNames = new Set((purchases || []).flatMap((purchase: any) => {
-        const name = purchase.plan_name || purchase.description?.replace(/^Huduma:\\s*/, '');
+        const name = purchase.plan_name || purchase.description?.replace(/^Huduma:\s*/, '');
         return name ? [name] : [];
       }));
       setPaidSvcIds(new Set(activeServices.filter((service: any) => purchasedNames.has(service.name)).map((service: any) => service.id)));
