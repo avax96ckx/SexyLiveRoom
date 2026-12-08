@@ -3,3 +3,6 @@ verify_jwt = true
 
 [functions.malipopay-webhook]
 verify_jwt = false
+
+[functions.reconcile-mobile-money-payment]
+verify_jwt = true
