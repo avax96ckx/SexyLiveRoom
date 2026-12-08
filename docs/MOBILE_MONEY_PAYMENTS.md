@@ -28,6 +28,16 @@ Supabase's standard `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_RO
 4. Configure the MALIPOPAY webhook URL shown above.
 5. Test with registered test-recipient numbers first. Do not use live customer funds until a successful webhook has been verified.
 
+## Provider and NMB checks before sharing KYC
+
+MALIPOPAY's own FAQ says individual merchants are asked for a national ID/passport, TIN certificate and proof of address, and states that it is licensed by the Bank of Tanzania. I could not independently match the MALIPOPAY or Lockwood name in the Bank of Tanzania's 2025 non-bank PSP annex. That does not prove it is unlicensed (a later approval or different legal entity name is possible), but ask MALIPOPAY for its exact licensed legal entity and licence number, then verify it with the Bank of Tanzania before uploading identity documents or routing customer money.
+
+NMB also offers **Lipa Mkononi** and merchant QR/Lipa-number services that credit a merchant account directly. This is a safer direct-to-NMB alternative to consider if direct bank credit is more important than the USSD push experience. It is a customer-initiated QR/Lipa-number payment, not the same server-triggered push implemented here. See:
+- https://www.nmbbank.co.tz/personal-banking/ways-to-bank/lipa-mkononi
+- https://www.nmbbank.co.tz/business-banking/ways-to-bank/merchant-services
+
+NMB's published merchant-services process asks applicants to contact a branch, complete merchant forms, provide bank statements and website/developer details. Ask the branch whether your existing personal account can be used or whether a merchant/business account is required.
+
 ## Flow
 
 - The app creates a pending transaction using server-calculated pricing.
