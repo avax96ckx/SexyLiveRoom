@@ -17,7 +17,7 @@ interface PaymentModalProps {
 type PaymentStep = 'info' | 'waiting' | 'done' | 'failed';
 
 export default function PaymentModal({ onClose, amount, planName, type, onSuccess }: PaymentModalProps) {
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const [phone, setPhone] = useState('');
   const [step, setStep] = useState<PaymentStep>('info');
   const [paymentReference, setPaymentReference] = useState('');
@@ -101,7 +101,8 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
     setPollAttempt((value) => value + 1);
   }
 
-  function closeAfterSuccess() {
+  async function closeAfterSuccess() {
+    await refreshProfile();
     onSuccess?.();
     onClose();
   }
