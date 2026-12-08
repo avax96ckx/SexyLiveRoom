@@ -58,6 +58,15 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'transaction_not_found');
   end if;
 
+  if v_tx.payment_provider is distinct from 'malipopay' then
+    return jsonb_build_object('ok', false, 'reason', 'payment_provider_mismatch');
+  end if;
+
+  if v_tx.provider_reference is not null
+     and v_tx.provider_reference <> p_provider_reference then
+    return jsonb_build_object('ok', false, 'reason', 'provider_reference_mismatch');
+  end if;
+
   if v_tx.status = 'approved' then
     return jsonb_build_object('ok', true, 'already_processed', true);
   end if;
