@@ -547,7 +547,10 @@ export function FeedItem({
       }
   };
 
-  const handleTouchStart = (e: React.TouchEvent) => { touchStart.current = { y: e.touches[0].clientY, t: Date.now() }; };
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if ((e.target as HTMLElement).closest('[data-overlay]')) { touchStart.current = null; return; }
+    touchStart.current = { y: e.touches[0].clientY, t: Date.now() };
+  };
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (!touchStart.current) return;
     const dy = e.changedTouches[0].clientY - touchStart.current.y;
@@ -675,14 +678,9 @@ export function FeedItem({
           onCanPlay={() => {
             const vid = videoRef.current;
             if (isActive && !saveData && vid?.paused) {
-              // Try unmuted, fallback to muted
-              vid.muted = false; vid.volume = 1.0;
-              vid.play().then(() => { setPlaying(true); setMuted(false); }).catch(() => {
-                if (vid) {
-                  vid.muted = true;
-                  vid.play().then(() => { setPlaying(true); setMuted(true); }).catch(() => {});
-                }
-              });
+              // Keep autoplay muted until the viewer chooses to enable sound.
+              vid.muted = true;
+              vid.play().then(() => { setPlaying(true); setMuted(true); }).catch(() => setPlaying(false));
             }
           }}
           onEnded={() => { if (autoSwap) onNext(); }}
@@ -1298,14 +1296,24 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
     if (!el) return;
     let lastWheel = 0;
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest('[data-overlay], input, textarea, select')) return;
       e.preventDefault();
       const now = Date.now();
       if (now - lastWheel < 400) return;
       lastWheel = now;
       if (e.deltaY > 0) goNext(); else goPrev();
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); goNext(); }
+      if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); goPrev(); }
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('keydown', onKeyDown);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('keydown', onKeyDown);
+    };
   }, [goNext, goPrev]);
 
   if (loading) return (
