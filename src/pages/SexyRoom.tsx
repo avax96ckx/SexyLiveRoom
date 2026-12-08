@@ -604,6 +604,7 @@ export default function SexyRoom() {
         .eq('is_deleted', false)
         // Fetch the newest 200 rows, not the first 200 rows ever created.
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(200);
 
       if (error) throw error;
