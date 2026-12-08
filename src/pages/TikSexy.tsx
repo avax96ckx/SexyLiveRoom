@@ -451,7 +451,7 @@ function TikSexyInbox() {
 // ─── Bottom Nav ───────────────────────────────────────────────────────────────
 function TikBottomNav({ activeTab, onTab, liveBadge, inboxBadge, profileBadge }: { activeTab: string; onTab: (t: string) => void; liveBadge?: number; inboxBadge?: number; profileBadge?: number }) {
   return (
-    <div className="flex-shrink-0 flex items-center justify-around bg-black border-t border-white/10 h-14 px-2">
+    <div className="tiksexy-mobile-nav flex-shrink-0 flex items-center justify-around bg-black border-t border-white/10 h-14 px-2">
       {[
         { key: 'home', Icon: Home, label: 'home', badge: 0 },
         { key: 'live', Icon: Radio, label: 'live', badge: liveBadge || 0 },
@@ -482,6 +482,33 @@ function TikBottomNav({ activeTab, onTab, liveBadge, inboxBadge, profileBadge }:
         </button>
       ))}
     </div>
+  );
+}
+
+// ─── Desktop navigation: TikTok-style left rail ──────────────────────────────
+function TikSexyDesktopNav({ activeTab, onTab }: { activeTab: string; onTab: (tab: string) => void }) {
+  const items = [
+    { key: 'home', Icon: Home, label: 'Kwako' },
+    { key: 'live', Icon: Radio, label: 'LIVE' },
+    { key: 'upload', Icon: Plus, label: 'Pakia' },
+    { key: 'inbox', Icon: MessageCircle, label: 'Inbox' },
+    { key: 'profile', Icon: User, label: 'Wasifu' },
+  ];
+  return (
+    <aside className="tiksexy-desktop-nav" aria-label="TikSexy navigation">
+      <div className="tiksexy-desktop-brand"><TikSexyLogo size={36} /><span>TikSexy</span></div>
+      <nav className="tiksexy-desktop-links">
+        {items.map(({ key, Icon, label }) => (
+          <button key={key} type="button" onClick={() => onTab(key)}
+            className={`tiksexy-desktop-link ${activeTab === key ? 'is-active' : ''} ${key === 'upload' ? 'is-upload' : ''}`}
+            aria-current={activeTab === key ? 'page' : undefined}>
+            <Icon size={key === 'upload' ? 23 : 22} strokeWidth={activeTab === key ? 2.6 : 2} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="tiksexy-desktop-footer">SEXY LIVE ROOM</div>
+    </aside>
   );
 }
 
@@ -649,10 +676,12 @@ export default function TikSexy() {
       : 'flex-1 flex flex-col overflow-hidden';
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-black" style={{ fontFamily: 'system-ui, sans-serif' }}>
+    <div className="tiksexy-shell fixed inset-0 z-[100] flex flex-row bg-black" style={{ fontFamily: 'system-ui, sans-serif' }}>
+      <TikSexyDesktopNav activeTab={activeTab} onTab={handleTabChange} />
+      <div className="tiksexy-main-area">
       {/* Top bar */}
       {showTopBar && (
-        <div className="flex-shrink-0 flex items-center gap-2 px-3"
+        <div className="tiksexy-topbar flex-shrink-0 flex items-center gap-2 px-3"
           style={{
             height: 52, zIndex: 50,
             background: isFullscreen ? 'transparent' : 'rgba(0,0,0,0.9)',
@@ -725,6 +754,8 @@ export default function TikSexy() {
 
       {/* Bottom nav - always visible (including live tab now inline) */}
       {!showGoLive && <TikBottomNav activeTab={activeTab} onTab={handleTabChange} liveBadge={tikLiveBadge} inboxBadge={tikInboxBadge} profileBadge={tikProfileBadge} />}
+
+      </div>
 
       {/* User Profile overlay */}
       {openProfileId && (
