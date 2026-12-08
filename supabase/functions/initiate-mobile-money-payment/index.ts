@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
     const planName = String(body.planName || '').trim().slice(0, 120);
 
     if (!phone) return json({ error: 'Weka namba sahihi ya Tanzania, mfano 07XXXXXXXX.' }, 400);
-    if (!planName || !['vip', 'business', 'blue_tick', 'admin_service'].includes(type)) {
+    if (!planName || !['vip', 'business', 'blue_tick', 'admin_service', 'deposit'].includes(type)) {
       return json({ error: 'Huduma uliyochagua si sahihi.' }, 400);
     }
 
@@ -97,6 +97,12 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error) throw error;
       amount = Number(setting?.value || (type === 'business' ? '10000' : '1000'));
+    } else if (type === 'deposit') {
+      amount = Number(body.amount);
+      if (!Number.isSafeInteger(amount) || amount < 1000 || amount > 5000000) {
+        return json({ error: 'Weka kiasi kizima kati ya TZS 1,000 na TZS 5,000,000.' }, 400);
+      }
+      canonicalPlanName = 'Weka Salio la Akaunti';
     } else {
       const { data: service, error } = await admin
         .from('services')
