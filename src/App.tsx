@@ -666,9 +666,15 @@ function SharedPostRedirect() {
   const { kind, id } = useParams();
   const navigate = useNavigate();
   useEffect(() => {
-    const destination = kind === 'm' ? '/malaya' : kind === 't' ? '/tiksexy' : '/video';
-    if (id) navigate(destination + '?post=' + encodeURIComponent(id), { replace: true });
-    else navigate('/', { replace: true });
+    const validKinds = ['v', 'm', 't', 'l'];
+    if (!id || !validKinds.includes(kind || '')) {
+      navigate('/', { replace: true });
+      return;
+    }
+    // Live options use the `opt` query key; content posts use `post`.
+    const destination = kind === 'm' ? '/malaya' : kind === 't' ? '/tiksexy' : kind === 'l' ? '/live' : '/video';
+    const queryKey = kind === 'l' ? 'opt' : 'post';
+    navigate(`${destination}?${queryKey}=${encodeURIComponent(id)}`, { replace: true });
   }, [kind, id, navigate]);
   return <div className="min-h-screen flex items-center justify-center bg-[#0a030f] text-white">Inafungua post...</div>;
 }
