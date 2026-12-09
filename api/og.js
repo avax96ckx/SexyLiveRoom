@@ -123,20 +123,20 @@ function renderPostPreview(post, share, res) {
   const creator = post.uploader?.username || 'SEXY LIVE ROOM';
   const description = (post.description || title || 'Tazama post hii ndani ya SEXY LIVE ROOM') + ' • Imewekwa na ' + creator;
   const media = Array.isArray(post.media_urls) ? post.media_urls : [];
-  const videoPattern = /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
+  const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
   const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && videoPattern.test(url)) || '';
   const imageUrl = post.thumbnail_url
     || media.find(url => typeof url === 'string' && !videoPattern.test(url))
     || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
   const safeDescription = escapeHtml(description.slice(0, 500));
-  const safeImage = escapeHtml(/^https:\\/\\//i.test(imageUrl) ? imageUrl : '');
-  const safeVideo = escapeHtml(/^https:\\/\\//i.test(videoUrl) ? videoUrl : '');
+  const safeImage = escapeHtml(/^https:\/\/\//i.test(imageUrl) ? imageUrl : '');
+  const safeVideo = escapeHtml(/^https:\/\/\//i.test(videoUrl) ? videoUrl : '');
   const videoTags = safeVideo ? `
 <meta property="og:video" content="${safeVideo}">
 <meta property="og:video:url" content="${safeVideo}">
 <meta property="og:video:secure_url" content="${safeVideo}">
-<meta property="og:video:type" content="${/\\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4'}">
+<meta property="og:video:type" content="${/\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4'}">
 <meta property="og:video:width" content="1280">
 <meta property="og:video:height" content="720">` : '';
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
