@@ -348,6 +348,19 @@ export async function getFromIndexedDB(id: string): Promise<Blob | null> {
   } catch { return null; }
 }
 
+async function getAllLocalFiles(): Promise<Array<{ id: string; blob: Blob; name: string; type: string; savedAt: number }>> {
+  try {
+    const db = await getDB();
+    return await new Promise(resolve => {
+      const req = db.transaction('files', 'readonly').objectStore('files').getAll();
+      req.onsuccess = () => resolve((req.result || []).filter((row: any) =>
+        row?.blob instanceof Blob && row.type && !String(row.id).endsWith('_thumb')
+      ));
+      req.onerror = () => resolve([]);
+    });
+  } catch { return []; }
+}
+
 async function deleteFromIndexedDB(id: string) {
   try {
     const db = await getDB();
@@ -757,8 +770,40 @@ export default function Downloads() {
 
   async function fetchDownloads() {
     if (!user) return;
-    const { data } = await supabase.from('user_downloads').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
-    setDownloads((data || []) as DlType[]);
+    let remoteRows: any[] = [];
+    if (navigator.onLine) {
+      const { data, error } = await supabase.from('user_downloads').select('*')
+        .eq('user_id', user.id).order('created_at', { ascending: false });
+      if (!error && data) remoteRows = data;
+    }
+
+    // Keep a local index so the Gallery still opens when the phone has no data/Wi-Fi.
+    const [jobs, localFiles] = await Promise.all([getAllDownloadJobs(), getAllLocalFiles()]);
+    const localRows: any[] = jobs.filter(job => job.userId === user.id).map(job => ({
+      id: job.id, user_id: job.userId, content_url: job.url, content_name: job.name,
+      content_type: job.type, file_size: job.total || job.loaded, progress: job.status === 'completed' ? 100 :
+        (job.total ? Math.floor(job.loaded / job.total * 100) : 0),
+      status: job.status, thumbnail_url: job.thumbUrl || null,
+      created_at: new Date(job.updatedAt).toISOString(),
+    }));
+    const knownIds = new Set(localRows.map(row => row.id));
+    localFiles.forEach(file => {
+      if (knownIds.has(file.id)) return;
+      localRows.push({
+        id: file.id, user_id: user.id, content_name: file.name,
+        content_type: file.type, file_size: file.blob.size, progress: 100,
+        status: 'completed', created_at: new Date(file.savedAt || Date.now()).toISOString(),
+      });
+    });
+
+    const merged = new Map<string, any>();
+    remoteRows.forEach(row => merged.set(row.id, row));
+    localRows.forEach(row => merged.set(row.id, { ...merged.get(row.id), ...row,
+      content_url: row.content_url || merged.get(row.id)?.content_url,
+    }));
+    setDownloads(Array.from(merged.values()).sort((a, b) =>
+      new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+    ) as DlType[]);
     setLoading(false);
   }
 
