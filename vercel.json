@@ -1,6 +1,17 @@
 {
   "rewrites": [
     {
+      "source": "/profile/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(facebookexternalhit|facebookcatalog|twitterbot|telegrambot|whatsapp|discordbot|linkedinbot|slackbot|googlebot|bingbot|applebot)"
+        }
+      ],
+      "destination": "/api/og?profileId=:id"
+    },
+    {
       "source": "/p/:kind/:id",
       "destination": "/api/og?shareKind=:kind&shareId=:id"
     },
