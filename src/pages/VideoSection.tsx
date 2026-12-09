@@ -1012,13 +1012,23 @@ export default function VideoSection() {
                 <button onClick={() => setSharePreviewPost(null)}><X className="w-5 h-5 text-gray-400" /></button>
               </div>
               <div className="rounded-2xl overflow-hidden border border-white/10 mb-4" style={{ background: 'rgba(30,10,40,0.9)' }}>
-                {thumbUrl ? (
-                  <img src={thumbUrl} alt="" className="w-full" style={{ height: '200px', objectFit: 'cover', objectPosition: 'top' }} />
-                ) : (
-                  <div className="w-full flex items-center justify-center" style={{ height: '200px', background: '#1a0a1a' }}>
-                    <span className="text-5xl">🎬</span>
+                <div className="relative w-full overflow-hidden" style={{ height: '220px', background: '#1a0a1a' }}>
+                  {thumbUrl ? (
+                    <img src={thumbUrl} alt="Video cover" className="w-full h-full" style={{ objectFit: 'cover', objectPosition: 'center' }} />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <span className="text-5xl">🎬</span>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="w-16 h-16 rounded-full bg-black/65 border-2 border-white/90 shadow-2xl flex items-center justify-center">
+                      <Play className="w-8 h-8 text-white ml-1" fill="white" />
+                    </div>
                   </div>
-                )}
+                  <div className="absolute bottom-3 left-3 rounded-full bg-black/75 border border-white/25 px-3 py-1 text-white text-xs font-bold tracking-wide">
+                    ▶ VIDEO
+                  </div>
+                </div>
                 <div className="p-3">
                   <p className="text-[10px] text-gray-500 uppercase mb-1">sexy-live-room.vercel.app</p>
                   <p className="text-white font-bold text-sm">{post.title ? `🎬 ${post.title} - SEXY LIVE ROOM` : '🎬 Video - SEXY LIVE ROOM'}</p>
