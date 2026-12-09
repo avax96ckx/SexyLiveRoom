@@ -222,8 +222,8 @@ export default async function handler(req, res) {
 
   // Twitter/X player cards can load this dedicated inline video player.
   if (embedMatch) {
-    const embedId = decodeURIComponent(embedMatch[1]);
-    const post = await fetchPublicPost(embedId);
+    const resolvedEmbedId = decodeURIComponent(embedMatch[1] || embedMatch[0]);
+    const post = await fetchPublicPost(resolvedEmbedId);
     if (post) {
       const media = Array.isArray(post.media_urls) ? post.media_urls : [];
       const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url));
