@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { supabase, uploadFile } from '@/lib/supabase';
 import {
   X, Share2, Users, Send, Mic, MicOff, Camera, CameraOff,
   MoreVertical, Crown, Eye, RotateCcw, Heart, UserPlus,
@@ -977,13 +977,13 @@ export default function LiveStream() {
             }
           }
 
-          // 2. Also upload to Supabase storage for replay
-          const { data: up } = await supabase.storage.from('content').upload(path, blob, { upsert: true, contentType: mime.split(';')[0] });
-          if (!up?.path) { resolve(); return; }
-          const { data: pub } = supabase.storage.from('content').getPublicUrl(path);
-          await supabase.from('app_settings').upsert({ key: `replay_${id}`, value: pub.publicUrl, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+          // 2. Also upload to Supabase storage for replay using resumable TUS chunks
+          const replayFile = new File([blob], fileName, { type: mime.split(';')[0] || 'video/webm' });
+          const replayUrl = await uploadFile('content', path, replayFile);
+          if (!replayUrl) { resolve(); return; }
+          await supabase.from('app_settings').upsert({ key: `replay_${id}`, value: replayUrl, updated_at: new Date().toISOString() }, { onConflict: 'key' });
           await supabase.from('live_sessions').update({ replay_available: true }).eq('id', id);
-          console.log('[AutoRecord] Replay saved:', pub.publicUrl);
+          console.log('[AutoRecord] Replay saved:', replayUrl);
         } catch (e) { console.error('[AutoRecord] Upload failed:', e); }
         resolve();
       };
