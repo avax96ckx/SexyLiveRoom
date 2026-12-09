@@ -338,7 +338,8 @@ export default function VideoPlayer() {
   }
   function onLoadedMetadata() { if (videoRef.current) setDuration(videoRef.current.duration); }
   function onWaiting() { setIsBuffering(true); }
-  function onPlaying() { setIsLoading(false); setIsBuffering(false); setPlaying(true); playingRef.current = true; }
+  function onStalled() { if (!navigator.onLine) setOffline(true); setIsBuffering(true); }
+  function onPlaying() { setIsLoading(false); setIsBuffering(false); setError(''); setPlaying(true); playingRef.current = true; }
   function onCanPlay() { setIsLoading(false); setIsBuffering(false); }
   function onCanPlayThrough() { setIsLoading(false); setIsBuffering(false); }
   function onLoadedData() { setIsLoading(false); }
@@ -629,7 +630,7 @@ export default function VideoPlayer() {
           playsInline preload="auto"
           poster={posterUrl || undefined} loop={loop}
           onTimeUpdate={onTimeUpdate} onLoadedMetadata={onLoadedMetadata}
-          onWaiting={onWaiting} onPlaying={onPlaying}
+          onWaiting={onWaiting} onStalled={onStalled} onPlaying={onPlaying}
           onCanPlay={onCanPlay} onCanPlayThrough={onCanPlayThrough}
           onLoadedData={onLoadedData} onPlay={onPlay} onPause={onPause}
           onEnded={onEnded} onError={onError}
@@ -638,8 +639,11 @@ export default function VideoPlayer() {
 
       {/* Spinner */}
       {showSpinner && !error && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 10 }}>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none" style={{ zIndex: 10 }}>
           <Spinner />
+          <span className="rounded-full bg-black/65 px-3 py-1.5 text-white text-xs font-semibold backdrop-blur-sm">
+            {offline ? 'Hakuna mtandao — inasubiri muunganisho...' : 'Inapakia video...'}
+          </span>
         </div>
       )}
 
