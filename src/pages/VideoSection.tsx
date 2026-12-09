@@ -11,31 +11,11 @@ import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 
 
-function buildSocialPostUrl(post: ContentPost, route: string, fallbackTitle: string): string {
-  const item = post as ContentPost & {
-    uploader?: { username?: string };
-    description?: string;
-    media_urls?: string[];
-    thumb_urls?: string[];
-  };
-  const creator = item.uploader?.username || 'SEXY LIVE ROOM';
-  const description = item.description || post.title || fallbackTitle;
-  const isVideoUrl = (url: string) => /\.(mp4|webm|mov|m4v|avi|mkv)(?:[?#]|$)/i.test(url);
-  const image = item.thumbnail_url
-    || item.thumb_urls?.[0]
-    || item.media_urls?.find(url => !isVideoUrl(url))
-    || (!isVideoUrl(item.media_url || '') ? item.media_url : '')
-    || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
-  const share = new URL(route, window.location.origin);
-  share.searchParams.set('post', post.id);
-  share.searchParams.set('og_title', post.title || fallbackTitle);
-  share.searchParams.set('og_desc', `${description} • Imewekwa na ${creator}`.slice(0, 400));
-  share.searchParams.set('og_creator', creator);
-  share.searchParams.set('og_image', image);
-  share.searchParams.set('og_type', post.type || (route === '/malaya' ? 'malaya' : 'video'));
-  return share.toString();
+function buildSocialPostUrl(post: ContentPost, _route: string, _fallbackTitle: string): string {
+  // Short, clean share URL. The Vercel handler renders metadata for crawlers
+  // and redirects real visitors to the exact post inside the app.
+  return `${window.location.origin}/p/v/${encodeURIComponent(post.id)}`;
 }
-
 const X_CATEGORY_KEYWORDS = ['x za admin', 'x za adimin', 'xxxx', 'xxx', 'adult', 'x rated', 'xrated', '18+'];
 
 // Balance-based payment confirmation dialog
