@@ -437,13 +437,9 @@ export async function uploadFile(
     contentType = mimeMap[ext] || 'application/octet-stream';
   }
 
-  if (!onProgress) onProgress = () => {};
-  if (!sessionId) sessionId = `upload_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  if (onProgress) {
-    const s = globalUploadTracker.sessions.get(sessionId);
-    if (s) s.resumeInfo = { bucket, path, file, onProgress, contentType };
-    return globalUploadTracker.enqueue(bucket, path, file, onProgress, sessionId, contentType);
-  }
-
-  // SDK upload (no progress)
+  const reportProgress = onProgress || (() => {});
+  const uploadId = sessionId || `upload_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const s = globalUploadTracker.sessions.get(uploadId);
+  if (s) s.resumeInfo = { bucket, path, file, onProgress: reportProgress, contentType };
+  return globalUploadTracker.enqueue(bucket, path, file, reportProgress, uploadId, contentType);
 }
