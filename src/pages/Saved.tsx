@@ -79,9 +79,17 @@ export default function Saved() {
       return;
     }
 
-    // TikSexy posts are opened by their exact ID in the TikSexy feed.
-    if (type === 'malaya' || type === 'services' || type === 'live') {
-      navigate(id ? `/tiksexy?post=${encodedId}` : '/tiksexy');
+    // Reopen each saved item in the section where it originally lives.
+    if (type === 'malaya') {
+      navigate(id ? `/malaya?post=${encodedId}` : '/malaya');
+      return;
+    }
+    if (type === 'services' || type === 'service') {
+      navigate(id ? `/services?service=${encodedId}` : '/services');
+      return;
+    }
+    if (type === 'live') {
+      navigate(id ? `/live?opt=${encodedId}` : '/live');
       return;
     }
 
