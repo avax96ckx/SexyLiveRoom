@@ -34,6 +34,55 @@ function serveReactSPA(res) {
   }
 }
 
+
+function escapeHtml(value) {
+  return String(value || '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
+function serveSharePreview(req, res, reqUrl) {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app';
+  const protocol = req.headers['x-forwarded-proto'] || 'https';
+  const requestUrl = new URL(reqUrl, protocol + '://' + host);
+  const params = requestUrl.searchParams;
+  const title = params.get('og_title') || 'SEXY LIVE ROOM 💋';
+  const creator = params.get('og_creator') || 'SEXY LIVE ROOM';
+  const description = params.get('og_desc') || 'Tazama video, live na machapisho ndani ya SEXY LIVE ROOM.';
+  const image = params.get('og_image') || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const safeImage = /^https:\/\//i.test(image) ? image : '';
+  const canonicalUrl = new URL(requestUrl.pathname, protocol + '://' + host);
+  for (const key of ['post', 'id']) {
+    const value = params.get(key);
+    if (value) canonicalUrl.searchParams.set(key, value);
+  }
+  const pageTitle = title + ' | ' + creator + ' - SEXY LIVE ROOM';
+  const safeTitle = escapeHtml(pageTitle);
+  const safeDescription = escapeHtml(description);
+  const safeCanonical = escapeHtml(canonicalUrl.toString());
+  const safeImageTag = escapeHtml(safeImage);
+  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle}</title>
+<meta name="description" content="${safeDescription}">
+<link rel="canonical" href="${safeCanonical}">
+<meta property="og:site_name" content="SEXY LIVE ROOM">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="${safeTitle}">
+<meta property="og:description" content="${safeDescription}">
+<meta property="og:url" content="${safeCanonical}">
+${safeImageTag ? `<meta property="og:image" content="${safeImageTag}"><meta property="og:image:secure_url" content="${safeImageTag}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ''}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${safeTitle}">
+<meta name="twitter:description" content="${safeDescription}">
+${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
+</head><body><p>${safeTitle}</p><p>${safeDescription}</p><a href="${safeCanonical}">Fungua post ndani ya SEXY LIVE ROOM</a></body></html>`;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('X-Served-By', 'slr-share-preview-fallback');
+  return res.status(200).send(html);
+}
+
 export default async function handler(req, res) {
   const ua = req.headers['user-agent'] || '';
   const isBot = BOT_PATTERN.test(ua);
@@ -63,11 +112,12 @@ export default async function handler(req, res) {
 
       if (r.ok) {
         const html = await r.text();
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('X-Served-By', 'slr-bot-handler');
-        return res.status(200).send(html);
+        if (html && /property=["']og:title["']/i.test(html) && /property=["']og:image["']/i.test(html)) {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+          res.setHeader('X-Served-By', 'slr-bot-handler');
+          return res.status(200).send(html);
+        }
       }
     } catch (e) {
       console.error('[og] Bot handler error:', e?.message || e);
@@ -75,6 +125,10 @@ export default async function handler(req, res) {
     }
   }
 
-  // Regular user or bot fallback → serve React SPA
+  // If the metadata service is unavailable, crawlers still receive a useful
+  // server-rendered preview from the metadata embedded in the shared URL.
+  if (isBot) return serveSharePreview(req, res, reqUrl);
+
+  // Regular visitors receive the SPA; its router opens the exact post.
   return serveReactSPA(res);
 }
