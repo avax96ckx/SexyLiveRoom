@@ -67,15 +67,16 @@ export default function Saved() {
     const id = item.content_id;
     const url = item.content_url;
 
-    // TikSexy post types (video/malaya/services/live saved from TikSexy feed)
-    // Navigate to TikSexy with the specific post highlighted
+    // Open the exact saved post, not just the generic feed.
     if (type === 'video' || type === 'malaya' || type === 'services' || type === 'live') {
-      // Navigate to tiksexy with post id so it can scroll to that post
-      if (id) {
-        navigate(`/tiksexy?post=${id}`);
-      } else {
-        navigate('/tiksexy');
-      }
+      if (!id) { navigate('/tiksexy'); return; }
+      const routes: Record<string, string> = {
+        video: '/tiksexy',
+        malaya: '/tiksexy',
+        services: '/tiksexy',
+        live: '/tiksexy',
+      };
+      navigate(`${routes[type] || '/tiksexy'}?post=${encodeURIComponent(id)}`);
       return;
     }
 
