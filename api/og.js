@@ -207,8 +207,14 @@ export default async function handler(req, res) {
   const reqUrl = req.url || '/';
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app';
   const protocol = req.headers['x-forwarded-proto'] || 'https';
-  const share = getShortShare(reqUrl, host, protocol);
-  const embedMatch = new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/embed\/v\/([^/]+)\/?$/);
+  // Vercel rewrites may expose /api/og as req.url; recover the original
+  // short path from the explicit rewrite query parameters when present.
+  const query = req.query || {};
+  const requestQuery = new URL(reqUrl, protocol + '://' + host).searchParams;
+  const sharePath = query.__share || requestQuery.get('__share') || reqUrl;
+  const embedPath = query.__embed || requestQuery.get('__embed') || reqUrl;
+  const share = getShortShare(String(sharePath), host, protocol);
+  const embedMatch = new URL(String(embedPath), protocol + '://' + host).pathname.match(/^\/embed\/v\/([^/]+)\/?$/);
 
   // Twitter/X player cards can load this dedicated inline video player.
   if (embedMatch) {
