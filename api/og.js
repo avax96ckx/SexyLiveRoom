@@ -118,6 +118,57 @@ async function fetchPublicPost(id) {
   }
 }
 
+async function fetchPublicProfile(id) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) return null;
+  const endpoint = new URL('/rest/v1/user_profiles', supabaseUrl);
+  endpoint.searchParams.set('id', 'eq.' + id);
+  // Public share cards intentionally omit phone, email and private account fields.
+  endpoint.searchParams.set('select', 'id,username,avatar_url,blue_tick,is_vip,is_business');
+  endpoint.searchParams.set('limit', '1');
+  try {
+    const response = await fetch(endpoint.toString(), {
+      headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey, Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows[0] || null : null;
+  } catch (error) {
+    console.error('[og] Public profile lookup failed:', error?.message || error);
+    return null;
+  }
+}
+
+function renderProfilePreview(profile, canonicalUrl, res) {
+  const username = profile.username || 'SEXY LIVE ROOM user';
+  const title = escapeHtml(username + ' | Profaili ya SEXY LIVE ROOM');
+  const description = escapeHtml('Angalia picha na profaili ya ' + username + ' ndani ya SEXY LIVE ROOM.');
+  const image = /^https:\/\//i.test(profile.avatar_url || '') ? escapeHtml(profile.avatar_url) : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const safeUrl = escapeHtml(canonicalUrl);
+  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><meta name="description" content="${description}">
+<link rel="canonical" href="${safeUrl}">
+<meta property="og:site_name" content="SEXY LIVE ROOM">
+<meta property="og:type" content="profile">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${safeUrl}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:secure_url" content="${image}">
+<meta property="og:image:alt" content="Picha ya profaili ya ${escapeHtml(username)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${image}">
+</head><body><main><img src="${image}" alt="Picha ya profaili"><h1>${title}</h1><p>${description}</p><a href="${safeUrl}">Fungua profaili ndani ya SEXY LIVE ROOM</a></main></body></html>`;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('X-Served-By', 'slr-profile-share-preview');
+  return res.status(200).send(html);
+}
+
 function renderPostPreview(post, share, res) {
   const title = post.title || 'SEXY LIVE ROOM';
   const creator = post.uploader?.username || 'SEXY LIVE ROOM';
@@ -255,6 +306,13 @@ export default async function handler(req, res) {
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
     return serveSharePreview(req, res, share.shortUrl);
+  }
+
+  // Profile previews display the avatar and username only, never the phone number.
+  const profileMatch = new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/profile\/([^/]+)\/?$/);
+  if (isBot && profileMatch) {
+    const profile = await fetchPublicProfile(decodeURIComponent(profileMatch[1]));
+    if (profile) return renderProfilePreview(profile, new URL(reqUrl, protocol + '://' + host).toString(), res);
   }
 
   if (isBot) {
