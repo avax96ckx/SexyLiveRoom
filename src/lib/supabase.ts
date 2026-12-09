@@ -157,7 +157,59 @@ export const globalUploadTracker = {
   xhrMap: new Map<string, XMLHttpRequest>(),
 
   listeners: new Set<() => void>(),
+  recovered: [] as Array<{
+    id: string; file_name: string; file_size: number; section: string; content_type: string;
+    status: string; progress: number; uploaded_bytes: number; bucket_name: string | null;
+    object_path: string | null; file_last_modified: number | null; created_at: string;
+  }>,
   notify() { this.listeners.forEach(l => { try { l(); } catch {} }); },
+
+  async loadRecoveries(userId: string) {
+    if (!userId) { this.recovered = []; this.notify(); return; }
+    const { data, error } = await supabase.from("upload_sessions")
+      .select("id,file_name,file_size,section,content_type,status,progress,uploaded_bytes,bucket_name,object_path,file_last_modified,created_at")
+      .eq("user_id", userId)
+      .in("status", ["uploading", "paused", "failed"])
+      .not("bucket_name", "is", null)
+      .not("object_path", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) { console.warn("[Upload recovery] Could not load sessions:", error.message); return; }
+    this.recovered = (data || []) as typeof this.recovered;
+    this.notify();
+  },
+
+  async resumeRecovered(sessionId: string, file: File): Promise<string> {
+    const item = this.recovered.find(entry => entry.id === sessionId);
+    if (!item || !item.bucket_name || !item.object_path) throw new Error("Taarifa za upload hazijapatikana.");
+    if (file.name !== item.file_name || file.size !== Number(item.file_size) ||
+        (item.file_last_modified != null && file.lastModified !== Number(item.file_last_modified))) {
+      throw new Error("Faili ulilochagua halilingani na faili la awali. Chagua faili lilelile bila kulibadilisha.");
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user?.id) throw new Error("Ingia tena kabla ya kurejesha upload.");
+    const session = {
+      sessionId, fileName: item.file_name, fileSize: Number(item.file_size), progress: Number(item.progress || 0),
+      section: item.section, userId: user.id, username: "", contentType: item.content_type,
+      startedAt: Date.now(), cancelled: false, paused: false, abortController: new AbortController(), resumeInfo: null,
+    };
+    this.sessions.set(sessionId, session);
+    this.notify();
+    await supabase.from("upload_sessions").update({ status: "uploading" }).eq("id", sessionId).eq("user_id", user.id);
+    try {
+      const url = await this.enqueue(item.bucket_name, item.object_path, file, (pct) => {
+        this.updateProgress(sessionId, pct, Math.round(file.size * pct / 100));
+      }, sessionId, item.content_type || file.type || "application/octet-stream");
+      this.complete(sessionId, url);
+      this.recovered = this.recovered.filter(entry => entry.id !== sessionId);
+      this.notify();
+      return url;
+    } catch (error) {
+      this.fail(sessionId);
+      await this.loadRecoveries(user.id);
+      throw error;
+    }
+  },
 
   register(sessionId: string, info: { fileName: string; fileSize: number; section: string; userId: string; username: string; contentType: string }) {
     this.sessions.set(sessionId, {
@@ -478,6 +530,12 @@ export async function uploadFile(
     s = globalUploadTracker.sessions.get(uploadId);
   }
   if (s) s.resumeInfo = { bucket, path, file, onProgress: reportProgress, contentType };
+  if (ownsSession) {
+    await supabase.from("upload_sessions").update({
+      bucket_name: bucket, object_path: path, file_last_modified: file.lastModified,
+      file_name: file.name, file_size: file.size, content_type: contentType,
+    }).eq("id", uploadId);
+  }
   try {
     const result = await globalUploadTracker.enqueue(bucket, path, file, reportProgress, uploadId, contentType);
     if (ownsSession) globalUploadTracker.complete(uploadId, result);
