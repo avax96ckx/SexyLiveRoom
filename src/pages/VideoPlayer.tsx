@@ -650,7 +650,7 @@ export default function VideoPlayer() {
       <TapIndicator side={tapSide} visible={tapVisible} />
 
       {/* Offline */}
-      {offline && (
+      {offline && showControls && (
         <div className="absolute top-20 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-red-600/90 text-white text-sm font-bold px-4 py-2 rounded-full z-20 pointer-events-none">
           <WifiOff className="w-4 h-4" /> Hakuna Muunganisho
         </div>
