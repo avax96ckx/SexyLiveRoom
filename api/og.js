@@ -236,7 +236,7 @@ export default async function handler(req, res) {
     const post = await fetchPublicPost(share.id);
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
-    return serveSharePreview(req, res, share.targetUrl);
+    return serveSharePreview(req, res, share.shortUrl);
   }
 
   if (isBot) {
