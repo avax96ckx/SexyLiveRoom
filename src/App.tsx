@@ -530,28 +530,42 @@ function ScrollToTop() {
   return null;
 }
 
-// Back button guard - only prevents leaving the site when at the root page
+// Keep shared-post visitors inside SEXY LIVE ROOM: every back action from
+// a shared post returns to Home, including browser and Android hardware back.
 function BackButtonHandler() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const sharedPostRef = useRef(false);
 
   useEffect(() => {
-    // Only interfere at the root - push a duplicate entry so back stays on home
-    if (location.pathname === '/') {
-      window.history.pushState(null, '', '/');
+    const params = new URLSearchParams(location.search);
+    const isSharedPost = ['/video', '/malaya', '/tiksexy'].includes(location.pathname) && !!params.get('post');
+    sharedPostRef.current = isSharedPost;
+
+    if (isSharedPost) {
+      const currentUrl = location.pathname + location.search + location.hash;
+      if (!(window.history.state as any)?.slrSharedPostGuard) {
+        window.history.pushState({ ...(window.history.state || {}), slrSharedPostGuard: true }, '', currentUrl);
+      }
+    } else if (location.pathname === '/') {
+      window.history.pushState({ ...(window.history.state || {}), slrHomeGuard: true }, '', '/');
     }
-  }, [location.pathname]);
+  }, [location.pathname, location.search, location.hash]);
 
   useEffect(() => {
     const handlePopState = () => {
-      // If we ended up at the root via back, push again to stay
-      if (window.location.pathname === '/') {
-        window.history.pushState(null, '', '/');
+      if (sharedPostRef.current) {
+        sharedPostRef.current = false;
+        navigate('/', { replace: true });
+        return;
       }
-      // Otherwise let React Router handle it naturally - don't call navigate(-1)
+      if (window.location.pathname === '/') {
+        window.history.pushState({ ...(window.history.state || {}), slrHomeGuard: true }, '', '/');
+      }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [navigate]);
 
   return null;
 }
