@@ -21,6 +21,7 @@ type ActiveDownload = {
 };
 
 const DOWNLOAD_CHUNK_SIZE = 1024 * 1024;
+let currentDownloadUserId: string | null = null;
 
 export const downloadManager = {
   activeDownloads: new Map<string, ActiveDownload>(),
@@ -29,6 +30,7 @@ export const downloadManager = {
 
   async startDownload(item: { id: string; url: string; name: string; type: string; userId: string; size?: number; thumbUrl?: string }) {
     if (this.activeDownloads.has(item.id)) return;
+    currentDownloadUserId = item.userId;
     const saved = await getDownloadJob(item.id);
     const job: DownloadJob = saved || {
       ...item, loaded: 0, total: item.size || 0, status: 'downloading', updatedAt: Date.now(),
@@ -57,7 +59,10 @@ export const downloadManager = {
     }, { onConflict: 'id' });
 
     try {
-      let offset = job.loaded || 0;
+      // IndexedDB chunks are the source of truth after a tab/browser crash.
+      const existingChunks = await getDownloadChunks(item.id);
+      let offset = existingChunks.reduce((sum, chunk) => sum + chunk.blob.size, 0);
+      job.loaded = offset;
       let response = await fetch(job.url, {
         signal: controller.signal,
         headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined,
@@ -138,18 +143,19 @@ export const downloadManager = {
 
       const chunks = await getDownloadChunks(item.id);
       const blob = new Blob(chunks.map(chunk => chunk.blob), {
-        type: job.type === 'video' ? 'video/mp4' : 'image/*',
+        type: response.headers.get('content-type') || (job.type === 'video' ? 'video/mp4' : 'image/jpeg'),
       });
       if (job.total && blob.size !== job.total) throw new Error('Faili haijakamilika; unaweza kuendelea ku-download');
       let thumbUrl = job.thumbUrl || '';
-      if (job.type === 'video' && !thumbUrl) {
+      if (job.type === 'video') {
         try {
-          const file = new File([blob], job.name || 'video.mp4', { type: blob.type || 'video/mp4' });
-          const thumbBlob = await generateVideoThumbnail(file);
-          if (thumbBlob) {
-            await storeInIndexedDB(`${item.id}_thumb`, thumbBlob, `${job.name}_thumb`, 'image/jpeg');
-            thumbUrl = `idb:${item.id}_thumb`;
+          let thumbBlob = await getFromIndexedDB(`${item.id}_thumb`);
+          if (!thumbBlob) {
+            const file = new File([blob], job.name || 'video.mp4', { type: blob.type || 'video/mp4' });
+            thumbBlob = await generateVideoThumbnail(file);
+            if (thumbBlob) await storeInIndexedDB(`${item.id}_thumb`, thumbBlob, `${job.name}_thumb`, 'image/jpeg');
           }
+          if (thumbBlob) thumbUrl = `idb:${item.id}_thumb`;
         } catch (e) { console.warn('Video thumbnail generation skipped:', e); }
       }
       await storeInIndexedDB(item.id, blob, job.name, job.type);
@@ -208,6 +214,7 @@ export const downloadManager = {
   },
 
   async resumeSavedJobs(userId: string) {
+    currentDownloadUserId = userId;
     if (!navigator.onLine) return;
     const jobs = await getAllDownloadJobs();
     for (const job of jobs) {
@@ -227,14 +234,13 @@ if (typeof window !== 'undefined') {
     downloadManager.activeDownloads.forEach((entry, id) => downloadManager.pauseDownload(id));
   });
   window.addEventListener('online', () => {
-    downloadManager.activeDownloads.forEach((_entry, id) => {
-      void getDownloadJob(id).then(job => {
-        if (job) downloadManager.resumeDownload({
-          id: job.id, url: job.url, name: job.name, type: job.type,
-          userId: job.userId, size: job.total, thumbUrl: job.thumbUrl,
-        });
-      });
-    });
+    if (!currentDownloadUserId) return;
+    void getAllDownloadJobs().then(jobs => jobs
+      .filter(job => job.userId === currentDownloadUserId && job.status !== 'completed')
+      .forEach(job => downloadManager.resumeDownload({
+        id: job.id, url: job.url, name: job.name, type: job.type,
+        userId: job.userId, size: job.total, thumbUrl: job.thumbUrl,
+      })));
   });
 }
 
@@ -722,6 +728,9 @@ export default function Downloads() {
 
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
+    if ('storage' in navigator && 'persist' in navigator.storage) {
+      void navigator.storage.persist().catch(() => false);
+    }
     fetchDownloads().then(() => { void downloadManager.resumeSavedJobs(user.id); });
 
     const listener = () => {
@@ -879,7 +888,7 @@ export default function Downloads() {
         </button>
       </div>
 
-      <div className="max-w-md mx-auto">
+      <div className="max-w-5xl mx-auto">
         {/* GALLERY TAB */}
         {tab === 'gallery' && (
           <div className="px-4 pt-3">
@@ -909,7 +918,7 @@ export default function Downloads() {
                 <button onClick={() => navigate('/')} className="btn-primary text-sm px-6 mt-4">Rudi Nyumbani</button>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 gap-2">
                 {galleryItems.map(dl => (
                   <GalleryItem
                     key={dl.id}
