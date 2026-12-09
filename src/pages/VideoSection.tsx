@@ -397,6 +397,7 @@ export default function VideoSection() {
   const [searchParams] = useSearchParams();
   const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const postLookupRequestedRef = useRef<string | null>(null);
+  const postsRequestRef = useRef(0);
   const [highlightPostId, setHighlightPostId] = useState<string | null>(null);
   const isVipMember = profile?.is_vip || profile?.is_admin;
   const isBusiness = profile?.is_business;
@@ -468,7 +469,15 @@ export default function VideoSection() {
   }
 
   useEffect(() => { fetchData(); }, []);
-  useEffect(() => { if (selectedCat) fetchPosts(selectedCat.name); }, [selectedCat]);
+  useEffect(() => {
+    if (!selectedCat) {
+      postsRequestRef.current += 1;
+      setPosts([]);
+      return;
+    }
+    setPosts([]);
+    void fetchPosts(selectedCat.name);
+  }, [selectedCat?.id]);
 
   // Resolve the saved video's category independently from feed loading.
   // This effect only follows the URL, so a posts refresh cannot cancel the lookup.
@@ -512,16 +521,20 @@ export default function VideoSection() {
     const postId = searchParams.get('post');
     if (!postId || !posts.some(post => post.id === postId)) return;
 
+    let highlightTimer: number | undefined;
     const timer = window.setTimeout(() => {
       const el = postRefs.current[postId];
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         setHighlightPostId(postId);
-        window.setTimeout(() => setHighlightPostId(null), 2500);
+        highlightTimer = window.setTimeout(() => setHighlightPostId(null), 2500);
       }
     }, 300);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (highlightTimer !== undefined) window.clearTimeout(highlightTimer);
+    };
   }, [posts, searchParams]);
 
   useEffect(() => { if (user && !unlockedLoaded) loadUnlockedPosts(); }, [user]);
@@ -562,25 +575,38 @@ export default function VideoSection() {
   }
 
   async function fetchPosts(catName: string) {
-    const { data } = await supabase.from('content_posts')
-      .select('*')
-      .eq('type', 'video').eq('section', catName)
-      .neq('source', 'tiksexy')
-      .order('is_pinned', { ascending: false })
-      .order('sort_order', { ascending: false })
-      .order('created_at', { ascending: false });
-    // Fetch uploader info separately
-    const posts = (data || []) as ContentPost[];
-    if (posts.length > 0) {
-      const uploaderIds = [...new Set(posts.map(p => p.uploader_id).filter(Boolean))];
-      if (uploaderIds.length > 0) {
-        const { data: uploaders } = await supabase.from('user_profiles').select('id,username,avatar_url').in('id', uploaderIds);
-        const uploaderMap: Record<string, any> = {};
-        (uploaders || []).forEach((u: any) => { uploaderMap[u.id] = u; });
-        posts.forEach((p: any) => { if (p.uploader_id) p.uploader = uploaderMap[p.uploader_id] || null; });
+    const requestId = ++postsRequestRef.current;
+    try {
+      const { data, error } = await supabase.from('content_posts')
+        .select('*')
+        .eq('type', 'video').eq('section', catName)
+        .neq('source', 'tiksexy')
+        .order('is_pinned', { ascending: false })
+        .order('sort_order', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      if (requestId !== postsRequestRef.current) return;
+
+      const loadedPosts = (data || []) as ContentPost[];
+      if (loadedPosts.length > 0) {
+        const uploaderIds = [...new Set(loadedPosts.map(p => p.uploader_id).filter(Boolean))];
+        if (uploaderIds.length > 0) {
+          const { data: uploaders, error: uploaderError } = await supabase
+            .from('user_profiles').select('id,username,avatar_url').in('id', uploaderIds);
+          if (uploaderError) throw uploaderError;
+          if (requestId !== postsRequestRef.current) return;
+          const uploaderMap: Record<string, any> = {};
+          (uploaders || []).forEach((u: any) => { uploaderMap[u.id] = u; });
+          loadedPosts.forEach((p: any) => { if (p.uploader_id) p.uploader = uploaderMap[p.uploader_id] || null; });
+        }
+      }
+      if (requestId === postsRequestRef.current) setPosts(loadedPosts);
+    } catch (error) {
+      if (requestId === postsRequestRef.current) {
+        setPosts([]);
+        toast.error(`Imeshindwa kupakia video: ${(error as Error).message || 'Hitilafu ya database'}`);
       }
     }
-    setPosts(posts);
   }
 
   async function handleUpload() {
@@ -636,13 +662,14 @@ export default function VideoSection() {
           }
           uploadedThumbs.push(vThumbUrl || globalThumbUrl);
         } catch (e) {
-          toast.error(`Hitilafu ya kupakia video ${i+1}`);
-          uploadedThumbs.push('');
+          throw new Error(`Imeshindwa kupakia video ${i + 1} (${file.name}): ${(e as Error).message || 'Upload error'}`);
         }
       }
-      setUploadPct(100);
+      if (uploadedUrls.length !== files.length) {
+        throw new Error('Baadhi ya video hazikupakiwa. Hakuna post iliyohifadhiwa.');
+      }
       const primaryThumb = uploadedThumbs[0] || globalThumbUrl || '';
-      await supabase.from('content_posts').insert({
+      const { error: insertError } = await supabase.from('content_posts').insert({
         type: 'video', section, title: uploadData.title,
         price: parseFloat(uploadData.price) || 0, is_free: uploadData.is_free,
         media_url: uploadedUrls[0], media_urls: uploadedUrls,
@@ -652,6 +679,8 @@ export default function VideoSection() {
         show_in_tiksexy: uploadData.show_in_tiksexy,
         source: 'home',
       });
+      if (insertError) throw insertError;
+      setUploadPct(100);
       globalUploadTracker.complete(sessionId);
       toast.success(`${files.length} video imepakiwa!`);
       setShowUpload(false); setFiles([]); setThumbnail(null); setThumbnailPreview(''); setAutoThumbBlob(null);
