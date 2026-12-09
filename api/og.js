@@ -70,7 +70,7 @@ function serveSharePreview(req, res, reqUrl) {
 <meta property="og:title" content="${safeTitle}">
 <meta property="og:description" content="${safeDescription}">
 <meta property="og:url" content="${safeCanonical}">
-${safeImageTag ? `<meta property="og:image" content="${safeImageTag}"><meta property="og:image:secure_url" content="${safeImageTag}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ''}
+${safeImageTag ? `<meta property="og:image" content="${safeImageTag}"><meta property="og:image:secure_url" content="${safeImageTag}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${safeTitle}">
 <meta name="twitter:description" content="${safeDescription}">
@@ -125,8 +125,10 @@ function renderPostPreview(post, share, res) {
   const media = Array.isArray(post.media_urls) ? post.media_urls : [];
   const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
   const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && videoPattern.test(url)) || '';
-  const imageUrl = post.thumbnail_url
-    || media.find(url => typeof url === 'string' && !videoPattern.test(url))
+  // Prefer the original uploaded photo over a compressed thumbnail.
+  // Video cards use the post poster because social crawlers need an image URL.
+  const originalPhoto = [post.media_url, ...media].find(url => typeof url === 'string' && /^https:\/\//i.test(url) && !videoPattern.test(url));
+  const imageUrl = (videoUrl ? post.thumbnail_url : (originalPhoto || post.thumbnail_url))
     || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
   const safeDescription = escapeHtml(description.slice(0, 500));
@@ -211,10 +213,12 @@ export default async function handler(req, res) {
   // short path from the explicit rewrite query parameters when present.
   const query = req.query || {};
   const requestQuery = new URL(reqUrl, protocol + '://' + host).searchParams;
-  const sharePath = query.__share || requestQuery.get('__share') || reqUrl;
-  const embedPath = query.__embed || requestQuery.get('__embed') || reqUrl;
+  const shareKind = query.shareKind || requestQuery.get('shareKind') || '';
+  const shareId = query.shareId || requestQuery.get('shareId') || '';
+  const sharePath = shareKind && shareId ? '/p/' + String(shareKind) + '/' + String(shareId) : reqUrl;
   const share = getShortShare(String(sharePath), host, protocol);
-  const embedMatch = new URL(String(embedPath), protocol + '://' + host).pathname.match(/^\/embed\/v\/([^/]+)\/?$/);
+  const embedId = query.embedId || requestQuery.get('embedId') || '';
+  const embedMatch = embedId ? [String(embedId)] : new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/embed\/v\/([^/]+)\/?$/);
 
   // Twitter/X player cards can load this dedicated inline video player.
   if (embedMatch) {
@@ -239,7 +243,7 @@ export default async function handler(req, res) {
   // Short links open the exact post for people, while crawlers receive
   // server-rendered Open Graph metadata for the same post.
   if (share) {
-    if (!isBot) { res.setHeader('Location', share.targetUrl); return res.status(302).end(); }
+    if (!isBot) return serveReactSPA(res);
     const post = await fetchPublicPost(share.id);
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
