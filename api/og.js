@@ -71,7 +71,7 @@ function serveSharePreview(req, res, reqUrl) {
 <meta property="og:description" content="${safeDescription}">
 <meta property="og:url" content="${safeCanonical}">
 ${safeImageTag ? `<meta property="og:image" content="${safeImageTag}"><meta property="og:image:secure_url" content="${safeImageTag}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ''}
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="${safeVideo ? 'player' : 'summary_large_image'}">
 <meta name="twitter:title" content="${safeTitle}">
 <meta name="twitter:description" content="${safeDescription}">
 ${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
@@ -141,7 +141,7 @@ function renderPostPreview(post, share, res) {
 <meta property="og:video:type" content="${videoMime}">
 <meta property="og:video:width" content="1280">
 <meta property="og:video:height" content="720">
-<meta name="twitter:card" content="player">
+
 <meta name="twitter:player" content="${playerUrl}">
 <meta name="twitter:player:width" content="1280">
 <meta name="twitter:player:height" content="720">
@@ -207,7 +207,7 @@ export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app';
   const protocol = req.headers['x-forwarded-proto'] || 'https';
   const share = getShortShare(reqUrl, host, protocol);
-  const embedMatch = new URL(reqUrl, protocol + '://' + host).pathname.match(/^\\/embed\\/v\\/([^/]+)\\/?$/);
+  const embedMatch = new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/embed\/v\/([^/]+)\/?$/);
 
   // Twitter/X player cards can load this dedicated inline video player.
   if (embedMatch) {
@@ -215,8 +215,8 @@ export default async function handler(req, res) {
     const post = await fetchPublicPost(embedId);
     if (post) {
       const media = Array.isArray(post.media_urls) ? post.media_urls : [];
-      const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url));
-      if (videoUrl && /^https:\\/\\//i.test(videoUrl)) {
+      const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url));
+      if (videoUrl && /^https:\/\//i.test(videoUrl)) {
         const poster = escapeHtml(post.thumbnail_url || '');
         const video = escapeHtml(videoUrl);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
