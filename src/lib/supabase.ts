@@ -399,6 +399,8 @@ async function _xhrUpload(
     onProgress(pct);
     globalUploadTracker.updateProgress(sessionId, pct, loaded);
   };
+  // Always trust the server offset after reload/reselection, not the last browser-side percentage.
+  update(offset);
 
   while (offset < file.size) {
     const current = globalUploadTracker.sessions.get(sessionId);
