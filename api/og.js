@@ -86,12 +86,12 @@ ${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
 function getShortShare(reqUrl, host, protocol) {
   try {
     const url = new URL(reqUrl, protocol + '://' + host);
-    const match = url.pathname.match(/^\/p\/(v|m|t)\/([^/]+)\/?$/);
+    const match = url.pathname.match(/^\\/p\\/(v|m|t|l)\\/([^/]+)\\/?$/);
     if (!match) return null;
     const id = decodeURIComponent(match[2]);
     if (!id || id.length > 200) return null;
-    const route = match[1] === 'm' ? '/malaya' : match[1] === 't' ? '/tiksexy' : '/video';
-    return { id, kind: match[1], route, shortUrl: url.origin + '/p/' + match[1] + '/' + encodeURIComponent(id), targetUrl: url.origin + route + '?post=' + encodeURIComponent(id) };
+    const route = match[1] === 'm' ? '/malaya' : match[1] === 't' ? '/tiksexy' : match[1] === 'l' ? '/live' : '/video';
+    return { id, kind: match[1], route, shortUrl: url.origin + '/p/' + match[1] + '/' + encodeURIComponent(id), targetUrl: url.origin + route + (match[1] === 'l' ? '?opt=' : '?post=') + encodeURIComponent(id) };
   } catch {
     return null;
   }
@@ -116,6 +116,47 @@ async function fetchPublicPost(id) {
     console.error('[og] Public post lookup failed:', error?.message || error);
     return null;
   }
+}
+
+async function fetchPublicLiveOption(id) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) return null;
+  const endpoint = new URL('/rest/v1/live_options', supabaseUrl);
+  endpoint.searchParams.set('id', 'eq.' + id);
+  endpoint.searchParams.set('select', 'id,name,type,cover_url,price,is_online,is_active,uploader:uploader_id(username)');
+  endpoint.searchParams.set('limit', '1');
+  try {
+    const response = await fetch(endpoint.toString(), { headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey, Accept: 'application/json' } });
+    if (!response.ok) return null;
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows[0] || null : null;
+  } catch (error) {
+    console.error('[og] Public live lookup failed:', error?.message || error);
+    return null;
+  }
+}
+
+function renderLivePreview(option, share, res) {
+  const name = option.name || 'SEXY LIVE ROOM';
+  const creator = option.uploader?.username || 'SEXY LIVE ROOM';
+  const description = (option.type === 'live_room' ? 'Jiunge na Live Room: ' : 'Huduma ya Live: ') + name + ' • ' + (option.is_online ? 'IKO LIVE SASA' : 'Angalia huduma hii ndani ya SEXY LIVE ROOM');
+  const imageUrl = /^https:\/\//i.test(option.cover_url || '') ? option.cover_url : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const title = escapeHtml(name + ' | ' + creator + ' - SEXY LIVE ROOM');
+  const desc = escapeHtml(description);
+  const image = escapeHtml(imageUrl);
+  const canonical = escapeHtml(share.shortUrl);
+  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><meta name="description" content="${desc}"><link rel="canonical" href="${canonical}">
+<meta property="og:site_name" content="SEXY LIVE ROOM"><meta property="og:type" content="article">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${canonical}">
+<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:alt" content="${title}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${image}">
+</head><body><main><img src="${image}" alt=""><h1>${title}</h1><p>${desc}</p><a href="${escapeHtml(share.targetUrl)}">Fungua Live ndani ya SEXY LIVE ROOM</a></main></body></html>`;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('X-Served-By', 'slr-live-share-preview');
+  return res.status(200).send(html);
 }
 
 async function fetchPublicProfile(id) {
@@ -302,6 +343,11 @@ export default async function handler(req, res) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Location', share.targetUrl);
       return res.status(302).end();
+    }
+    if (share.kind === 'l') {
+      const option = await fetchPublicLiveOption(share.id);
+      if (option) return renderLivePreview(option, share, res);
+      return serveSharePreview(req, res, share.shortUrl);
     }
     const post = await fetchPublicPost(share.id);
     if (post) return renderPostPreview(post, share, res);
