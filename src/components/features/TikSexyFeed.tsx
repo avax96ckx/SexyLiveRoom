@@ -586,10 +586,26 @@ export function FeedItem({
   }
 
   async function handleSave() {
-    if (!user) return;
-    if (saved) { setSaved(false); return; }
-    await supabase.from('saved_items').insert({ user_id: user.id, content_id: post.id, content_type: post.type, content_url: post.media_url, content_name: post.title, thumbnail_url: post.thumbnail_url });
-    setSaved(true); toast.success('✅ Imehifadhiwa!');
+    if (!user) { toast.error('Ingia kwanza ili kuhifadhi post.'); return; }
+    if (saved) {
+      const { error } = await supabase.from('saved_items')
+        .delete().eq('user_id', user.id).eq('content_id', post.id);
+      if (error) { toast.error('Imeshindwa kuondoa post kwenye zilizohifadhiwa.'); return; }
+      setSaved(false);
+      toast.success('Post imeondolewa kwenye zilizohifadhiwa.');
+      return;
+    }
+    const { error } = await supabase.from('saved_items').upsert({
+      user_id: user.id,
+      content_id: post.id,
+      content_type: post.type || 'video',
+      content_url: post.media_url || null,
+      content_name: post.title || 'Post',
+      thumbnail_url: post.thumbnail_url || null,
+    }, { onConflict: 'user_id,content_id' });
+    if (error) { toast.error('Imeshindwa kuhifadhi post. Jaribu tena.'); return; }
+    setSaved(true);
+    toast.success('✅ Post imehifadhiwa. Utaikuta kwenye Mipangilio → Zilizohifadhiwa.');
   }
 
   async function handleDownload() {
