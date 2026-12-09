@@ -46,35 +46,77 @@ function UploadDock() {
     sessionId: string; fileName: string; fileSize: number; progress: number;
     paused: boolean; cancelled: boolean;
   }>>([]);
+  const [recovered, setRecovered] = useState<Array<{
+    id: string; file_name: string; file_size: number; status: string; progress: number;
+    uploaded_bytes: number; created_at: string;
+  }>>([]);
   const [expanded, setExpanded] = useState(true);
+  const [recoveringId, setRecoveringId] = useState<string | null>(null);
 
   useEffect(() => {
-    const refresh = () => setItems(Array.from(globalUploadTracker.sessions.values()).map((s) => ({
-      sessionId: s.sessionId, fileName: s.fileName, fileSize: s.fileSize,
-      progress: s.progress, paused: s.paused, cancelled: s.cancelled,
-    })));
+    let alive = true;
+    const refresh = () => {
+      if (!alive) return;
+      setItems(Array.from(globalUploadTracker.sessions.values()).map((s) => ({
+        sessionId: s.sessionId, fileName: s.fileName, fileSize: s.fileSize,
+        progress: s.progress, paused: s.paused, cancelled: s.cancelled,
+      })));
+      setRecovered(globalUploadTracker.recovered.map((s) => ({
+        id: s.id, file_name: s.file_name, file_size: Number(s.file_size),
+        status: s.status, progress: Number(s.progress || 0),
+        uploaded_bytes: Number(s.uploaded_bytes || 0), created_at: s.created_at,
+      })));
+    };
+    const load = async () => {
+      const { data } = await supabase.auth.getUser();
+      if (data.user?.id) await globalUploadTracker.loadRecoveries(data.user.id);
+      refresh();
+    };
     globalUploadTracker.listeners.add(refresh);
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user?.id) void globalUploadTracker.loadRecoveries(session.user.id);
+      else { globalUploadTracker.recovered = []; refresh(); }
+    });
+    void load();
     refresh();
-    return () => { globalUploadTracker.listeners.delete(refresh); };
+    return () => {
+      alive = false;
+      globalUploadTracker.listeners.delete(refresh);
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
-  if (!items.length) return null;
   const formatSize = (bytes: number) => bytes >= 1024 ** 3
     ? (bytes / 1024 ** 3).toFixed(2) + " GB"
     : bytes >= 1024 ** 2 ? (bytes / 1024 ** 2).toFixed(1) + " MB"
     : (bytes / 1024).toFixed(0) + " KB";
 
+  const handleRecoveryFile = async (sessionId: string, file?: File) => {
+    if (!file) return;
+    setRecoveringId(sessionId);
+    try {
+      await globalUploadTracker.resumeRecovered(sessionId, file);
+      window.alert("Upload imeendelea na kukamilika. Kumbuka: faili limerejeshwa kwenye hifadhi; chapisho/ujumbe wa awali unaweza kuhitaji kuunganishwa tena.");
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Imeshindikana kurejesha upload.");
+    } finally {
+      setRecoveringId(null);
+    }
+  };
+
+  if (!items.length && !recovered.length) return null;
+
   return (
-    <section className="fixed bottom-4 right-4 z-[9997] w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-pink-500/30 bg-[#120714]/95 shadow-2xl shadow-black/50 backdrop-blur-xl">
+    <section className="fixed bottom-4 right-4 z-[9997] w-[min(92vw,410px)] overflow-hidden rounded-2xl border border-pink-500/30 bg-[#120714]/95 shadow-2xl shadow-black/50 backdrop-blur-xl">
       <button type="button" onClick={() => setExpanded(v => !v)}
         className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
         <span className="flex items-center gap-2 text-sm font-bold text-white">
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-pink-500/15 text-pink-400">↑</span>
-          Upload zinazoendelea ({items.length})
+          Upload ({items.length} inaendelea · {recovered.length} za kurejesha)
         </span>
         <span className="text-xs text-pink-300">{expanded ? "Ficha −" : "Onyesha +"}</span>
       </button>
-      {expanded && <div className="max-h-[45vh] space-y-3 overflow-y-auto border-t border-white/10 p-3">
+      {expanded && <div className="max-h-[55vh] space-y-3 overflow-y-auto border-t border-white/10 p-3">
         {items.map(item => (
           <div key={item.sessionId} className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
             <div className="mb-2 flex items-start justify-between gap-2">
@@ -97,10 +139,33 @@ function UploadDock() {
                 style={{ width: Math.max(0, Math.min(100, item.progress)) + "%" }} />
             </div>
             <p className="mt-2 text-[10px] text-gray-500">
-              {item.paused ? "Imesitishwa — unaweza kuendelea baadaye." : "Inapakia; unaweza kuendelea kutumia tovuti."}
+              {item.paused ? "Imesitishwa — bonyeza Endelea." : "Inapakia; unaweza kuendelea kutumia tovuti."}
             </p>
           </div>
         ))}
+        {recovered.length > 0 && (
+          <div className="space-y-2 border-t border-white/10 pt-3">
+            <div>
+              <p className="text-xs font-bold text-white">Rejesha upload zilizokatika</p>
+              <p className="mt-1 text-[10px] leading-relaxed text-gray-400">Baada ya kurudi kwenye tovuti, chagua faili lilelile kutoka kwenye kifaa chako ili kuendelea kutoka sehemu iliyohifadhiwa na server.</p>
+            </div>
+            {recovered.map(item => (
+              <div key={item.id} className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-3">
+                <p className="truncate text-xs font-semibold text-white">{item.file_name}</p>
+                <p className="mt-1 text-[10px] text-gray-400">{formatSize(item.file_size)} · {Math.round(item.progress || 0)}% · {item.status === "failed" ? "ilikatika" : "haikukamilika"}</p>
+                <label className={`mt-3 flex cursor-pointer items-center justify-center rounded-lg bg-pink-600 px-3 py-2 text-xs font-bold text-white hover:bg-pink-500 ${recoveringId === item.id ? "pointer-events-none opacity-60" : ""}`}>
+                  {recoveringId === item.id ? "Inaendelea..." : "Chagua faili na uendelee"}
+                  <input type="file" className="hidden" disabled={recoveringId === item.id}
+                    onChange={(event) => {
+                      const selected = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      void handleRecoveryFile(item.id, selected);
+                    }} />
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
       </div>}
     </section>
   );
