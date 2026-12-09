@@ -8,6 +8,7 @@ import { AppSettings } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
 import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package } from 'lucide-react';
 import { toast } from 'sonner';
+import jsQR from 'jsqr';
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -86,12 +87,24 @@ export default function Settings() {
   // QR Scanner: decode QR directly from the live camera or an uploaded image.
   async function startQRCamera() {
     const Detector = (window as any).BarcodeDetector;
-    if (!Detector) {
-      toast.error('Browser hii haisapoti QR scanner. Jaribu Chrome ya kisasa au pakia picha ya QR.');
-      return;
-    }
     try {
-      qrDetectorRef.current = new Detector({ formats: ['qr_code'] });
+      // Use the native detector when available; otherwise decode camera frames with jsQR.
+      qrDetectorRef.current = Detector
+        ? new Detector({ formats: ['qr_code'] })
+        : {
+            detect: async (video: HTMLVideoElement) => {
+              if (!video.videoWidth || !video.videoHeight) return [];
+              const canvas = document.createElement('canvas');
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              const context = canvas.getContext('2d', { willReadFrequently: true });
+              if (!context) return [];
+              context.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+              const code = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'attemptBoth' });
+              return code ? [{ rawValue: code.data }] : [];
+            },
+          };
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -139,17 +152,31 @@ export default function Settings() {
   async function handleQRImage(file?: File) {
     if (!file) return;
     const Detector = (window as any).BarcodeDetector;
-    if (!Detector) { toast.error('Browser hii haisapoti kusoma QR kwenye picha. Tumia Chrome ya kisasa.'); return; }
+    let bitmap: ImageBitmap | null = null;
     try {
-      const detector = new Detector({ formats: ['qr_code'] });
-      const bitmap = await createImageBitmap(file);
-      const codes = await detector.detect(bitmap);
-      bitmap.close?.();
-      if (codes?.[0]?.rawValue) handleQRResult(String(codes[0].rawValue));
+      bitmap = await createImageBitmap(file);
+      let rawValue = '';
+      if (Detector) {
+        const detector = new Detector({ formats: ['qr_code'] });
+        const codes = await detector.detect(bitmap);
+        rawValue = codes?.[0]?.rawValue || '';
+      } else {
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) throw new Error('Canvas haipatikani');
+        context.drawImage(bitmap, 0, 0);
+        const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+        rawValue = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'attemptBoth' })?.data || '';
+      }
+      if (rawValue) handleQRResult(String(rawValue));
       else toast.error('QR haijaonekana kwenye picha. Jaribu picha iliyo wazi zaidi.');
     } catch (error) {
       console.error('[QR] Image scan failed:', error);
       toast.error('Imeshindwa kusoma picha ya QR. Jaribu picha nyingine.');
+    } finally {
+      bitmap?.close?.();
     }
   }
 
