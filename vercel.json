@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/p/:kind/:id",
-      "destination": "/api/og?__share=/p/:kind/:id"
+      "destination": "/api/og?shareKind=:kind&shareId=:id"
     },
     {
       "source": "/embed/v/:id",
-      "destination": "/api/og?__embed=/embed/v/:id"
+      "destination": "/api/og?embedId=:id"
     },
     {
       "source": "/(.*)",
