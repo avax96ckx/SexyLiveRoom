@@ -241,13 +241,7 @@ export const globalUploadTracker = {
     // TUS resumes from the server-confirmed Upload-Offset; keep prior progress.
     supabase.from('upload_sessions').update({ status: 'uploading', progress: s.progress }).eq('id', sessionId).catch(() => {});
     this.notify();
-    const { bucket, path, file, onProgress, contentType } = s.resumeInfo;
-    try {
-      await _xhrUpload(bucket, path, file, onProgress, sessionId, contentType);
-    } catch {
-      const still = this.sessions.get(sessionId);
-      if (still && !still.paused) this.fail(sessionId);
-    }
+    // The original TUS loop remains alive while paused and resumes from server offset.
   },
 
   fail(sessionId: string) {
@@ -349,7 +343,19 @@ async function _xhrUpload(
   while (offset < file.size) {
     const current = globalUploadTracker.sessions.get(sessionId);
     if (current?.cancelled) throw new Error("Upload cancelled");
-    if (current?.paused) throw new Error("Upload paused");
+    while (globalUploadTracker.sessions.get(sessionId)?.paused) {
+      await new Promise<void>((resolve, reject) => {
+        const check = () => {
+          const state = globalUploadTracker.sessions.get(sessionId);
+          if (!state || state.cancelled) { cleanup(); reject(new Error("Upload cancelled")); }
+          else if (!state.paused) { cleanup(); resolve(); }
+        };
+        const cleanup = () => globalUploadTracker.listeners.delete(check);
+        globalUploadTracker.listeners.add(check);
+        check();
+      });
+      offset = await getOffset();
+    }
     if (!navigator.onLine) {
       await new Promise<void>((resolve, reject) => {
         const online = () => { cleanup(); resolve(); };
@@ -400,7 +406,8 @@ async function _xhrUpload(
       xhr.onabort = () => {
         globalUploadTracker.xhrMap.delete(sessionId);
         const state = globalUploadTracker.sessions.get(sessionId);
-        reject(new Error(state?.paused ? "Upload paused" : "Upload cancelled"));
+        if (state?.paused) resolve();
+        else reject(new Error("Upload cancelled"));
       };
       xhr.send(chunk);
     }).catch(async (error) => {
