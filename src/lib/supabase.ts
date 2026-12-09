@@ -286,76 +286,133 @@ async function _xhrUpload(
   sessionId: string,
   contentType: string
 ): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const storageUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${path}`;
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', storageUrl);
-    xhr.setRequestHeader('Authorization', `Bearer ${supabaseAnonKey}`);
-    xhr.setRequestHeader('apikey', supabaseAnonKey);
-    xhr.setRequestHeader('Content-Type', contentType);
-    xhr.setRequestHeader('x-upsert', 'true');
-    xhr.setRequestHeader('Cache-Control', '3600');
+  const TUS_CHUNK_SIZE = 6 * 1024 * 1024;
+  const storageHost = supabaseUrl.replace(".supabase.co", ".storage.supabase.co");
+  const endpoint = storageHost + "/storage/v1/upload/resumable";
+  const fingerprint = "slr-tus:" + bucket + ":" + path + ":" + file.size + ":" + file.lastModified;
+  let uploadUrl: string | null = null;
+  try { uploadUrl = localStorage.getItem(fingerprint); } catch {}
 
-    // Register XHR for pause control
-    globalUploadTracker.xhrMap.set(sessionId, xhr);
+  const sessionResult = await supabase.auth.getSession();
+  const accessToken = sessionResult.data.session?.access_token;
+  if (!accessToken) throw new Error("Ingia tena kabla ya kupakia faili.");
+  const headers = { Authorization: "Bearer " + accessToken, apikey: supabaseAnonKey };
+  const encode = (value: string) => btoa(unescape(encodeURIComponent(value)));
 
-    xhr.upload.onprogress = (e) => {
-      const s = globalUploadTracker.sessions.get(sessionId);
-      if (s?.paused || s?.cancelled) return;
-      if (e.lengthComputable) {
-        const pct = Math.round((e.loaded / e.total) * 100);
-        onProgress(pct);
-        globalUploadTracker.updateProgress(sessionId, pct, e.loaded);
+  if (!uploadUrl) {
+    const create = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Tus-Resumable": "1.0.0",
+        "Upload-Length": String(file.size),
+        "Upload-Metadata": [
+          "bucketName " + encode(bucket),
+          "objectName " + encode(path),
+          "contentType " + encode(contentType),
+          "cacheControl " + encode("3600"),
+        ].join(","),
+        "x-upsert": "true",
+      },
+    });
+    if (!create.ok) {
+      const message = await create.text().catch(() => "");
+      throw new Error("TUS create failed (" + create.status + "): " + (message || create.statusText));
+    }
+    const location = create.headers.get("Location");
+    if (!location) throw new Error("Storage haikurudisha upload URL.");
+    uploadUrl = new URL(location, endpoint).toString();
+    try { localStorage.setItem(fingerprint, uploadUrl); } catch {}
+  }
+
+  const getOffset = async (): Promise<number> => {
+    const response = await fetch(uploadUrl!, {
+      method: "HEAD",
+      headers: { ...headers, "Tus-Resumable": "1.0.0", "Cache-Control": "no-store" },
+    });
+    if (!response.ok) {
+      if (response.status === 404 || response.status === 410) {
+        try { localStorage.removeItem(fingerprint); } catch {}
+        throw new Error("Muda wa session ya upload umeisha. Tafadhali chagua faili tena.");
       }
-    };
+      throw new Error("Imeshindwa kuendelea na upload (" + response.status + ").");
+    }
+    return Number(response.headers.get("Upload-Offset") || 0);
+  };
 
-    xhr.onload = () => {
-      globalUploadTracker.xhrMap.delete(sessionId);
-      if (xhr.status >= 200 && xhr.status < 300) {
-        onProgress(100);
-        globalUploadTracker.updateProgress(sessionId, 100, file.size);
-        const publicUrl = `${supabaseUrl}/storage/v1/object/public/${bucket}/${path}`;
-        globalUploadTracker.complete(sessionId, publicUrl);
-        resolve(publicUrl);
-      } else {
-        let errMsg = `HTTP ${xhr.status}`;
-        try { const j = JSON.parse(xhr.responseText); errMsg = j.message || j.error || errMsg; } catch {}
-        console.error('XHR upload failed:', errMsg);
-        // Fallback to SDK
-        supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType }).then(({ error }) => {
-          if (error) { globalUploadTracker.fail(sessionId); reject(new Error(error.message)); }
-          else {
-            const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(path);
-            onProgress(100);
-            globalUploadTracker.complete(sessionId, urlData.publicUrl);
-            resolve(urlData.publicUrl);
-          }
-        });
-      }
-    };
+  let offset = await getOffset();
+  const update = (loaded: number) => {
+    const pct = file.size ? Math.min(99, Math.round((loaded / file.size) * 100)) : 0;
+    onProgress(pct);
+    globalUploadTracker.updateProgress(sessionId, pct, loaded);
+  };
 
-    xhr.onerror = () => {
-      globalUploadTracker.xhrMap.delete(sessionId);
-      supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType }).then(({ error }) => {
-        if (error) { globalUploadTracker.fail(sessionId); reject(new Error(error.message)); }
-        else {
-          const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(path);
-          onProgress(100);
-          globalUploadTracker.complete(sessionId, urlData.publicUrl);
-          resolve(urlData.publicUrl);
-        }
+  while (offset < file.size) {
+    const current = globalUploadTracker.sessions.get(sessionId);
+    if (current?.cancelled) throw new Error("Upload cancelled");
+    if (current?.paused) throw new Error("Upload paused");
+    if (!navigator.onLine) {
+      await new Promise<void>((resolve, reject) => {
+        const online = () => { cleanup(); resolve(); };
+        const abort = () => { cleanup(); reject(new Error("Upload paused")); };
+        const cleanup = () => {
+          window.removeEventListener("online", online);
+          current?.abortController?.signal.removeEventListener("abort", abort);
+        };
+        window.addEventListener("online", online, { once: true });
+        current?.abortController?.signal.addEventListener("abort", abort, { once: true });
       });
-    };
+      offset = await getOffset();
+      continue;
+    }
 
-    xhr.onabort = () => {
-      globalUploadTracker.xhrMap.delete(sessionId);
-      const s = globalUploadTracker.sessions.get(sessionId);
-      if (s?.paused) reject(new Error('Upload paused'));
-      else reject(new Error('Upload cancelled'));
-    };
+    const chunk = file.slice(offset, Math.min(offset + TUS_CHUNK_SIZE, file.size));
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      globalUploadTracker.xhrMap.set(sessionId, xhr);
+      xhr.open("PATCH", uploadUrl!);
+      xhr.setRequestHeader("Authorization", "Bearer " + accessToken);
+      xhr.setRequestHeader("apikey", supabaseAnonKey);
+      xhr.setRequestHeader("Tus-Resumable", "1.0.0");
+      xhr.setRequestHeader("Upload-Offset", String(offset));
+      xhr.setRequestHeader("Content-Type", "application/offset+octet-stream");
+      xhr.upload.onprogress = (event) => { if (event.lengthComputable) update(offset + event.loaded); };
+      xhr.onload = () => {
+        globalUploadTracker.xhrMap.delete(sessionId);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          const nextOffset = Number(xhr.getResponseHeader("Upload-Offset"));
+          if (!Number.isFinite(nextOffset) || nextOffset <= offset) {
+            reject(new Error("Storage haikuthibitisha maendeleo ya upload."));
+            return;
+          }
+          offset = nextOffset;
+          update(offset);
+          resolve();
+        } else if (xhr.status === 409) {
+          getOffset().then(value => { offset = value; resolve(); }).catch(reject);
+        } else {
+          reject(new Error("Upload chunk failed (" + xhr.status + "): " + (xhr.responseText || xhr.statusText)));
+        }
+      };
+      xhr.onerror = () => {
+        globalUploadTracker.xhrMap.delete(sessionId);
+        reject(new Error("Mtandao umekatika wakati wa kupakia. Bonyeza Endelea kuendelea pale ilipofika."));
+      };
+      xhr.onabort = () => {
+        globalUploadTracker.xhrMap.delete(sessionId);
+        const state = globalUploadTracker.sessions.get(sessionId);
+        reject(new Error(state?.paused ? "Upload paused" : "Upload cancelled"));
+      };
+      xhr.send(chunk);
+    });
+  }
 
-    xhr.send(file);
-  });
+  try { localStorage.removeItem(fingerprint); } catch {}
+  onProgress(100);
+  globalUploadTracker.updateProgress(sessionId, 100, file.size);
+  const result = supabase.storage.from(bucket).getPublicUrl(path);
+  globalUploadTracker.complete(sessionId, result.data.publicUrl);
+  return result.data.publicUrl;
 }
 
 // ─── File upload (public API) ─────────────────────────────────────────────────
