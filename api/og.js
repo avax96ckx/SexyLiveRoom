@@ -315,7 +315,10 @@ export default async function handler(req, res) {
     : new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/profile\/([^/]+)\/?$/);
   if (isBot && profileMatch) {
     const profile = await fetchPublicProfile(decodeURIComponent(profileMatch[1]));
-    if (profile) return renderProfilePreview(profile, new URL(reqUrl, protocol + '://' + host).toString(), res);
+    if (profile) {
+      const profileCanonical = new URL('/profile/' + encodeURIComponent(profile.id || profileMatch[1]), protocol + '://' + host).toString();
+      return renderProfilePreview(profile, profileCanonical, res);
+    }
   }
 
   if (isBot) {
