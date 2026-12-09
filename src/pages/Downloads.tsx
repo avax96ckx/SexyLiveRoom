@@ -13,11 +13,11 @@ import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 type DownloadJob = {
   id: string; url: string; name: string; type: string; userId: string;
   thumbUrl?: string; loaded: number; total: number; status: 'downloading' | 'paused' | 'completed' | 'failed';
-  updatedAt: number;
+  updatedAt: number; autoResume?: boolean;
 };
 type ActiveDownload = {
   progress: number; name: string; controller: AbortController; speed?: number;
-  remaining?: number; loaded?: number; total?: number; status: 'downloading' | 'paused';
+  remaining?: number; loaded?: number; total?: number; status: 'downloading' | 'paused'; autoResume?: boolean;
 };
 
 const DOWNLOAD_CHUNK_SIZE = 1024 * 1024;
@@ -46,7 +46,7 @@ export const downloadManager = {
     const controller = new AbortController();
     const active: ActiveDownload = {
       progress: job.total ? Math.round(job.loaded / job.total * 100) : 0,
-      name: job.name, controller, loaded: job.loaded, total: job.total || undefined, status: 'downloading',
+      name: job.name, controller, loaded: job.loaded, total: job.total || undefined, status: 'downloading', autoResume: false,
     };
     this.activeDownloads.set(item.id, active);
     this.notify();
@@ -181,6 +181,7 @@ export const downloadManager = {
       if (currentEntry && currentEntry.controller !== controller) return;
       job.loaded = savedChunks.reduce((sum, chunk) => sum + chunk.blob.size, 0);
       job.status = paused ? 'paused' : 'failed';
+      job.autoResume = paused ? !!currentEntry?.autoResume : false;
       job.updatedAt = Date.now();
       await saveDownloadJob(job);
       if (currentEntry?.controller === controller) this.activeDownloads.delete(item.id);
@@ -197,10 +198,11 @@ export const downloadManager = {
     }
   },
 
-  pauseDownload(id: string) {
+  pauseDownload(id: string, autoResume = false) {
     const entry = this.activeDownloads.get(id);
     if (!entry) return;
     entry.status = 'paused';
+    entry.autoResume = autoResume;
     entry.controller.abort();
     this.notify();
   },
@@ -209,6 +211,7 @@ export const downloadManager = {
     if (!navigator.onLine) { toast.error('Washa data au Wi-Fi ili kuendelea.'); return; }
     const current = this.activeDownloads.get(item.id);
     if (current?.status === 'paused') {
+      current.autoResume = false;
       current.controller.abort();
       this.activeDownloads.delete(item.id);
       this.notify();
@@ -228,7 +231,9 @@ export const downloadManager = {
     if (!navigator.onLine) return;
     const jobs = await getAllDownloadJobs();
     for (const job of jobs) {
-      if (job.userId === userId && (job.status === 'paused' || job.status === 'downloading' || job.status === 'failed')) {
+      const interrupted = job.status === 'downloading' && !this.activeDownloads.has(job.id);
+      const wasNetworkPaused = job.status === 'paused' && job.autoResume;
+      if (job.userId === userId && (interrupted || wasNetworkPaused)) {
         void this.startDownload({
           id: job.id, url: job.url, name: job.name, type: job.type,
           userId: job.userId, size: job.total, thumbUrl: job.thumbUrl,
@@ -241,16 +246,10 @@ export const downloadManager = {
 // Resume automatically when connectivity returns while the app is open.
 if (typeof window !== 'undefined') {
   window.addEventListener('offline', () => {
-    downloadManager.activeDownloads.forEach((entry, id) => downloadManager.pauseDownload(id));
+    downloadManager.activeDownloads.forEach((entry, id) => downloadManager.pauseDownload(id, true));
   });
   window.addEventListener('online', () => {
-    if (!currentDownloadUserId) return;
-    void getAllDownloadJobs().then(jobs => jobs
-      .filter(job => job.userId === currentDownloadUserId && job.status !== 'completed')
-      .forEach(job => downloadManager.resumeDownload({
-        id: job.id, url: job.url, name: job.name, type: job.type,
-        userId: job.userId, size: job.total, thumbUrl: job.thumbUrl,
-      })));
+    if (currentDownloadUserId) void downloadManager.resumeSavedJobs(currentDownloadUserId);
   });
 }
 
@@ -975,8 +974,8 @@ export default function Downloads() {
                       key={dl.id} dl={dl}
                       progress={pd.progress ?? dl.progress ?? 0}
                       speed={pd.speed} remaining={pd.remaining}
-                      loaded={pd.loaded ?? (dl as any).file_size}
-                      total={pd.total}
+                      loaded={pd.loaded ?? (dl.file_size ? dl.file_size * ((dl.progress || 0) / 100) : 0)}
+                      total={pd.total ?? dl.file_size}
                       paused={paused}
                       onPause={() => downloadManager.pauseDownload(dl.id)}
                       onResume={() => user && downloadManager.resumeDownload({
