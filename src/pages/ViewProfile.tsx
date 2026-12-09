@@ -4,9 +4,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { UserProfile } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
-import { ArrowLeft, MessageCircle, Phone, Share2, Video, X, Mic, MicOff, VideoOff, PhoneOff, Volume2, VolumeX, FlipHorizontal, Gift } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Phone, Share2, Video, X, Mic, MicOff, VideoOff, PhoneOff, Volume2, VolumeX, FlipHorizontal, Gift, QrCode, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { PlanPickerModal } from '@/pages/Services';
+import QRCode from 'qrcode';
 
 const ICE_SERVERS = {
   iceServers: [
@@ -625,6 +626,8 @@ export default function ViewProfile() {
   const [showVideoOptions, setShowVideoOptions] = useState(false);
   const [activeCall, setActiveCall] = useState<{ type: 'audio' | 'video'; isAnswering?: boolean } | null>(null);
   const [showGiftModal, setShowGiftModal] = useState(false);
+  const [showProfileQR, setShowProfileQR] = useState(false);
+  const [profileQRData, setProfileQRData] = useState('');
   const [showPlanPicker, setShowPlanPicker] = useState(false);
   const [settings, setSettings] = useState<any>({});
   // Global username font settings from admin
@@ -760,12 +763,32 @@ export default function ViewProfile() {
     setLoading(false);
   }
 
+  const profileShareLink = `${window.location.origin}/profile/${id}`;
+
+  useEffect(() => {
+    let active = true;
+    if (showProfileQR && id) {
+      QRCode.toDataURL(profileShareLink, {
+        width: 640, margin: 2, errorCorrectionLevel: 'H',
+        color: { dark: '#160616', light: '#FFFFFF' },
+      }).then((dataUrl: string) => { if (active) setProfileQRData(dataUrl); })
+        .catch(() => toast.error('Imeshindwa kutengeneza QR ya profile.'));
+    }
+    return () => { active = false; };
+  }, [showProfileQR, id]);
+
   async function shareProfile() {
-    const link = `${window.location.origin}/profile/${id}`;
+    const displayName = profile?.username || 'SEXY LIVE ROOM user';
+    const link = profileShareLink;
+    const shareText = `Angalia profile ya ${displayName} kwenye SEXY LIVE ROOM.`;
     try {
-      if (navigator.share) await navigator.share({ title: profile?.username || 'Profile', url: link });
-      else { await navigator.clipboard.writeText(link); toast.success('Link imenakiliwa!'); }
-    } catch { await navigator.clipboard.writeText(`${window.location.origin}/profile/${id}`).catch(() => {}); }
+      if (navigator.share) await navigator.share({ title: displayName, text: shareText, url: link });
+      else { await navigator.clipboard.writeText(`${shareText} ${link}`); toast.success('Jina na link ya profile vimenakiliwa!'); }
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') {
+        await navigator.clipboard.writeText(`${shareText} ${link}`).catch(() => {});
+      }
+    }
   }
 
   function handleMessage() {
@@ -933,6 +956,9 @@ export default function ViewProfile() {
         <button onClick={shareProfile} className="btn-outline w-full flex items-center justify-center gap-2">
           <Share2 className="w-5 h-5" /> Shiriki Profaili
         </button>
+        <button onClick={() => setShowProfileQR(true)} className="btn-outline w-full flex items-center justify-center gap-2 mt-2">
+          <QrCode className="w-5 h-5" /> QR Code ya Profaili
+        </button>
       </div>
 
       {/* Call Options Modal */}
@@ -994,6 +1020,28 @@ export default function ViewProfile() {
                 </div>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showProfileQR && profile && (
+        <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-center justify-center p-5" onClick={() => setShowProfileQR(false)}>
+          <div className="w-full max-w-sm rounded-3xl border border-primary/30 bg-[#100812] p-6 text-center shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-white font-black text-lg">QR ya Profaili</h3>
+              <button onClick={() => setShowProfileQR(false)} className="text-gray-400"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="w-24 h-24 mx-auto rounded-full border-2 border-primary overflow-hidden mb-3 bg-[#251025]">
+              {profile.avatar_url ? <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-white text-3xl font-black">{profile.username?.[0]?.toUpperCase()}</div>}
+            </div>
+            <p className="text-white font-bold text-lg">{profile.username}</p>
+            <p className="text-gray-500 text-xs mb-4">Scan QR hii kufungua profaili. Namba ya simu haijajumuishwa.</p>
+            <div className="bg-white rounded-2xl p-3 inline-flex min-h-[230px] min-w-[230px] items-center justify-center">
+              {profileQRData ? <img src={profileQRData} alt="QR ya profaili" className="w-56 h-56" /> : <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />}
+            </div>
+            <button onClick={() => { navigator.clipboard.writeText(profileShareLink).then(() => toast.success('Link imenakiliwa!')).catch(() => toast.error('Imeshindwa kunakili link.')); }} className="btn-primary w-full mt-4 flex items-center justify-center gap-2">
+              <Copy className="w-4 h-4" /> Nakili Link ya Profaili
+            </button>
           </div>
         </div>
       )}
