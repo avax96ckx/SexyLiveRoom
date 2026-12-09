@@ -57,124 +57,95 @@ export default function Saved() {
 
   async function deleteSaved(id: string, e: React.MouseEvent) {
     e.stopPropagation();
-    await supabase.from('saved_items').delete().eq('id', id);
+    if (!user) return;
+    const { error } = await supabase.from('saved_items').delete().eq('id', id).eq('user_id', user.id);
+    if (error) {
+      toast.error('Imeshindwa kuondoa kipengee. Jaribu tena.');
+      return;
+    }
     setItems(prev => prev.filter(i => i.id !== id));
     toast.success('Imeondolewa!');
   }
 
-  function handleOpen(item: SavedItem) {
+  async function handleOpen(item: SavedItem) {
     const type = item.content_type || '';
     const id = item.content_id;
     const url = item.content_url;
+    const encodedId = id ? encodeURIComponent(id) : '';
 
-    // Open the exact saved post, not just the generic feed.
-    if (type === 'video' || type === 'malaya' || type === 'services' || type === 'live') {
-      if (!id) { navigate('/tiksexy'); return; }
-      const routes: Record<string, string> = {
-        video: '/tiksexy',
-        malaya: '/tiksexy',
-        services: '/tiksexy',
-        live: '/tiksexy',
-      };
-      navigate(`${routes[type] || '/tiksexy'}?post=${encodeURIComponent(id)}`);
-      return;
-    }
-
-    // Live options are stored separately from TikSexy feed posts.
+    // Live options are stored separately from content_posts.
     if (type === 'live_option') {
-      navigate(id ? `/live?opt=${encodeURIComponent(id)}` : '/live');
+      navigate(id ? `/live?opt=${encodedId}` : '/live');
       return;
     }
 
-    // SexyRoom messages → scroll & highlight specific message
+    // TikSexy posts are opened by their exact ID in the TikSexy feed.
+    if (type === 'malaya' || type === 'services' || type === 'live') {
+      navigate(id ? `/tiksexy?post=${encodedId}` : '/tiksexy');
+      return;
+    }
+
+    // "video" is used by both the main Video section and TikSexy.
+    // Read its source so saved items return to the section where they were posted.
+    if (type === 'video' && id) {
+      const { data: post, error } = await supabase
+        .from('content_posts')
+        .select('id,type,source,section')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (!error && post?.source === 'home') {
+        navigate(`/video?post=${encodedId}`);
+      } else {
+        navigate(`/tiksexy?post=${encodedId}`);
+      }
+      return;
+    }
+
+    // SexyRoom messages open the room with the exact message selected.
     if (type === 'room_video' || type === 'room_image' || type === 'audio') {
-      navigate(`/sexyroom${id ? `?msg=${id}` : ''}`);
+      navigate(`/sexyroom${id ? `?msg=${encodedId}` : ''}`);
       return;
     }
 
-    // SexyRoom text messages
     if (type === 'text' && id) {
-      // Try to determine if it's a room or chat message - go to sexyroom with msg ID
-      navigate(`/sexyroom?msg=${id}`);
+      const senderMatch = item.content_url?.match(/^sender:([^|]+)/);
+      const partnerId = senderMatch ? senderMatch[1] : null;
+      if (partnerId) {
+        navigate(`/chat/${encodeURIComponent(partnerId)}?msg=${encodedId}`);
+      } else {
+        navigate(`/sexyroom?msg=${encodedId}`);
+      }
       return;
     }
 
-    // Chat messages (from messenger/ChatDetail) → navigate directly to specific message
+    // Messenger media and messages should reopen the original conversation.
     if (type === 'chat_video' || type === 'chat_image' || type === 'chat_message') {
-      if (item.content_id) {
-        // sender_id stored in content_url when type is chat_message (format: sender:{senderId})
-        // OR look up the message from DB to find the other participant
-        const senderMatch = item.content_url?.match(/^sender:([^|]+)/);
-        const partnerId = senderMatch ? senderMatch[1] : null;
-        if (partnerId) {
-          navigate(`/chat/${partnerId}?msg=${item.content_id}`);
-        } else {
-          // Fallback: look up the message to find sender/receiver
-          supabase.from('messages').select('sender_id,receiver_id').eq('id', item.content_id).single().then(({ data: msg }) => {
-            if (msg) {
-              // Go to the other person's conversation
-              const otherId = msg.sender_id === item.user_id ? msg.receiver_id : msg.sender_id;
-              navigate(`/chat/${otherId}?msg=${item.content_id}`);
-            } else {
-              navigate('/chat');
-            }
-          });
-        }
+      if (!id) { navigate('/chat'); return; }
+      const senderMatch = item.content_url?.match(/^sender:([^|]+)/);
+      if (senderMatch?.[1]) {
+        navigate(`/chat/${encodeURIComponent(senderMatch[1])}?msg=${encodedId}`);
+        return;
+      }
+      const { data: msg } = await supabase
+        .from('messages')
+        .select('sender_id,receiver_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (msg) {
+        const otherId = msg.sender_id === item.user_id ? msg.receiver_id : msg.sender_id;
+        navigate(`/chat/${encodeURIComponent(otherId)}?msg=${encodedId}`);
       } else {
         navigate('/chat');
       }
       return;
     }
 
-    // Video content → always navigate to VideoSection post page (not play directly)
-    if (type === 'video') {
-      if (id) {
-        // Navigate to the specific post in VideoSection
-        navigate(`/video?post=${id}`);
-      } else {
-        navigate('/video');
-      }
-      return;
-    }
-
-    // Malaya → navigate directly to the specific post
-    if (type === 'malaya') {
-      if (id) {
-        navigate(`/malaya?post=${id}`);
-      } else {
-        navigate('/malaya');
-      }
-      return;
-    }
-
-    // Live → navigate directly to the specific live option
-    if (type === 'live') {
-      if (id) {
-        navigate(`/live?opt=${id}`);
-      } else {
-        navigate('/live');
-      }
-      return;
-    }
-
-    // Also handle 'text' type messages saved from older versions with sender prefix
-    if (type === 'text') {
-      if (item.content_url?.startsWith('sender:') && item.content_id) {
-        const senderMatch = item.content_url.match(/^sender:([^|]+)/);
-        const partnerId = senderMatch ? senderMatch[1] : null;
-        if (partnerId) { navigate(`/chat/${partnerId}?msg=${item.content_id}`); return; }
-      }
-      // SexyRoom text
-      if (item.content_id) { navigate(`/sexyroom?msg=${item.content_id}`); return; }
-    }
-
-    // Any video URL → open in VLC player
-    if (url && /\.(mp4|webm|mov|avi|mkv)/i.test(url)) {
+    // Older saved items may contain a direct media URL instead of a post ID.
+    if (url && /\\.(mp4|webm|mov|avi|mkv)(?:[?#]|$)/i.test(url)) {
       navigate('/play', { state: { url, title: item.content_name || 'Video', urls: [url] } });
       return;
     }
-
-    // Any media URL → open in player
     if (url) {
       navigate('/play', { state: { url, title: item.content_name || 'Media', urls: [url] } });
     }
