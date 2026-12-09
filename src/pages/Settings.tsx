@@ -26,6 +26,9 @@ export default function Settings() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const qrFileRef = useRef<HTMLInputElement>(null);
+  const scanFrameRef = useRef<number | null>(null);
+  const scanBusyRef = useRef(false);
+  const qrDetectorRef = useRef<any>(null);
   const isBusiness = profile?.is_business || profile?.is_admin;
 
   useEffect(() => { fetchSettings(); }, []);
@@ -80,42 +83,113 @@ export default function Settings() {
     toast.success('Umetoka kwenye akaunti');
   }
 
-  // QR Scanner functions
+  // QR Scanner: decode QR directly from the live camera or an uploaded image.
   async function startQRCamera() {
-    setCameraActive(true);
+    const Detector = (window as any).BarcodeDetector;
+    if (!Detector) {
+      toast.error('Browser hii haisapoti QR scanner. Jaribu Chrome ya kisasa au pakia picha ya QR.');
+      return;
+    }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      qrDetectorRef.current = new Detector({ formats: ['qr_code'] });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
       streamRef.current = stream;
-      if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
-      toast.info('Camera imefunguliwa. Weka code hapa chini ukiisha kuscan.');
-      // Auto-close camera after 15s
-      setTimeout(() => stopQRCamera(), 15000);
-    } catch {
-      toast.error('Camera haipatikani. Tumia upload picha badala yake.');
+      setCameraActive(true);
+    } catch (error: any) {
+      toast.error(error?.name === 'NotAllowedError' ? 'Ruhusu camera kwenye browser settings.' : 'Camera haipatikani. Tumia picha ya QR badala yake.');
       setCameraActive(false);
     }
   }
 
   function stopQRCamera() {
+    if (scanFrameRef.current !== null) cancelAnimationFrame(scanFrameRef.current);
+    scanFrameRef.current = null;
+    scanBusyRef.current = false;
     if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
+    if (videoRef.current) videoRef.current.srcObject = null;
     setCameraActive(false);
   }
+
+  async function scanCameraFrame() {
+    const video = videoRef.current;
+    const detector = qrDetectorRef.current;
+    if (!cameraActive || !video || !detector) return;
+    if (video.readyState >= 2 && !scanBusyRef.current) {
+      scanBusyRef.current = true;
+      try {
+        const codes = await detector.detect(video);
+        if (codes?.[0]?.rawValue) {
+          const value = String(codes[0].rawValue);
+          stopQRCamera();
+          handleQRResult(value);
+          return;
+        }
+      } catch (error) {
+        console.warn('[QR] Camera scan error:', error);
+      } finally {
+        scanBusyRef.current = false;
+      }
+    }
+    scanFrameRef.current = requestAnimationFrame(scanCameraFrame);
+  }
+
+  async function handleQRImage(file?: File) {
+    if (!file) return;
+    const Detector = (window as any).BarcodeDetector;
+    if (!Detector) { toast.error('Browser hii haisapoti kusoma QR kwenye picha. Tumia Chrome ya kisasa.'); return; }
+    try {
+      const detector = new Detector({ formats: ['qr_code'] });
+      const bitmap = await createImageBitmap(file);
+      const codes = await detector.detect(bitmap);
+      bitmap.close?.();
+      if (codes?.[0]?.rawValue) handleQRResult(String(codes[0].rawValue));
+      else toast.error('QR haijaonekana kwenye picha. Jaribu picha iliyo wazi zaidi.');
+    } catch (error) {
+      console.error('[QR] Image scan failed:', error);
+      toast.error('Imeshindwa kusoma picha ya QR. Jaribu picha nyingine.');
+    }
+  }
+
+  useEffect(() => {
+    if (!cameraActive || !streamRef.current) return;
+    const video = videoRef.current;
+    if (!video) return;
+    video.srcObject = streamRef.current;
+    video.play().then(() => {
+      if (scanFrameRef.current !== null) cancelAnimationFrame(scanFrameRef.current);
+      scanFrameRef.current = requestAnimationFrame(scanCameraFrame);
+    }).catch(() => toast.error('Imeshindwa kuanzisha video ya camera.'));
+    return () => {
+      if (scanFrameRef.current !== null) cancelAnimationFrame(scanFrameRef.current);
+      scanFrameRef.current = null;
+    };
+  }, [cameraActive]);
+
+  useEffect(() => () => stopQRCamera(), []);
 
   function handleQRResult(code: string) {
     if (!code.trim()) return toast.error('Weka code au link');
     const origin = window.location.origin;
     const trimmed = code.trim();
-    // Check if it's a URL from our website
-    if (trimmed.includes(origin)) {
-      const path = trimmed.replace(origin, '');
-      setShowQRScanner(false); stopQRCamera(); setQrInput('');
-      navigate(path || '/');
-      toast.success('Inafungua ukurasa...');
-    } else if (trimmed.startsWith('http')) {
-      // External URL
-      window.open(trimmed, '_blank');
-      toast.success('Inafungua link...');
-    } else if (/^[A-Z0-9]{6,20}$/.test(trimmed.toUpperCase())) {
+    // Resolve full and relative links safely, including profile QR links.
+    try {
+      const parsed = new URL(trimmed, origin);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        if (parsed.origin === origin) {
+          setShowQRScanner(false); stopQRCamera(); setQrInput('');
+          navigate(parsed.pathname + parsed.search + parsed.hash);
+          toast.success('QR imesomwa. Inafungua ukurasa...');
+        } else {
+          window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
+          toast.success('Inafungua link...');
+        }
+        return;
+      }
+    } catch {}
+    if (/^[A-Z0-9]{6,20}$/.test(trimmed.toUpperCase())) {
       // Looks like a gift code
       setShowQRScanner(false); stopQRCamera(); setQrInput('');
       navigate('/gift');
@@ -275,7 +349,7 @@ export default function Settings() {
                   </div>
                   <div className="flex items-center justify-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                    <span className="text-green-400 text-sm font-semibold">Camera inafanya kazi...</span>
+                    <span className="text-green-400 text-sm font-semibold">Inatafuta QR... elekeza kamera kwenye code</span>
                   </div>
                   <button onClick={stopQRCamera} className="w-full btn-outline flex items-center justify-center gap-2 text-sm">
                     <X className="w-4 h-4" /> Funga Camera
@@ -295,7 +369,7 @@ export default function Settings() {
               <button onClick={() => qrFileRef.current?.click()} className="btn-outline w-full flex items-center justify-center gap-2 py-3">
                 <Upload className="w-4 h-4" /> Pakia Picha ya QR Code
               </button>
-              <input ref={qrFileRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) toast.info('Picha imepakiwa. Andika code uliyoona kwenye QR hapa chini.'); }} />
+              <input ref={qrFileRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void handleQRImage(f); e.currentTarget.value = ''; }} />
 
               <div className="flex items-center gap-3"><div className="flex-1 h-px bg-gray-700" /><span className="text-gray-500 text-xs">au weka moja kwa moja</span><div className="flex-1 h-px bg-gray-700" /></div>
 
