@@ -245,6 +245,7 @@ export const globalUploadTracker = {
     // TUS resumes from the server-confirmed Upload-Offset; keep prior progress.
     supabase.from('upload_sessions').update({ status: 'uploading', progress: s.progress }).eq('id', sessionId).catch(() => {});
     this.notify();
+    this._startNext();
     // The original TUS loop remains alive while paused and resumes from server offset.
   },
 
