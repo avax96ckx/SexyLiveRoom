@@ -434,7 +434,6 @@ async function _xhrUpload(
   onProgress(100);
   globalUploadTracker.updateProgress(sessionId, 100, file.size);
   const result = supabase.storage.from(bucket).getPublicUrl(path);
-  globalUploadTracker.complete(sessionId, result.data.publicUrl);
   return result.data.publicUrl;
 }
 
@@ -461,8 +460,20 @@ export async function uploadFile(
   }
 
   const reportProgress = onProgress || (() => {});
+  const ownsSession = !sessionId;
   const uploadId = sessionId || `upload_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const s = globalUploadTracker.sessions.get(uploadId);
+  let s = globalUploadTracker.sessions.get(uploadId);
+  if (!s) {
+    const { data: { user } } = await supabase.auth.getUser();
+    globalUploadTracker.register(uploadId, {
+      fileName: file.name, fileSize: file.size, section: bucket,
+      userId: user?.id || "", username: user?.user_metadata?.username || "",
+      contentType,
+    });
+    s = globalUploadTracker.sessions.get(uploadId);
+  }
   if (s) s.resumeInfo = { bucket, path, file, onProgress: reportProgress, contentType };
-  return globalUploadTracker.enqueue(bucket, path, file, reportProgress, uploadId, contentType);
+  const result = await globalUploadTracker.enqueue(bucket, path, file, reportProgress, uploadId, contentType);
+  if (ownsSession) globalUploadTracker.complete(uploadId, result);
+  return result;
 }
