@@ -621,43 +621,22 @@ export function FeedItem({
   }
 
   async function handleShare() {
-    // One canonical post URL works for people and social crawlers.
     const postType = (post as any).type || 'video';
-    const route = postType === 'malaya' ? '/malaya' : postType === 'video' ? '/video' : '/tiksexy';
-    const share = new URL(route, window.location.origin);
-    share.searchParams.set('post', post.id);
-
-    // Embed safe, public preview fields so Vercel can render OG tags even
-    // when the legacy OnSpace metadata service is temporarily unavailable.
+    const shareKind = postType === 'malaya' ? 'm' : postType === 'video' ? 'v' : 't';
+    const shareUrl = `${window.location.origin}/p/${shareKind}/${encodeURIComponent(post.id)}`;
     const creator = post.uploader?.username || 'SEXY LIVE ROOM';
     const rawDescription = (post as any).description || post.title || 'Angalia post hii ndani ya SEXY LIVE ROOM.';
-    const rawImage = post.thumbnail_url
-      || (post as any).cover_image
-      || (post.media_urls || []).find((url: string) => !/\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(url))
-      || (!/\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(post.media_url || '') ? post.media_url : '')
-      || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
-    share.searchParams.set('og_title', post.title || 'TikSexy');
-    share.searchParams.set('og_desc', `${rawDescription} • Imewekwa na ${creator}`.slice(0, 400));
-    share.searchParams.set('og_creator', creator);
-    share.searchParams.set('og_image', rawImage);
-    share.searchParams.set('og_type', postType);
-
-    const shareUrl = share.toString();
     try {
       if (navigator.share) {
-        await navigator.share({
-          title: post.title || 'TikSexy',
-          text: `${creator}: ${rawDescription}`,
-          url: shareUrl,
-        });
+        await navigator.share({ title: post.title || 'SEXY LIVE ROOM', text: `${creator}: ${rawDescription}`, url: shareUrl });
       } else {
         await navigator.clipboard.writeText(shareUrl);
-        toast.success('🔗 Link imenakiliwa!');
+        toast.success('🔗 Link fupi imenakiliwa!');
       }
     } catch {
       try {
         await navigator.clipboard.writeText(shareUrl);
-        toast.success('🔗 Link imenakiliwa!');
+        toast.success('🔗 Link fupi imenakiliwa!');
       } catch {
         toast.info(`Link: ${shareUrl}`);
       }
