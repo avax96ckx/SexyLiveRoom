@@ -1186,7 +1186,7 @@ export default function MalayaSection() {
         const mediaUrls: string[] = (post.media_urls && post.media_urls.length > 0) ? post.media_urls : (post.media_url ? [post.media_url] : []);
         const isVid = mediaUrls[0] && /\.(mp4|webm|mov)/i.test(mediaUrls[0]);
         const thumbUrl = (post as any).thumb_urls?.[0] || post.thumbnail_url || (!isVid ? mediaUrls[0] : '');
-        const shareUrl = `https://sexy-live-room.vercel.app/malaya?post=${post.id}`;
+        const shareUrl = buildSocialPostUrl(post, '/malaya', 'SEXY LIVE ROOM');
         const shareText = `Chukuwa bure namba zake kwenye Sexy live room bonyeza hapa chini kwenye link👇`;
         return (
           <div className="fixed inset-0 z-50 bg-black/90 flex items-end justify-center" onClick={() => setSharePreviewPost(null)}>
