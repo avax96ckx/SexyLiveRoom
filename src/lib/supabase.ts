@@ -100,14 +100,18 @@ export const globalUploadTracker = {
   _startNext() {
     while (this.activeCount < this.MAX_CONCURRENT && this.queue.length > 0) {
       const item = this.queue.shift()!;
+      const s = this.sessions.get(item.sessionId);
+      if (!s || s.cancelled) {
+        item.reject(new Error("Upload cancelled"));
+        continue;
+      }
+      if (s.paused) {
+        this.queue.push(item);
+        break;
+      }
       this.activeCount++;
       this.notify();
-      const s = this.sessions.get(item.sessionId);
-      if (!s || s.cancelled) { this._drainQueue(); continue; }
-      s.paused = false;
-      if (s.resumeInfo) {
-        s.resumeInfo = { bucket: item.bucket, path: item.path, file: item.file, onProgress: item.onProgress, contentType: item.contentType };
-      }
+      s.resumeInfo = { bucket: item.bucket, path: item.path, file: item.file, onProgress: item.onProgress, contentType: item.contentType };
       _xhrUpload(item.bucket, item.path, item.file, item.onProgress, item.sessionId, item.contentType)
         .then(url => { item.resolve(url); this._drainQueue(); })
         .catch(err => { item.reject(err); this._drainQueue(); });
