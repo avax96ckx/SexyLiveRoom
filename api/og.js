@@ -71,7 +71,7 @@ function serveSharePreview(req, res, reqUrl) {
 <meta property="og:description" content="${safeDescription}">
 <meta property="og:url" content="${safeCanonical}">
 ${safeImageTag ? `<meta property="og:image" content="${safeImageTag}"><meta property="og:image:secure_url" content="${safeImageTag}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ''}
-<meta name="twitter:card" content="${safeVideo ? 'player' : 'summary_large_image'}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${safeTitle}">
 <meta name="twitter:description" content="${safeDescription}">
 ${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
@@ -139,12 +139,12 @@ function renderPostPreview(post, share, res) {
 <meta property="og:video:url" content="${safeVideo}">
 <meta property="og:video:secure_url" content="${safeVideo}">
 <meta property="og:video:type" content="${videoMime}">
-<meta property="og:video:width" content="1280">
-<meta property="og:video:height" content="720">
+<meta property="og:video:width" content="720">
+<meta property="og:video:height" content="1280">
 
 <meta name="twitter:player" content="${playerUrl}">
-<meta name="twitter:player:width" content="1280">
-<meta name="twitter:player:height" content="720">
+<meta name="twitter:player:width" content="720">
+<meta name="twitter:player:height" content="1280">
 <meta name="twitter:player:stream" content="${safeVideo}">
 <meta name="twitter:player:stream:content_type" content="${videoMime}">` : '';
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
@@ -159,8 +159,9 @@ function renderPostPreview(post, share, res) {
 <meta property="og:image" content="${safeImage}">
 <meta property="og:image:secure_url" content="${safeImage}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${safeTitle}">
 ${videoTags}
-<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:card" content="${safeVideo ? 'player' : 'summary_large_image'}">
 <meta name="twitter:title" content="${safeTitle}">
 <meta name="twitter:description" content="${safeDescription}">
 <meta name="twitter:image" content="${safeImage}">
