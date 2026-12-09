@@ -132,13 +132,21 @@ function renderPostPreview(post, share, res) {
   const safeDescription = escapeHtml(description.slice(0, 500));
   const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl) ? imageUrl : '');
   const safeVideo = escapeHtml(/^https:\/\//i.test(videoUrl) ? videoUrl : '');
+  const videoMime = /\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4';
+  const playerUrl = share.shortUrl.replace('/p/v/', '/embed/v/');
   const videoTags = safeVideo ? `
 <meta property="og:video" content="${safeVideo}">
 <meta property="og:video:url" content="${safeVideo}">
 <meta property="og:video:secure_url" content="${safeVideo}">
-<meta property="og:video:type" content="${/\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4'}">
+<meta property="og:video:type" content="${videoMime}">
 <meta property="og:video:width" content="1280">
-<meta property="og:video:height" content="720">` : '';
+<meta property="og:video:height" content="720">
+<meta name="twitter:card" content="player">
+<meta name="twitter:player" content="${playerUrl}">
+<meta name="twitter:player:width" content="1280">
+<meta name="twitter:player:height" content="720">
+<meta name="twitter:player:stream" content="${safeVideo}">
+<meta name="twitter:player:stream:content_type" content="${videoMime}">` : '';
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${safeTitle}</title><meta name="description" content="${safeDescription}">
@@ -199,6 +207,27 @@ export default async function handler(req, res) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app';
   const protocol = req.headers['x-forwarded-proto'] || 'https';
   const share = getShortShare(reqUrl, host, protocol);
+  const embedMatch = new URL(reqUrl, protocol + '://' + host).pathname.match(/^\\/embed\\/v\\/([^/]+)\\/?$/);
+
+  // Twitter/X player cards can load this dedicated inline video player.
+  if (embedMatch) {
+    const embedId = decodeURIComponent(embedMatch[1]);
+    const post = await fetchPublicPost(embedId);
+    if (post) {
+      const media = Array.isArray(post.media_urls) ? post.media_urls : [];
+      const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url));
+      if (videoUrl && /^https:\\/\\//i.test(videoUrl)) {
+        const poster = escapeHtml(post.thumbnail_url || '');
+        const video = escapeHtml(videoUrl);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-Frame-Options', 'ALLOWALL');
+        res.setHeader('Content-Security-Policy', "frame-ancestors *");
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+        return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;width:100%;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}</style></head><body><video controls autoplay playsinline poster="${poster}" src="${video}"></video></body></html>`);
+      }
+    }
+    return serveReactSPA(res);
+  }
 
   // Short links open the exact post for people, while crawlers receive
   // server-rendered Open Graph metadata for the same post.
