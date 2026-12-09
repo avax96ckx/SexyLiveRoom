@@ -1,5 +1,16 @@
 {
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/og" }
+    {
+      "source": "/p/:kind/:id",
+      "destination": "/api/og?__share=/p/:kind/:id"
+    },
+    {
+      "source": "/embed/v/:id",
+      "destination": "/api/og?__embed=/embed/v/:id"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/api/og"
+    }
   ]
 }
