@@ -473,7 +473,12 @@ export async function uploadFile(
     s = globalUploadTracker.sessions.get(uploadId);
   }
   if (s) s.resumeInfo = { bucket, path, file, onProgress: reportProgress, contentType };
-  const result = await globalUploadTracker.enqueue(bucket, path, file, reportProgress, uploadId, contentType);
-  if (ownsSession) globalUploadTracker.complete(uploadId, result);
-  return result;
+  try {
+    const result = await globalUploadTracker.enqueue(bucket, path, file, reportProgress, uploadId, contentType);
+    if (ownsSession) globalUploadTracker.complete(uploadId, result);
+    return result;
+  } catch (error) {
+    if (ownsSession) globalUploadTracker.fail(uploadId);
+    throw error;
+  }
 }
