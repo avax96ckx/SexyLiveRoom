@@ -427,6 +427,23 @@ export default function VideoSection() {
   const [hiddenUpload, setHiddenUpload] = useState(false);
 
   const [searchParams] = useSearchParams();
+  const previewObjectUrlsRef = useRef<Set<string>>(new Set());
+  const createPreviewUrl = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    previewObjectUrlsRef.current.add(url);
+    return url;
+  };
+  const releasePreviewUrl = (url?: string) => {
+    if (url && previewObjectUrlsRef.current.has(url)) {
+      URL.revokeObjectURL(url);
+      previewObjectUrlsRef.current.delete(url);
+    }
+  };
+  const releaseAllPreviewUrls = () => {
+    previewObjectUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+    previewObjectUrlsRef.current.clear();
+  };
+  useEffect(() => () => releaseAllPreviewUrls(), []);
   const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const postLookupRequestedRef = useRef<string | null>(null);
   const postsRequestRef = useRef(0);
@@ -721,7 +738,8 @@ export default function VideoSection() {
       setUploadPct(100);
       globalUploadTracker.complete(sessionId);
       toast.success(`${files.length} video imepakiwa!`);
-      setShowUpload(false); setFiles([]); setThumbnail(null); setThumbnailPreview(''); setAutoThumbBlob(null);
+      releaseAllPreviewUrls();
+      setShowUpload(false); setFiles([]); setFileThumbs([]); setThumbnail(null); setThumbnailPreview(''); setAutoThumbBlob(null);
       setUploadData({ title: '', section: '', price: '0', is_free: true, show_in_tiksexy: true });
       if (selectedCat) fetchPosts(selectedCat.name);
     } catch (err) {
@@ -920,7 +938,7 @@ export default function VideoSection() {
                         )}
                       </div>
 
-                      <div className="w-full bg-[#080308] overflow-hidden cursor-pointer relative" onClick={() => handlePlayVideo(post)}>
+                      <div className="w-full bg-[#080308] overflow-hidden cursor-pointer relative">
                         <TelegramVideoGrid
                           mediaUrls={mediaUrls}
                           thumbUrls={resolvedThumbs}
@@ -976,10 +994,12 @@ export default function VideoSection() {
               <label className="block btn-outline text-center cursor-pointer py-3">
                 <Upload className="w-4 h-4 inline mr-2" />Chagua Video ({files.length} zilizochaguliwa)
                 <input type="file" accept="video/*" multiple className="hidden" onChange={async e => {
-                  const nf = Array.from(e.target.files || []); setFiles(nf); setFileThumbs([]);
+                  const nf = Array.from(e.target.files || []);
+                  releaseAllPreviewUrls();
+                  setFiles(nf); setFileThumbs([]); setThumbnailPreview(''); setThumbnail(null); setAutoThumbBlob(null);
                   if (nf.length > 0 && nf[0].type.startsWith('video')) {
                     setThumbnailPreview(''); setAutoThumbBlob(null);
-                    try { const b = await generateVideoThumbnail(nf[0]); if (b) { setAutoThumbBlob(b); setThumbnailPreview(URL.createObjectURL(b)); } } catch {}
+                    try { const b = await generateVideoThumbnail(nf[0]); if (b) { setAutoThumbBlob(b); setThumbnailPreview(createPreviewUrl(b)); } } catch {}
                   }
                   // Generate thumbnail preview for EACH selected video file
                   const thumbUrls: string[] = [];
@@ -987,10 +1007,10 @@ export default function VideoSection() {
                     if (f.type.startsWith('video')) {
                       try {
                         const blob = await generateVideoThumbnail(f);
-                        thumbUrls.push(blob ? URL.createObjectURL(blob) : '');
+                        thumbUrls.push(blob ? createPreviewUrl(blob) : '');
                       } catch { thumbUrls.push(''); }
                     } else {
-                      thumbUrls.push(URL.createObjectURL(f));
+                      thumbUrls.push(createPreviewUrl(f));
                     }
                   }
                   setFileThumbs(thumbUrls);
@@ -1017,6 +1037,7 @@ export default function VideoSection() {
                         {!fileThumbs[i] && i > 0 && <p className="text-yellow-400 text-[10px]">⏳ Inaunda cover...</p>}
                       </div>
                       <button onClick={() => {
+                        releasePreviewUrl(fileThumbs[i]);
                         setFiles(prev => prev.filter((_, j) => j !== i));
                         setFileThumbs(prev => prev.filter((_, j) => j !== i));
                       }} className="text-red-400"><X className="w-4 h-4" /></button>
@@ -1026,7 +1047,13 @@ export default function VideoSection() {
               )}
               <label className="block btn-outline text-center cursor-pointer py-3 text-sm">
                 <Upload className="w-4 h-4 inline mr-2" />Thumbnail {thumbnail ? `✓ ${thumbnail.name}` : '(Auto)'}
-                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0] || null; setThumbnail(f); if (f) setThumbnailPreview(URL.createObjectURL(f)); }} />
+                <input type="file" accept="image/*" className="hidden" onChange={e => {
+                  const f = e.target.files?.[0] || null;
+                  releasePreviewUrl(thumbnailPreview);
+                  setThumbnail(f);
+                  if (f) setThumbnailPreview(createPreviewUrl(f));
+                  else setThumbnailPreview('');
+                }} />
               </label>
               {thumbnailPreview && (
                 <div className="relative">
