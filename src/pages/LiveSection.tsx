@@ -202,11 +202,18 @@ export default function LiveSection() {
 
   async function shareOption(opt: LiveOption, e?: React.MouseEvent) {
     e?.stopPropagation();
-    const url = `${window.location.origin}/live`;
+    const url = `${window.location.origin}/p/l/${encodeURIComponent(opt.id)}`;
+    const title = `${opt.name} - SEXY LIVE ROOM`;
+    const text = `${opt.name} • ${(opt as any).is_online ? 'IKO LIVE SASA' : 'Angalia huduma hii'}`;
     try {
-      if (navigator.share) await navigator.share({ title: `${opt.name} - SEXY LIVE ROOM`, url });
-      else { await navigator.clipboard.writeText(url); toast.success('Link imenakiliwa!'); }
-    } catch {}
+      if (navigator.share) await navigator.share({ title, text, url });
+      else { await navigator.clipboard.writeText(url); toast.success('Link ya Live imenakiliwa!'); }
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') {
+        try { await navigator.clipboard.writeText(url); toast.success('Link ya Live imenakiliwa!'); }
+        catch { toast.info(url); }
+      }
+    }
   }
 
   async function confirmLiveBalancePay(opt: LiveOption, amount: number) {
