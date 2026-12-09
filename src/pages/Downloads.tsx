@@ -490,7 +490,8 @@ function GalleryItem({ dl, onPlay, onDelete, isSelectMode, isSelected, onToggleS
   };
 
   return (
-    <div className={`relative rounded-xl overflow-hidden bg-[#0d0d0d] cursor-pointer transition-all ${isSelected ? 'ring-2 ring-primary scale-[0.97]' : ''}`}
+    <div className="min-w-0">
+    <div className={`relative rounded-2xl overflow-hidden bg-[#0d0d0d] cursor-pointer transition-all shadow-md shadow-black/20 ${isSelected ? 'ring-2 ring-primary scale-[0.97]' : ''}`}
       style={{ aspectRatio: '0.75' }}
       onClick={handleClick}
       onTouchStart={handleTouchStart}
@@ -540,6 +541,11 @@ function GalleryItem({ dl, onPlay, onDelete, isSelectMode, isSelected, onToggleS
       {isSelectMode && isSelected && (
         <div className="absolute inset-0 bg-primary/20" />
       )}
+    </div>
+    <div className="px-1 pt-1.5 pb-1">
+      <p className="text-white text-[11px] font-semibold leading-snug line-clamp-2">{dl.content_name || (isVideo ? 'Video' : 'Picha')}</p>
+      <p className="text-gray-500 text-[10px] mt-0.5">{isVideo ? 'Video ya offline' : 'Picha ya offline'}{dl.file_size > 0 ? ` · ${formatSize(dl.file_size)}` : ''}</p>
+    </div>
     </div>
   );
 }
