@@ -51,11 +51,9 @@ function serveSharePreview(req, res, reqUrl) {
   const description = params.get('og_desc') || 'Tazama video, live na machapisho ndani ya SEXY LIVE ROOM.';
   const image = params.get('og_image') || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const safeImage = /^https:\/\//i.test(image) ? image : '';
-  const canonicalUrl = new URL(requestUrl.pathname, protocol + '://' + host);
-  for (const key of ['post', 'id']) {
-    const value = params.get(key);
-    if (value) canonicalUrl.searchParams.set(key, value);
-  }
+  // Keep the metadata query in the canonical URL so crawlers that
+  // refetch og:url receive the same post-specific preview.
+  const canonicalUrl = new URL(requestUrl.toString());
   const pageTitle = title + ' | ' + creator + ' - SEXY LIVE ROOM';
   const safeTitle = escapeHtml(pageTitle);
   const safeDescription = escapeHtml(description);
