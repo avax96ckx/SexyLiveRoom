@@ -203,7 +203,7 @@ export default async function handler(req, res) {
   // Short links open the exact post for people, while crawlers receive
   // server-rendered Open Graph metadata for the same post.
   if (share) {
-    if (!isBot) return res.redirect(302, share.targetUrl);
+    if (!isBot) { res.setHeader('Location', share.targetUrl); return res.status(302).end(); }
     const post = await fetchPublicPost(share.id);
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
