@@ -348,18 +348,6 @@ export async function getFromIndexedDB(id: string): Promise<Blob | null> {
   } catch { return null; }
 }
 
-async function getAllLocalFiles(): Promise<Array<{ id: string; blob: Blob; name: string; type: string; savedAt: number }>> {
-  try {
-    const db = await getDB();
-    return await new Promise(resolve => {
-      const req = db.transaction('files', 'readonly').objectStore('files').getAll();
-      req.onsuccess = () => resolve((req.result || []).filter((row: any) =>
-        row?.blob instanceof Blob && row.type && !String(row.id).endsWith('_thumb')
-      ));
-      req.onerror = () => resolve([]);
-    });
-  } catch { return []; }
-}
 
 async function deleteFromIndexedDB(id: string) {
   try {
@@ -777,8 +765,26 @@ export default function Downloads() {
       if (!error && data) remoteRows = data;
     }
 
-    // Keep a local index so the Gallery still opens when the phone has no data/Wi-Fi.
-    const [jobs, localFiles] = await Promise.all([getAllDownloadJobs(), getAllLocalFiles()]);
+    // Migrate older completed downloads into the per-user local index only when
+    // their local file exists; never expose orphaned files from another account.
+    let jobs = await getAllDownloadJobs();
+    const knownJobIds = new Set(jobs.map(job => job.id));
+    const legacyCompleted = remoteRows.filter(row => row.user_id === user.id &&
+      row.status === 'completed' && !knownJobIds.has(row.id));
+    await Promise.all(legacyCompleted.map(async row => {
+      const localBlob = await getFromIndexedDB(row.id);
+      if (!localBlob) return;
+      const job: DownloadJob = {
+        id: row.id, url: row.content_url || '', name: row.content_name || 'Faili',
+        type: row.content_type || 'video', userId: user.id,
+        thumbUrl: row.thumbnail_url || undefined, loaded: localBlob.size, total: localBlob.size,
+        status: 'completed', updatedAt: new Date(row.created_at || Date.now()).getTime(),
+      };
+      await saveDownloadJob(job);
+      jobs.push(job);
+    }));
+
+    // Keep a per-user local index so Gallery works without data/Wi-Fi.
     const localRows: any[] = jobs.filter(job => job.userId === user.id).map(job => ({
       id: job.id, user_id: job.userId, content_url: job.url, content_name: job.name,
       content_type: job.type, file_size: job.total || job.loaded, progress: job.status === 'completed' ? 100 :
@@ -786,15 +792,6 @@ export default function Downloads() {
       status: job.status, thumbnail_url: job.thumbUrl || null,
       created_at: new Date(job.updatedAt).toISOString(),
     }));
-    const knownIds = new Set(localRows.map(row => row.id));
-    localFiles.forEach(file => {
-      if (knownIds.has(file.id)) return;
-      localRows.push({
-        id: file.id, user_id: user.id, content_name: file.name,
-        content_type: file.type, file_size: file.blob.size, progress: 100,
-        status: 'completed', created_at: new Date(file.savedAt || Date.now()).toISOString(),
-      });
-    });
 
     const merged = new Map<string, any>();
     remoteRows.forEach(row => merged.set(row.id, row));
