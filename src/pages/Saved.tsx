@@ -80,6 +80,12 @@ export default function Saved() {
       return;
     }
 
+    // Live options are stored separately from TikSexy feed posts.
+    if (type === 'live_option') {
+      navigate(id ? `/live?opt=${encodeURIComponent(id)}` : '/live');
+      return;
+    }
+
     // SexyRoom messages → scroll & highlight specific message
     if (type === 'room_video' || type === 'room_image' || type === 'audio') {
       navigate(`/sexyroom${id ? `?msg=${id}` : ''}`);
