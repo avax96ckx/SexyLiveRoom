@@ -130,8 +130,8 @@ function renderPostPreview(post, share, res) {
     || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
   const safeDescription = escapeHtml(description.slice(0, 500));
-  const safeImage = escapeHtml(/^https:\/\/\//i.test(imageUrl) ? imageUrl : '');
-  const safeVideo = escapeHtml(/^https:\/\/\//i.test(videoUrl) ? videoUrl : '');
+  const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl) ? imageUrl : '');
+  const safeVideo = escapeHtml(/^https:\/\//i.test(videoUrl) ? videoUrl : '');
   const videoTags = safeVideo ? `
 <meta property="og:video" content="${safeVideo}">
 <meta property="og:video:url" content="${safeVideo}">
