@@ -266,6 +266,7 @@ export default async function handler(req, res) {
   const requestQuery = new URL(reqUrl, protocol + '://' + host).searchParams;
   const shareKind = query.shareKind || requestQuery.get('shareKind') || '';
   const shareId = query.shareId || requestQuery.get('shareId') || '';
+  const profileId = query.profileId || requestQuery.get('profileId') || '';
   const sharePath = shareKind && shareId ? '/p/' + String(shareKind) + '/' + String(shareId) : reqUrl;
   const share = getShortShare(String(sharePath), host, protocol);
   const embedId = query.embedId || requestQuery.get('embedId') || '';
@@ -309,7 +310,9 @@ export default async function handler(req, res) {
   }
 
   // Profile previews display the avatar and username only, never the phone number.
-  const profileMatch = new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/profile\/([^/]+)\/?$/);
+  const profileMatch = profileId
+    ? [String(profileId)]
+    : new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/profile\/([^/]+)\/?$/);
   if (isBot && profileMatch) {
     const profile = await fetchPublicProfile(decodeURIComponent(profileMatch[1]));
     if (profile) return renderProfilePreview(profile, new URL(reqUrl, protocol + '://' + host).toString(), res);
