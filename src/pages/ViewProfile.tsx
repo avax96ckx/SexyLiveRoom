@@ -801,7 +801,7 @@ export default function ViewProfile() {
         if (decoded?.data) {
           try {
             const target = new URL(decoded.data, window.location.origin);
-            if (target.origin !== window.location.origin || !/^\\/profile\\/[^/]+\\/?$/.test(target.pathname)) {
+            if (target.origin !== window.location.origin || !/^\/profile\/[^/]+\/?$/.test(target.pathname)) {
               setQrScanError('QR hii si link ya profile ya SEXY LIVE ROOM.');
             } else {
               stopped = true;
