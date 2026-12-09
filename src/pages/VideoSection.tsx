@@ -491,23 +491,21 @@ export default function VideoSection() {
     // already loaded; this prevents saved links from stopping at the wrong feed.
     if (postLookupRequestedRef.current === postId) return;
     postLookupRequestedRef.current = postId;
-    let cancelled = false;
     supabase.from('content_posts')
       .select('id,section')
       .eq('id', postId)
       .eq('type', 'video')
       .maybeSingle()
       .then(({ data: postData }) => {
-        if (cancelled || !postData?.section) return;
+        if (!postData?.section) return;
         supabase.from('video_categories')
           .select('*')
           .eq('name', postData.section)
           .maybeSingle()
           .then(({ data: category }) => {
-            if (!cancelled && category) setSelectedCat(category as VideoCategory);
+            if (category) setSelectedCat(category as VideoCategory);
           });
       });
-    return () => { cancelled = true; };
   }, [posts, searchParams]);
 
   useEffect(() => { if (user && !unlockedLoaded) loadUnlockedPosts(); }, [user]);
