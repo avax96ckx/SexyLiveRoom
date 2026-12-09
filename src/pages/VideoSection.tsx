@@ -470,42 +470,58 @@ export default function VideoSection() {
   useEffect(() => { fetchData(); }, []);
   useEffect(() => { if (selectedCat) fetchPosts(selectedCat.name); }, [selectedCat]);
 
+  // Resolve the saved video's category independently from feed loading.
+  // This effect only follows the URL, so a posts refresh cannot cancel the lookup.
   useEffect(() => {
     const postId = searchParams.get('post');
-    if (!postId) return;
-
-    // If the requested post is already loaded, scroll to its exact card.
-    if (posts.some(post => post.id === postId)) {
-      const timer = window.setTimeout(() => {
-        const el = postRefs.current[postId];
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          setHighlightPostId(postId);
-          window.setTimeout(() => setHighlightPostId(null), 2500);
-        }
-      }, 300);
-      return () => window.clearTimeout(timer);
+    if (!postId) {
+      postLookupRequestedRef.current = null;
+      return;
     }
 
-    // Otherwise resolve the post's category even if another category has
-    // already loaded; this prevents saved links from stopping at the wrong feed.
-    if (postLookupRequestedRef.current === postId) return;
+    let cancelled = false;
     postLookupRequestedRef.current = postId;
-    supabase.from('content_posts')
-      .select('id,section')
-      .eq('id', postId)
-      .eq('type', 'video')
-      .maybeSingle()
-      .then(({ data: postData }) => {
-        if (!postData?.section) return;
-        supabase.from('video_categories')
-          .select('*')
-          .eq('name', postData.section)
-          .maybeSingle()
-          .then(({ data: category }) => {
-            if (category) setSelectedCat(category as VideoCategory);
-          });
-      });
+
+    const resolveCategory = async () => {
+      const { data: postData, error: postError } = await supabase
+        .from('content_posts')
+        .select('id,section')
+        .eq('id', postId)
+        .eq('type', 'video')
+        .maybeSingle();
+
+      if (cancelled || postError || !postData?.section) return;
+
+      const { data: category, error: categoryError } = await supabase
+        .from('video_categories')
+        .select('*')
+        .eq('name', postData.section)
+        .maybeSingle();
+
+      if (!cancelled && !categoryError && category) {
+        setSelectedCat(category as VideoCategory);
+      }
+    };
+
+    void resolveCategory();
+    return () => { cancelled = true; };
+  }, [searchParams]);
+
+  // Once the requested post appears in the selected feed, scroll to its card.
+  useEffect(() => {
+    const postId = searchParams.get('post');
+    if (!postId || !posts.some(post => post.id === postId)) return;
+
+    const timer = window.setTimeout(() => {
+      const el = postRefs.current[postId];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightPostId(postId);
+        window.setTimeout(() => setHighlightPostId(null), 2500);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timer);
   }, [posts, searchParams]);
 
   useEffect(() => { if (user && !unlockedLoaded) loadUnlockedPosts(); }, [user]);
