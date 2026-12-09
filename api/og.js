@@ -61,13 +61,14 @@ function serveSharePreview(req, res, reqUrl) {
   const safeDescription = escapeHtml(description);
   const safeCanonical = escapeHtml(canonicalUrl.toString());
   const safeImageTag = escapeHtml(safeImage);
+  const ogType = params.get('og_type') === 'malaya' ? 'article' : 'video.other';
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${safeTitle}</title>
 <meta name="description" content="${safeDescription}">
 <link rel="canonical" href="${safeCanonical}">
 <meta property="og:site_name" content="SEXY LIVE ROOM">
-<meta property="og:type" content="video.other">
+<meta property="og:type" content="${ogType}">
 <meta property="og:title" content="${safeTitle}">
 <meta property="og:description" content="${safeDescription}">
 <meta property="og:url" content="${safeCanonical}">
@@ -91,6 +92,15 @@ export default async function handler(req, res) {
   const reqUrl = req.url || '/';
 
   if (isBot) {
+    // New share links carry the post's public preview fields. Render them
+    // directly so crawlers do not depend on a third-party metadata service.
+    try {
+      const shareParams = new URL(reqUrl, 'https://' + (req.headers.host || 'sexy-live-room.vercel.app')).searchParams;
+      if (shareParams.has('og_title')) return serveSharePreview(req, res, reqUrl);
+    } catch (e) {
+      console.error('[og] Invalid share URL:', e?.message || e);
+    }
+
     try {
       // Call og-meta edge function with the full path (including query params)
       const encodedPath = encodeURIComponent(reqUrl);
