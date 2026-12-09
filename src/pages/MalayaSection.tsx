@@ -707,7 +707,7 @@ export default function MalayaSection() {
   return (
     <div className="min-h-screen bg-background pb-4">
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
-        <button onClick={() => navigate(-1)} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
+        <button onClick={() => searchParams.get('post') ? navigate('/', { replace: true }) : navigate('/')} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">💋 MALAYA</h1>
         <button onClick={() => setShowFilter(true)}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold ${region ? 'gradient-pink text-white' : 'bg-[#1a0a1a] text-gray-400 border border-[#3d0b3d]'}`}>
