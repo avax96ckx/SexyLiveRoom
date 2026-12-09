@@ -349,7 +349,7 @@ async function _xhrUpload(
     let projectRef = "";
     try {
       const configured = new URL(supabaseUrl);
-      const standard = configured.hostname.match(/^([a-z0-9-]+)\\.supabase\\.co$/i);
+      const standard = configured.hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i);
       if (standard) projectRef = standard[1];
     } catch {}
     if (!projectRef) {
@@ -365,13 +365,13 @@ async function _xhrUpload(
     if (!projectRef) {
       try {
         const host = new URL(supabaseUrl).hostname;
-        projectRef = host.match(/^([a-z0-9-]+)\\.backend\\.onspace\\.ai$/i)?.[1] || "";
+        projectRef = host.match(/^([a-z0-9-]+)\.backend\.onspace\.ai$/i)?.[1] || "";
       } catch {}
     }
     if (!projectRef || !/^[a-z0-9-]+$/i.test(projectRef)) {
       throw new Error("Imeshindwa kutambua Supabase project ref kwa TUS upload. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY.");
     }
-    return `https://${projectRef}.storage.supabase.co/storage/v1/upload/resumable`;
+    return `https://${projectRef}.supabase.co/storage/v1/upload/resumable`;
   };
   const endpoint = getStorageTusEndpoint();
   const fingerprint = "slr-tus:" + bucket + ":" + path + ":" + file.size + ":" + file.lastModified;
@@ -385,7 +385,9 @@ async function _xhrUpload(
   const encode = (value: string) => btoa(unescape(encodeURIComponent(value)));
 
   const createTusSession = async (): Promise<string> => {
-    const create = await fetch(endpoint, {
+    let create: Response;
+    try {
+      create = await fetch(endpoint, {
       method: "POST",
       headers: {
         ...headers,
@@ -399,7 +401,11 @@ async function _xhrUpload(
         ].join(","),
         "x-upsert": "true",
       },
-    });
+      });
+    } catch (networkError) {
+      const detail = networkError instanceof Error ? networkError.message : String(networkError);
+      throw new Error("Browser imeshindwa kuifikia Supabase Storage (" + new URL(endpoint).host + "). Kagua DNS/CORS au ruhusa za mtandao. Maelezo: " + detail);
+    }
     if (!create.ok) {
       const message = await create.text().catch(() => "");
       throw new Error("TUS create failed (" + create.status + ") kwenye " + new URL(endpoint).host + ": " + (message || create.statusText));
