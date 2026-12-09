@@ -125,7 +125,7 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
     const captureFrame = (v: HTMLVideoElement, onFail: () => void) => {
       let captured = false;
       const doCapture = () => {
-        if (captured) return;
+        if (captured || disposed) return;
         try {
           const c = document.createElement('canvas');
           c.width = 320; c.height = 480;
@@ -141,7 +141,13 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
             }
           }
         } catch {}
-        if (!captured) { onFail(); v.src = ''; }
+        if (!captured) {
+          captured = true;
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+          if (seekTimer !== undefined) window.clearTimeout(seekTimer);
+          onFail();
+          v.src = '';
+        }
       };
 
       activeVideo = v;
@@ -151,15 +157,19 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
       };
 
       v.onseeked = seekHandler;
-      v.onloadeddata = () => {
-        if (v.videoWidth > 0 && v.videoHeight > 0) {
-          v.currentTime = Math.min(targetSeekTime, (v.duration || targetSeekTime + 1) * 0.3);
-        }
-      };
       v.onloadedmetadata = () => {
+        if (captured || disposed || v.videoWidth <= 0 || v.videoHeight <= 0) return;
         v.currentTime = Math.min(targetSeekTime, (v.duration || targetSeekTime + 1) * 0.3);
       };
-      v.onerror = () => { if (!captured) { onFail(); } v.src = ''; };
+      v.onerror = () => {
+        if (!captured) {
+          captured = true;
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+          if (seekTimer !== undefined) window.clearTimeout(seekTimer);
+          onFail();
+        }
+        v.src = '';
+      };
       // Fallback timeout: force capture after 6s
       fallbackTimer = window.setTimeout(() => { if (!captured && !disposed) doCapture(); }, 6000);
       v.load();
@@ -176,7 +186,7 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
       })
         .then(r => { if (!r.ok) throw new Error('fetch failed'); return r.blob(); })
         .then(blob => {
-          if (controller.signal.aborted) { setLoading(false); return; }
+          if (controller.signal.aborted || disposed) return;
           blobUrl = URL.createObjectURL(blob);
           const v = document.createElement('video');
           v.muted = true; v.playsInline = true;
@@ -188,8 +198,8 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
           });
         })
         .catch(() => {
-          // Blob fetch failed - try direct with crossOrigin
-          tryDirect();
+          // Blob fetch failed - try direct with crossOrigin, unless the component unmounted.
+          if (!controller.signal.aborted && !disposed) tryDirect();
         });
     };
 
