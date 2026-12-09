@@ -437,67 +437,13 @@ export async function uploadFile(
     contentType = mimeMap[ext] || 'application/octet-stream';
   }
 
+  if (!onProgress) onProgress = () => {};
+  if (!sessionId) sessionId = `upload_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   if (onProgress) {
-    // If sessionId provided, store resumeInfo so pause/resume works, and enqueue
-    if (sessionId) {
-      const s = globalUploadTracker.sessions.get(sessionId);
-      if (s) {
-        s.resumeInfo = { bucket, path, file, onProgress, contentType };
-      }
-      return globalUploadTracker.enqueue(bucket, path, file, onProgress, sessionId, contentType);
-    }
-
-    // No sessionId — plain XHR with progress
-    return new Promise((resolve, reject) => {
-      const storageUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${path}`;
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', storageUrl);
-      xhr.setRequestHeader('Authorization', `Bearer ${supabaseAnonKey}`);
-      xhr.setRequestHeader('apikey', supabaseAnonKey);
-      xhr.setRequestHeader('Content-Type', contentType);
-      xhr.setRequestHeader('x-upsert', 'true');
-      xhr.setRequestHeader('Cache-Control', '3600');
-
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-      };
-
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          onProgress(100);
-          resolve(`${supabaseUrl}/storage/v1/object/public/${bucket}/${path}`);
-        } else {
-          supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType }).then(({ error }) => {
-            if (error) reject(new Error(error.message));
-            else {
-              const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(path);
-              onProgress(100);
-              resolve(urlData.publicUrl);
-            }
-          });
-        }
-      };
-      xhr.onerror = () => {
-        supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType }).then(({ error }) => {
-          if (error) reject(new Error(error.message));
-          else {
-            const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(path);
-            onProgress(100);
-            resolve(urlData.publicUrl);
-          }
-        });
-      };
-      xhr.onabort = () => reject(new Error('Upload cancelled'));
-      xhr.send(file);
-    });
+    const s = globalUploadTracker.sessions.get(sessionId);
+    if (s) s.resumeInfo = { bucket, path, file, onProgress, contentType };
+    return globalUploadTracker.enqueue(bucket, path, file, onProgress, sessionId, contentType);
   }
 
   // SDK upload (no progress)
-  const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true, contentType });
-  if (error) {
-    console.error('SDK upload failed:', error.message, 'bucket:', bucket, 'path:', path, 'type:', contentType);
-    throw new Error(error.message);
-  }
-  const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(path);
-  return urlData.publicUrl;
 }
