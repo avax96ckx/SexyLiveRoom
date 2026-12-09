@@ -268,6 +268,32 @@ function GiftPostModal({ uploaderName, uploaderId, profile, onClose }: { uploade
   );
 }
 
+
+function buildSocialPostUrl(post: ContentPost, route: string, fallbackTitle: string): string {
+  const item = post as ContentPost & {
+    uploader?: { username?: string };
+    description?: string;
+    media_urls?: string[];
+    thumb_urls?: string[];
+  };
+  const creator = item.uploader?.username || 'SEXY LIVE ROOM';
+  const description = item.description || post.title || fallbackTitle;
+  const isVideoUrl = (url: string) => /\.(mp4|webm|mov|m4v|avi|mkv)(?:[?#]|$)/i.test(url);
+  const image = item.thumbnail_url
+    || item.thumb_urls?.[0]
+    || item.media_urls?.find(url => !isVideoUrl(url))
+    || (!isVideoUrl(item.media_url || '') ? item.media_url : '')
+    || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const share = new URL(route, window.location.origin);
+  share.searchParams.set('post', post.id);
+  share.searchParams.set('og_title', post.title || fallbackTitle);
+  share.searchParams.set('og_desc', `${description} • Imewekwa na ${creator}`.slice(0, 400));
+  share.searchParams.set('og_creator', creator);
+  share.searchParams.set('og_image', image);
+  share.searchParams.set('og_type', post.type || (route === '/malaya' ? 'malaya' : 'video'));
+  return share.toString();
+}
+
 // Balance-based payment confirmation dialog
 function BalanceConfirmModal({ amount, itemName, balance, onConfirm, onCancel }: {
   amount: number; itemName: string; balance: number; onConfirm: () => void; onCancel: () => void;
@@ -543,22 +569,18 @@ export default function MalayaSection() {
 
   function sharePostWhatsApp(post: ContentPost, e?: React.MouseEvent) {
     e?.stopPropagation();
-    const shareUrl = `https://sexy-live-room.vercel.app/malaya?post=${post.id}`;
+    const shareUrl = buildSocialPostUrl(post, '/malaya', 'Tazama post hii kwenye Sexy Live Room.');
     const shareText = `Chukuwa bure namba zake kwenye Sexy live room bonyeza hapa chini kwenye link👇\n${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
   }
 
   async function sharePost(post: ContentPost, e?: React.MouseEvent) {
     e?.stopPropagation();
-    const shareUrl = `https://sexy-live-room.vercel.app/malaya?post=${post.id}`;
-    const shareText = `Chukuwa bure namba zake kwenye Sexy live room bonyeza hapa chini kwenye link👇`;
+    const shareUrl = buildSocialPostUrl(post, '/malaya', 'SEXY LIVE ROOM');
+    const shareText = 'Chukuwa bure namba zake kwenye Sexy live room bonyeza hapa chini kwenye link👇';
     try {
       if (navigator.share) {
-        await navigator.share({
-          title: post.title || 'SEXY LIVE ROOM',
-          text: shareText,
-          url: shareUrl,
-        });
+        await navigator.share({ title: post.title || 'SEXY LIVE ROOM', text: shareText, url: shareUrl });
       } else {
         await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
         toast.success('Link imenakiliwa!');
