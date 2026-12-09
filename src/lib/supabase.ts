@@ -238,9 +238,8 @@ export const globalUploadTracker = {
     if (!s || !s.paused || !s.resumeInfo) return;
     s.paused = false;
     s.abortController = new AbortController();
-    // Reset progress to 0 since we restart from beginning
-    s.progress = 0;
-    supabase.from('upload_sessions').update({ status: 'uploading', progress: 0 }).eq('id', sessionId).catch(() => {});
+    // TUS resumes from the server-confirmed Upload-Offset; keep prior progress.
+    supabase.from('upload_sessions').update({ status: 'uploading', progress: s.progress }).eq('id', sessionId).catch(() => {});
     this.notify();
     const { bucket, path, file, onProgress, contentType } = s.resumeInfo;
     try {
