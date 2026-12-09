@@ -175,11 +175,15 @@ export const downloadManager = {
       });
     } catch (err: any) {
       const paused = err?.name === 'AbortError' || !navigator.onLine;
-      job.loaded = (await getDownloadChunks(item.id)).reduce((sum, chunk) => sum + chunk.blob.size, 0);
+      const savedChunks = await getDownloadChunks(item.id);
+      const currentEntry = this.activeDownloads.get(item.id);
+      // An immediate resume may already have started a newer request for this same file.
+      if (currentEntry && currentEntry.controller !== controller) return;
+      job.loaded = savedChunks.reduce((sum, chunk) => sum + chunk.blob.size, 0);
       job.status = paused ? 'paused' : 'failed';
       job.updatedAt = Date.now();
       await saveDownloadJob(job);
-      this.activeDownloads.delete(item.id);
+      if (currentEntry?.controller === controller) this.activeDownloads.delete(item.id);
       this.notify();
       await supabase.from('user_downloads').update({
         status: paused ? 'paused' : 'failed',
@@ -203,6 +207,12 @@ export const downloadManager = {
 
   resumeDownload(item: { id: string; url: string; name: string; type: string; userId: string; size?: number; thumbUrl?: string }) {
     if (!navigator.onLine) { toast.error('Washa data au Wi-Fi ili kuendelea.'); return; }
+    const current = this.activeDownloads.get(item.id);
+    if (current?.status === 'paused') {
+      current.controller.abort();
+      this.activeDownloads.delete(item.id);
+      this.notify();
+    }
     void this.startDownload(item);
   },
 
@@ -737,7 +747,7 @@ export default function Downloads() {
       const prog = new Map<string, any>();
       downloadManager.activeDownloads.forEach((v, k) => prog.set(k, {
         progress: v.progress, speed: v.speed, remaining: v.remaining,
-        loaded: v.loaded, total: v.total,
+        loaded: v.loaded, total: v.total, status: v.status,
       }));
       setActiveProgress(new Map(prog));
     };
@@ -957,7 +967,7 @@ export default function Downloads() {
               inProgressDownloads.map(dl => {
                 const active = downloadManager.activeDownloads.has(dl.id);
                 const pd = getProgressData(dl.id) as any;
-                const paused = dl.status === 'paused' || (!active && dl.status === 'failed');
+                const paused = pd.status === 'paused' || dl.status === 'paused' || (!active && dl.status === 'failed');
 
                 if (active || paused) {
                   return (
