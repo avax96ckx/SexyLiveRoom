@@ -403,6 +403,23 @@ async function _xhrUpload(
         reject(new Error(state?.paused ? "Upload paused" : "Upload cancelled"));
       };
       xhr.send(chunk);
+    }).catch(async (error) => {
+      if (!navigator.onLine) {
+        await new Promise<void>((resolve, reject) => {
+          const online = () => { cleanup(); resolve(); };
+          const state = globalUploadTracker.sessions.get(sessionId);
+          const abort = () => { cleanup(); reject(new Error("Upload paused")); };
+          const cleanup = () => {
+            window.removeEventListener("online", online);
+            state?.abortController?.signal.removeEventListener("abort", abort);
+          };
+          window.addEventListener("online", online, { once: true });
+          state?.abortController?.signal.addEventListener("abort", abort, { once: true });
+        });
+        offset = await getOffset();
+        return;
+      }
+      throw error;
     });
   }
 
