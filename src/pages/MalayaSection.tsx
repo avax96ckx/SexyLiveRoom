@@ -678,8 +678,8 @@ export default function MalayaSection() {
       user_id: user.id, content_id: post.id, content_type: 'malaya',
       content_url: mediaUrls[0] || post.media_url,
       content_name: post.title || 'Malaya',
-      thumbnail_url: mediaUrls[0],
-    }, { onConflict: 'id' });
+      thumbnail_url: post.thumbnail_url || mediaUrls[0] || null,
+    }, { onConflict: 'user_id,content_id' });
     if (!error) { const { toast: t } = await import('sonner'); t.success('✅ Imehifadhiwa kwenye Saved!'); }
   }
 
