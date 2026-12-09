@@ -82,12 +82,133 @@ ${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
   return res.status(200).send(html);
 }
 
+
+function getShortShare(reqUrl, host, protocol) {
+  try {
+    const url = new URL(reqUrl, protocol + '://' + host);
+    const match = url.pathname.match(/^\\/p\\/(v|m|t)\\/([^/]+)\\/?$/);
+    if (!match) return null;
+    const id = decodeURIComponent(match[2]);
+    if (!id || id.length > 200) return null;
+    const route = match[1] === 'm' ? '/malaya' : match[1] === 't' ? '/tiksexy' : '/video';
+    return { id, kind: match[1], route, shortUrl: url.origin + '/p/' + match[1] + '/' + encodeURIComponent(id), targetUrl: url.origin + route + '?post=' + encodeURIComponent(id) };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPublicPost(id) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) return null;
+  const endpoint = new URL('/rest/v1/content_posts', supabaseUrl);
+  endpoint.searchParams.set('id', 'eq.' + id);
+  endpoint.searchParams.set('select', 'id,type,title,description,media_url,media_urls,thumbnail_url,uploader:uploader_id(username)');
+  endpoint.searchParams.set('limit', '1');
+  try {
+    const response = await fetch(endpoint.toString(), {
+      headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey, Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows[0] || null : null;
+  } catch (error) {
+    console.error('[og] Public post lookup failed:', error?.message || error);
+    return null;
+  }
+}
+
+function renderPostPreview(post, share, res) {
+  const title = post.title || 'SEXY LIVE ROOM';
+  const creator = post.uploader?.username || 'SEXY LIVE ROOM';
+  const description = (post.description || title || 'Tazama post hii ndani ya SEXY LIVE ROOM') + ' • Imewekwa na ' + creator;
+  const media = Array.isArray(post.media_urls) ? post.media_urls : [];
+  const videoPattern = /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
+  const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && videoPattern.test(url)) || '';
+  const imageUrl = post.thumbnail_url
+    || media.find(url => typeof url === 'string' && !videoPattern.test(url))
+    || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
+  const safeDescription = escapeHtml(description.slice(0, 500));
+  const safeImage = escapeHtml(/^https:\\/\\//i.test(imageUrl) ? imageUrl : '');
+  const safeVideo = escapeHtml(/^https:\\/\\//i.test(videoUrl) ? videoUrl : '');
+  const videoTags = safeVideo ? `
+<meta property="og:video" content="${safeVideo}">
+<meta property="og:video:url" content="${safeVideo}">
+<meta property="og:video:secure_url" content="${safeVideo}">
+<meta property="og:video:type" content="${/\\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4'}">
+<meta property="og:video:width" content="1280">
+<meta property="og:video:height" content="720">` : '';
+  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle}</title><meta name="description" content="${safeDescription}">
+<link rel="canonical" href="${share.shortUrl}">
+<meta property="og:site_name" content="SEXY LIVE ROOM">
+<meta property="og:type" content="${safeVideo ? 'video.other' : 'article'}">
+<meta property="og:title" content="${safeTitle}">
+<meta property="og:description" content="${safeDescription}">
+<meta property="og:url" content="${share.shortUrl}">
+<meta property="og:image" content="${safeImage}">
+<meta property="og:image:secure_url" content="${safeImage}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+${videoTags}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${safeTitle}">
+<meta name="twitter:description" content="${safeDescription}">
+<meta name="twitter:image" content="${safeImage}">
+</head><body><main><h1>${safeTitle}</h1><p>${safeDescription}</p>${safeVideo ? `<video controls playsinline preload="metadata" poster="${safeImage}" src="${safeVideo}"></video>` : ''}<p><a href="${share.targetUrl}">Fungua post ndani ya SEXY LIVE ROOM</a></p></main></body></html>`;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('X-Served-By', 'slr-short-post-preview');
+  return res.status(200).send(html);
+}
+
+async function renderLegacyPreview(share, req, res) {
+  try {
+    const path = share.route + '?post=' + encodeURIComponent(share.id);
+    const ogUrl = `${OG_META_URL}?path=${encodeURIComponent(path)}`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    const response = await fetch(ogUrl, {
+      headers: { 'User-Agent': req.headers['user-agent'] || 'SEXY-LIVE-ROOM-Preview', Accept: 'text/html' },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!response.ok) return false;
+    let html = await response.text();
+    if (!/property=["']og:title["']/i.test(html)) return false;
+    html = html.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'][^>]*>)/i, '$1' + share.shortUrl + '$3');
+    html = html.replace(/(<link[^>]+rel=["']canonical["'][^>]+href=["'])[^"']*(["'][^>]*>)/i, '$1' + share.shortUrl + '$3');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+    res.setHeader('X-Served-By', 'slr-short-share-legacy');
+    res.status(200).send(html);
+    return true;
+  } catch (error) {
+    console.error('[og] Legacy preview lookup failed:', error?.message || error);
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
   const ua = req.headers['user-agent'] || '';
   const isBot = BOT_PATTERN.test(ua);
 
   // Get the original request URL/path
   const reqUrl = req.url || '/';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app';
+  const protocol = req.headers['x-forwarded-proto'] || 'https';
+  const share = getShortShare(reqUrl, host, protocol);
+
+  // Short links open the exact post for people, while crawlers receive
+  // server-rendered Open Graph metadata for the same post.
+  if (share) {
+    if (!isBot) return res.redirect(302, share.targetUrl);
+    const post = await fetchPublicPost(share.id);
+    if (post) return renderPostPreview(post, share, res);
+    if (await renderLegacyPreview(share, req, res)) return;
+    return serveSharePreview(req, res, share.targetUrl);
+  }
 
   if (isBot) {
     // New share links carry the post's public preview fields. Render them
