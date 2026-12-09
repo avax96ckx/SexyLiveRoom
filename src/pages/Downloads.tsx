@@ -9,140 +9,316 @@ import { toast } from 'sonner';
 import { PlanPickerModal } from '@/pages/Services';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 
-// ─── Global download manager ─────────────────────────────────────────────────
+// ─── Persistent, resumable download manager ───────────────────────────────────
+type DownloadJob = {
+  id: string; url: string; name: string; type: string; userId: string;
+  thumbUrl?: string; loaded: number; total: number; status: 'downloading' | 'paused' | 'completed' | 'failed';
+  updatedAt: number;
+};
+type ActiveDownload = {
+  progress: number; name: string; controller: AbortController; speed?: number;
+  remaining?: number; loaded?: number; total?: number; status: 'downloading' | 'paused';
+};
+
+const DOWNLOAD_CHUNK_SIZE = 1024 * 1024;
+
 export const downloadManager = {
-  activeDownloads: new Map<string, { progress: number; name: string; controller: AbortController; speed?: number; remaining?: number; loaded?: number; total?: number }>(),
+  activeDownloads: new Map<string, ActiveDownload>(),
   listeners: new Set<() => void>(),
-  notify() { this.listeners.forEach(l => l()); },
+  notify() { this.listeners.forEach(l => { try { l(); } catch {} }); },
 
   async startDownload(item: { id: string; url: string; name: string; type: string; userId: string; size?: number; thumbUrl?: string }) {
     if (this.activeDownloads.has(item.id)) return;
+    const saved = await getDownloadJob(item.id);
+    const job: DownloadJob = saved || {
+      ...item, loaded: 0, total: item.size || 0, status: 'downloading', updatedAt: Date.now(),
+    };
+    job.url = item.url || job.url;
+    job.userId = item.userId || job.userId;
+    job.name = item.name || job.name;
+    job.type = item.type || job.type;
+    job.thumbUrl = item.thumbUrl || job.thumbUrl;
+    job.status = 'downloading';
+    await saveDownloadJob(job);
+
     const controller = new AbortController();
-    this.activeDownloads.set(item.id, { progress: 0, name: item.name, controller });
+    const active: ActiveDownload = {
+      progress: job.total ? Math.round(job.loaded / job.total * 100) : 0,
+      name: job.name, controller, loaded: job.loaded, total: job.total || undefined, status: 'downloading',
+    };
+    this.activeDownloads.set(item.id, active);
     this.notify();
 
+    await supabase.from('user_downloads').upsert({
+      id: item.id, user_id: job.userId, content_url: job.url,
+      content_name: job.name, content_type: job.type,
+      file_size: job.total || item.size || 0, progress: active.progress, status: 'downloading',
+      thumbnail_url: job.thumbUrl || null, created_at: new Date().toISOString(),
+    }, { onConflict: 'id' });
+
     try {
-      await supabase.from('user_downloads').upsert({
-        id: item.id, user_id: item.userId, content_url: item.url,
-        content_name: item.name, content_type: item.type,
-        file_size: item.size || 0, progress: 0, status: 'downloading',
-        thumbnail_url: item.thumbUrl || null,
-        created_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
+      let offset = job.loaded || 0;
+      let response = await fetch(job.url, {
+        signal: controller.signal,
+        headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined,
+        cache: 'no-store',
+      });
 
-      const response = await fetch(item.url, { signal: controller.signal });
+      // If the storage/CDN does not honor Range, safely restart instead of corrupting the file.
+      if (offset > 0 && response.status !== 206) {
+        await clearDownloadChunks(item.id);
+        offset = 0;
+        job.loaded = 0;
+        await saveDownloadJob(job);
+        response = await fetch(job.url, { signal: controller.signal, cache: 'no-store' });
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.body) throw new Error('Browser haiwezi kusoma stream ya faili hii');
 
-      const contentLength = parseInt(response.headers.get('content-length') || '0');
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('No reader');
+      const range = response.headers.get('content-range') || '';
+      const rangeTotal = Number(range.split('/')[1]);
+      const responseLength = Number(response.headers.get('content-length') || 0);
+      const total = Number.isFinite(rangeTotal) && rangeTotal > 0
+        ? rangeTotal : (response.status === 206 ? offset + responseLength : responseLength);
+      if (total > 0) job.total = total;
 
-      const chunks: Uint8Array[] = [];
-      let received = 0;
+      const reader = response.body.getReader();
       let lastTime = Date.now();
-      let lastReceived = 0;
+      let lastBytes = offset;
+      let pending = new Uint8Array(0);
+      let loaded = offset;
+      let lastPersist = Date.now();
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (controller.signal.aborted) return;
-        chunks.push(value);
-        received += value.length;
-        const pct = contentLength ? Math.round((received / contentLength) * 100) : Math.min(Math.round(received / 10000), 95);
-
+        if (controller.signal.aborted) throw new DOMException('Paused', 'AbortError');
+        const merged = new Uint8Array(pending.length + value.length);
+        merged.set(pending); merged.set(value, pending.length);
+        let cursor = 0;
+        while (merged.length - cursor >= DOWNLOAD_CHUNK_SIZE) {
+          const part = merged.slice(cursor, cursor + DOWNLOAD_CHUNK_SIZE);
+          await saveDownloadChunk(item.id, loaded, new Blob([part]));
+          loaded += part.length;
+          cursor += part.length;
+        }
+        pending = merged.slice(cursor);
         const now = Date.now();
         const elapsed = (now - lastTime) / 1000;
-        let speed = 0;
-        let remaining = 0;
-        if (elapsed > 0.5) {
-          speed = (received - lastReceived) / elapsed;
-          if (contentLength > 0 && speed > 0) remaining = (contentLength - received) / speed;
-          lastTime = now;
-          lastReceived = received;
-        }
-
+        const speed = elapsed >= 0.5 ? (loaded + pending.length - lastBytes) / elapsed : 0;
+        const currentLoaded = loaded + pending.length;
+        const pct = job.total ? Math.min(99, Math.round(currentLoaded / job.total * 100)) : 0;
         const entry = this.activeDownloads.get(item.id);
         if (entry) {
-          entry.progress = pct;
-          entry.speed = speed;
-          entry.remaining = remaining;
-          entry.loaded = received;
-          entry.total = contentLength || undefined;
+          entry.progress = pct; entry.loaded = currentLoaded; entry.total = job.total || undefined;
+          if (speed > 0) {
+            entry.speed = speed;
+            entry.remaining = job.total && speed ? Math.max(0, (job.total - currentLoaded) / speed) : undefined;
+          }
           this.notify();
         }
-        if (pct % 10 === 0) {
-          await supabase.from('user_downloads').update({ progress: pct, file_size: contentLength || received }).eq('id', item.id);
+        if (elapsed >= 0.5) { lastTime = now; lastBytes = currentLoaded; }
+        if (now - lastPersist > 1200) {
+          job.loaded = currentLoaded; job.updatedAt = now; await saveDownloadJob(job);
+          await supabase.from('user_downloads').update({
+            progress: pct, file_size: job.total || currentLoaded, status: 'downloading',
+          }).eq('id', item.id);
+          lastPersist = now;
         }
       }
 
-      const blob = new Blob(chunks);
+      if (pending.length) {
+        await saveDownloadChunk(item.id, loaded, new Blob([pending]));
+        loaded += pending.length;
+      }
+      job.loaded = loaded;
+      job.total = job.total || loaded;
+      job.updatedAt = Date.now();
+      await saveDownloadJob(job);
 
-      // Auto-generate thumbnail for video downloads
-      let thumbUrl = item.thumbUrl || '';
-      if (item.type === 'video' && !thumbUrl) {
+      const chunks = await getDownloadChunks(item.id);
+      const blob = new Blob(chunks.map(chunk => chunk.blob), {
+        type: job.type === 'video' ? 'video/mp4' : 'image/*',
+      });
+      if (job.total && blob.size !== job.total) throw new Error('Faili haijakamilika; unaweza kuendelea ku-download');
+      let thumbUrl = job.thumbUrl || '';
+      if (job.type === 'video' && !thumbUrl) {
         try {
-          const videoFile = new File([blob], item.name || 'video.mp4', { type: blob.type || 'video/mp4' });
-          const thumbBlob = await generateVideoThumbnail(videoFile);
+          const file = new File([blob], job.name || 'video.mp4', { type: blob.type || 'video/mp4' });
+          const thumbBlob = await generateVideoThumbnail(file);
           if (thumbBlob) {
-            // Store thumb in IndexedDB
-            await storeInIndexedDB(`${item.id}_thumb`, thumbBlob, `${item.name}_thumb`, 'image/jpeg');
+            await storeInIndexedDB(`${item.id}_thumb`, thumbBlob, `${job.name}_thumb`, 'image/jpeg');
             thumbUrl = `idb:${item.id}_thumb`;
           }
-        } catch (e) { console.log('Thumb gen error:', e); }
+        } catch (e) { console.warn('Video thumbnail generation skipped:', e); }
       }
-
-      await storeInIndexedDB(item.id, blob, item.name, item.type);
+      await storeInIndexedDB(item.id, blob, job.name, job.type);
+      await clearDownloadChunks(item.id);
+      job.status = 'completed'; job.loaded = blob.size; job.total = blob.size;
+      await saveDownloadJob(job);
       await supabase.from('user_downloads').update({
         progress: 100, status: 'completed', file_size: blob.size,
         thumbnail_url: thumbUrl || null,
       }).eq('id', item.id);
-
       this.activeDownloads.delete(item.id);
       this.notify();
-      toast.success(`✅ "${item.name}" imedownload!`);
+      toast.success(`✅ "${job.name}" imedownload!`);
       await supabase.from('notifications').insert({
-        user_id: item.userId, title: '⬇️ Download Imekamilika!',
-        message: `"${item.name}" imedownload.`, type: 'general',
+        user_id: job.userId, title: '⬇️ Download Imekamilika!',
+        message: `"${job.name}" imedownload na iko tayari kuchezwa offline.`, type: 'general',
       });
     } catch (err: any) {
-      if (err.name === 'AbortError') return;
-      console.error('Download error:', err);
+      const paused = err?.name === 'AbortError' || !navigator.onLine;
+      job.loaded = (await getDownloadChunks(item.id)).reduce((sum, chunk) => sum + chunk.blob.size, 0);
+      job.status = paused ? 'paused' : 'failed';
+      job.updatedAt = Date.now();
+      await saveDownloadJob(job);
       this.activeDownloads.delete(item.id);
       this.notify();
-      await supabase.from('user_downloads').update({ status: 'failed', progress: 0 }).eq('id', item.id).catch(() => { });
-      toast.error('Download imeshindwa. Jaribu tena.');
+      await supabase.from('user_downloads').update({
+        status: paused ? 'paused' : 'failed',
+        progress: job.total ? Math.floor(job.loaded / job.total * 100) : 0,
+        file_size: job.total || job.loaded,
+      }).eq('id', item.id);
+      if (!paused) {
+        console.error('Download error:', err);
+        toast.error('Download imesimama. Bonyeza Endeleza kujaribu tena.');
+      }
     }
+  },
+
+  pauseDownload(id: string) {
+    const entry = this.activeDownloads.get(id);
+    if (!entry) return;
+    entry.status = 'paused';
+    entry.controller.abort();
+    this.notify();
+  },
+
+  resumeDownload(item: { id: string; url: string; name: string; type: string; userId: string; size?: number; thumbUrl?: string }) {
+    if (!navigator.onLine) { toast.error('Washa data au Wi-Fi ili kuendelea.'); return; }
+    void this.startDownload(item);
   },
 
   cancelDownload(id: string) {
     const dl = this.activeDownloads.get(id);
     if (dl) { dl.controller.abort(); this.activeDownloads.delete(id); this.notify(); }
-  }
+    void clearDownloadChunks(id);
+    void deleteDownloadJob(id);
+  },
+
+  async resumeSavedJobs(userId: string) {
+    if (!navigator.onLine) return;
+    const jobs = await getAllDownloadJobs();
+    for (const job of jobs) {
+      if (job.userId === userId && (job.status === 'paused' || job.status === 'downloading' || job.status === 'failed')) {
+        void this.startDownload({
+          id: job.id, url: job.url, name: job.name, type: job.type,
+          userId: job.userId, size: job.total, thumbUrl: job.thumbUrl,
+        });
+      }
+    }
+  },
 };
 
-// ─── IndexedDB helpers ────────────────────────────────────────────────────────
+// Resume automatically when connectivity returns while the app is open.
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    downloadManager.activeDownloads.forEach((entry, id) => downloadManager.pauseDownload(id));
+  });
+  window.addEventListener('online', () => {
+    downloadManager.activeDownloads.forEach((_entry, id) => {
+      void getDownloadJob(id).then(job => {
+        if (job) downloadManager.resumeDownload({
+          id: job.id, url: job.url, name: job.name, type: job.type,
+          userId: job.userId, size: job.total, thumbUrl: job.thumbUrl,
+        });
+      });
+    });
+  });
+}
+
+// ─── IndexedDB: files + durable download chunks/jobs ──────────────────────────
 async function getDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('slr-downloads', 3);
+    const req = indexedDB.open('slr-downloads', 4);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('chunks')) db.createObjectStore('chunks', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('jobs')) db.createObjectStore('jobs', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
+async function saveDownloadJob(job: DownloadJob) {
+  const db = await getDB();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('jobs', 'readwrite');
+    tx.objectStore('jobs').put(job);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function getDownloadJob(id: string): Promise<DownloadJob | null> {
+  const db = await getDB();
+  return new Promise(resolve => {
+    const req = db.transaction('jobs', 'readonly').objectStore('jobs').get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => resolve(null);
+  });
+}
+async function getAllDownloadJobs(): Promise<DownloadJob[]> {
+  const db = await getDB();
+  return new Promise(resolve => {
+    const req = db.transaction('jobs', 'readonly').objectStore('jobs').getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => resolve([]);
+  });
+}
+async function deleteDownloadJob(id: string) {
+  const db = await getDB();
+  db.transaction('jobs', 'readwrite').objectStore('jobs').delete(id);
+}
+async function saveDownloadChunk(id: string, start: number, blob: Blob) {
+  const db = await getDB();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('chunks', 'readwrite');
+    tx.objectStore('chunks').put({ key: `${id}:${String(start).padStart(16, '0')}`, id, start, blob });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function getDownloadChunks(id: string): Promise<Array<{ id: string; start: number; blob: Blob }>> {
+  const db = await getDB();
+  return new Promise(resolve => {
+    const req = db.transaction('chunks', 'readonly').objectStore('chunks').getAll();
+    req.onsuccess = () => resolve((req.result || []).filter((row: any) => row.id === id).sort((a: any, b: any) => a.start - b.start));
+    req.onerror = () => resolve([]);
+  });
+}
+async function clearDownloadChunks(id: string) {
+  const db = await getDB();
+  const rows = await getDownloadChunks(id);
+  if (!rows.length) return;
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('chunks', 'readwrite');
+    rows.forEach(row => tx.objectStore('chunks').delete(`${id}:${String(row.start).padStart(16, '0')}`));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 async function storeInIndexedDB(id: string, blob: Blob, name: string, type: string) {
-  try {
-    const db = await getDB();
-    return new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('files', 'readwrite');
-      tx.objectStore('files').put({ id, blob, name, type, savedAt: Date.now() });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (err) { console.error('IndexedDB store error:', err); }
+  const db = await getDB();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('files', 'readwrite');
+    tx.objectStore('files').put({ id, blob, name, type, savedAt: Date.now() });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
 export async function getFromIndexedDB(id: string): Promise<Blob | null> {
@@ -179,8 +355,7 @@ export async function triggerDownload(item: {
   userId: string; size?: number; thumbUrl?: string;
 }) {
   const id = item.id || generateUUID();
-  // Start download in background - no navigation
-  downloadManager.startDownload({ ...item, id });
+  void downloadManager.startDownload({ ...item, id });
 }
 
 // Format file size
@@ -205,32 +380,34 @@ function formatRemaining(seconds: number) {
 }
 
 // ─── In-Progress download card ─────────────────────────────────────────────────
-function ActiveDownloadBar({ dl, progress, speed, remaining, loaded, total, onCancel }: {
-  dl: DlType; progress: number; speed?: number; remaining?: number; loaded?: number; total?: number; onCancel: () => void;
+function ActiveDownloadBar({ dl, progress, speed, remaining, loaded, total, paused, onPause, onResume, onCancel }: {
+  dl: DlType; progress: number; speed?: number; remaining?: number; loaded?: number; total?: number;
+  paused?: boolean; onPause: () => void; onResume: () => void; onCancel: () => void;
 }) {
   return (
-    <div className="bg-[#0d0d0d] border border-[#2a0a2a] rounded-xl overflow-hidden">
+    <div className="bg-[#100812] border border-[#4b1450]/70 rounded-2xl overflow-hidden shadow-lg shadow-black/20">
       <div className="flex items-center gap-3 px-4 py-3">
-        <div className="w-10 h-10 rounded-lg bg-[#1a0a1a] flex items-center justify-center flex-shrink-0">
+        <div className="w-11 h-11 rounded-xl bg-[#28102c] flex items-center justify-center flex-shrink-0">
           {dl.content_type === 'video' ? <Video className="w-5 h-5 text-primary" /> : <Image className="w-5 h-5 text-blue-400" />}
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-white text-sm font-semibold truncate">{dl.content_name || 'Faili'}</p>
-          <div className="flex items-center gap-2 mt-0.5">
-            <span className="text-primary text-xs font-bold animate-pulse">{Math.round(progress)}%</span>
-            {loaded !== undefined && total !== undefined && total > 0 && (
-              <span className="text-gray-500 text-xs">{formatSize(loaded)} / {formatSize(total)}</span>
-            )}
-            {speed && speed > 100 && <span className="text-green-400 text-xs">{formatSpeed(speed)}</span>}
-            {remaining && remaining > 0 && isFinite(remaining) && <span className="text-gray-500 text-xs">~{formatRemaining(remaining)}</span>}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+            <span className={`text-xs font-bold ${paused ? 'text-yellow-400' : 'text-primary'}`}>{paused ? 'Imesitishwa' : `${Math.round(progress)}%`}</span>
+            {loaded !== undefined && <span className="text-gray-400 text-xs">{formatSize(loaded)}{total ? ` / ${formatSize(total)}` : ''}</span>}
+            {!paused && speed && speed > 100 && <span className="text-green-400 text-xs">{formatSpeed(speed)}</span>}
+            {!paused && remaining && remaining > 0 && isFinite(remaining) && <span className="text-gray-500 text-xs">~{formatRemaining(remaining)}</span>}
           </div>
         </div>
-        <button onClick={onCancel} className="w-8 h-8 bg-red-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
-          <X className="w-4 h-4 text-red-400" />
-        </button>
+        {paused ? (
+          <button onClick={onResume} aria-label="Endeleza download" className="w-9 h-9 bg-green-500/20 rounded-xl flex items-center justify-center"><Play className="w-4 h-4 text-green-400 fill-green-400" /></button>
+        ) : (
+          <button onClick={onPause} aria-label="Sitisha download" className="w-9 h-9 bg-yellow-500/20 rounded-xl flex items-center justify-center"><span className="text-yellow-300 font-black">Ⅱ</span></button>
+        )}
+        <button onClick={onCancel} aria-label="Futa download" className="w-9 h-9 bg-red-500/15 rounded-xl flex items-center justify-center"><X className="w-4 h-4 text-red-400" /></button>
       </div>
-      <div className="h-1 bg-[#1a0a1a]">
-        <div className="h-full gradient-pink transition-all duration-300 rounded-full" style={{ width: `${Math.max(2, progress)}%` }} />
+      <div className="h-1.5 bg-[#241027]">
+        <div className={`h-full transition-all duration-300 rounded-full ${paused ? 'bg-yellow-400' : 'gradient-pink'}`} style={{ width: `${Math.max(2, progress)}%` }} />
       </div>
     </div>
   );
@@ -251,21 +428,20 @@ function GalleryItem({ dl, onPlay, onDelete, isSelectMode, isSelected, onToggleS
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!thumb && isVideo) {
-      getFromIndexedDB(`${dl.id}_thumb`).then(blob => {
-        if (blob) {
-          setThumb(URL.createObjectURL(blob));
-        } else if (dl.thumbnail_url && !dl.thumbnail_url.startsWith('idb:')) {
-          setThumb(dl.thumbnail_url);
-        }
-      }).catch(() => {
-        if (dl.thumbnail_url && !dl.thumbnail_url.startsWith('idb:')) setThumb(dl.thumbnail_url);
-      });
-    } else if (!thumb && !isVideo) {
-      if (dl.thumbnail_url && !dl.thumbnail_url.startsWith('idb:')) setThumb(dl.thumbnail_url);
-      else if (dl.content_url) setThumb(dl.content_url);
-    }
-  }, [dl.id, dl.thumbnail_url, dl.content_url, isVideo, thumb]); // Added `isVideo, thumb` to dependencies
+    let alive = true;
+    let objectUrl = '';
+    const loadLocalThumb = async () => {
+      const local = await getFromIndexedDB(isVideo ? `${dl.id}_thumb` : dl.id);
+      if (local && alive) {
+        objectUrl = URL.createObjectURL(local);
+        setThumb(objectUrl);
+      } else if (alive && dl.thumbnail_url && !dl.thumbnail_url.startsWith('idb:')) {
+        setThumb(dl.thumbnail_url);
+      }
+    };
+    if (!thumb) void loadLocalThumb();
+    return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [dl.id, dl.thumbnail_url, isVideo]);
 
   const handleClick = () => {
     if (isSelectMode) {
@@ -546,7 +722,7 @@ export default function Downloads() {
 
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
-    fetchDownloads();
+    fetchDownloads().then(() => { void downloadManager.resumeSavedJobs(user.id); });
 
     const listener = () => {
       const prog = new Map<string, any>();
@@ -601,14 +777,15 @@ export default function Downloads() {
   async function playItem(dl: DlType) {
     if (!isPrivileged) { setShowPlanPicker(true); return; }
     const blob = await getFromIndexedDB(dl.id);
-    const blobUrl = blob ? URL.createObjectURL(blob) : null;
-    const mediaUrl = blobUrl || dl.content_url;
-    if (!mediaUrl) { toast.error('Faili haipatikani'); return; }
-
+    if (!blob) {
+      toast.error('Faili hili halipo kwenye hifadhi ya simu. Pakua tena ukiwa na intaneti.');
+      return;
+    }
+    const blobUrl = URL.createObjectURL(blob);
     if (dl.content_type === 'video') {
-      navigate('/play', { state: { url: mediaUrl, title: dl.content_name } });
+      navigate('/play', { state: { url: blobUrl, title: dl.content_name, offline: true } });
     } else {
-      setLightboxImage({ src: mediaUrl, title: dl.content_name || 'Picha' });
+      setLightboxImage({ src: blobUrl, title: dl.content_name || 'Picha' });
     }
   }
 
@@ -617,7 +794,7 @@ export default function Downloads() {
   const activeCount = downloadManager.activeDownloads.size;
 
   const inProgressDownloads = downloads.filter(d =>
-    d.status === 'downloading' || d.status === 'failed' || downloadManager.activeDownloads.has(d.id)
+    d.status === 'downloading' || d.status === 'paused' || d.status === 'failed' || downloadManager.activeDownloads.has(d.id)
   );
   const completedDownloads = downloads.filter(d =>
     d.status === 'completed' && !downloadManager.activeDownloads.has(d.id)
@@ -771,16 +948,24 @@ export default function Downloads() {
               inProgressDownloads.map(dl => {
                 const active = downloadManager.activeDownloads.has(dl.id);
                 const pd = getProgressData(dl.id) as any;
+                const paused = dl.status === 'paused' || (!active && dl.status === 'failed');
 
-                if (active) {
+                if (active || paused) {
                   return (
                     <ActiveDownloadBar
                       key={dl.id} dl={dl}
-                      progress={getProgress(dl.id)}
+                      progress={pd.progress ?? dl.progress ?? 0}
                       speed={pd.speed} remaining={pd.remaining}
-                      loaded={pd.loaded} total={pd.total}
-                      onCancel={() => downloadManager.cancelDownload(dl.id)}
-                     />
+                      loaded={pd.loaded ?? (dl as any).file_size}
+                      total={pd.total}
+                      paused={paused}
+                      onPause={() => downloadManager.pauseDownload(dl.id)}
+                      onResume={() => user && downloadManager.resumeDownload({
+                        id: dl.id, url: dl.content_url, name: dl.content_name || 'file',
+                        type: dl.content_type, userId: user.id, size: dl.file_size, thumbUrl: dl.thumbnail_url || undefined,
+                      })}
+                      onCancel={() => deleteDownload(dl.id)}
+                    />
                   );
                 }
 
