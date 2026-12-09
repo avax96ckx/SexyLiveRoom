@@ -340,8 +340,40 @@ async function _xhrUpload(
   contentType: string
 ): Promise<string> {
   const TUS_CHUNK_SIZE = 6 * 1024 * 1024;
-  const storageHost = supabaseUrl.replace(".supabase.co", ".storage.supabase.co");
-  const endpoint = storageHost + "/storage/v1/upload/resumable";
+
+  // OnSpace projects expose a custom *.backend.onspace.ai API URL, while
+  // Supabase TUS uploads must go to <project-ref>.storage.supabase.co.
+  // Resolve the real project ref from the public anon JWT instead of
+  // accidentally POSTing the TUS request to the OnSpace web/API hostname.
+  const getStorageTusEndpoint = (): string => {
+    let projectRef = "";
+    try {
+      const configured = new URL(supabaseUrl);
+      const standard = configured.hostname.match(/^([a-z0-9-]+)\\.supabase\\.co$/i);
+      if (standard) projectRef = standard[1];
+    } catch {}
+    if (!projectRef) {
+      try {
+        const payload = supabaseAnonKey.split(".")[1];
+        if (payload) {
+          const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+          const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
+          if (typeof decoded.ref === "string") projectRef = decoded.ref;
+        }
+      } catch {}
+    }
+    if (!projectRef) {
+      try {
+        const host = new URL(supabaseUrl).hostname;
+        projectRef = host.match(/^([a-z0-9-]+)\\.backend\\.onspace\\.ai$/i)?.[1] || "";
+      } catch {}
+    }
+    if (!projectRef || !/^[a-z0-9-]+$/i.test(projectRef)) {
+      throw new Error("Imeshindwa kutambua Supabase project ref kwa TUS upload. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY.");
+    }
+    return `https://${projectRef}.storage.supabase.co/storage/v1/upload/resumable`;
+  };
+  const endpoint = getStorageTusEndpoint();
   const fingerprint = "slr-tus:" + bucket + ":" + path + ":" + file.size + ":" + file.lastModified;
   let uploadUrl: string | null = null;
   try { uploadUrl = localStorage.getItem(fingerprint); } catch {}
@@ -352,7 +384,7 @@ async function _xhrUpload(
   const headers = { Authorization: "Bearer " + accessToken, apikey: supabaseAnonKey };
   const encode = (value: string) => btoa(unescape(encodeURIComponent(value)));
 
-  if (!uploadUrl) {
+  const createTusSession = async (): Promise<string> => {
     const create = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -370,13 +402,15 @@ async function _xhrUpload(
     });
     if (!create.ok) {
       const message = await create.text().catch(() => "");
-      throw new Error("TUS create failed (" + create.status + "): " + (message || create.statusText));
+      throw new Error("TUS create failed (" + create.status + ") kwenye " + new URL(endpoint).host + ": " + (message || create.statusText));
     }
     const location = create.headers.get("Location");
     if (!location) throw new Error("Storage haikurudisha upload URL.");
-    uploadUrl = new URL(location, endpoint).toString();
-    try { localStorage.setItem(fingerprint, uploadUrl); } catch {}
-  }
+    const createdUrl = new URL(location, endpoint).toString();
+    try { localStorage.setItem(fingerprint, createdUrl); } catch {}
+    return createdUrl;
+  };
+  if (!uploadUrl) uploadUrl = await createTusSession();
 
   const getOffset = async (): Promise<number> => {
     const response = await fetch(uploadUrl!, {
@@ -393,7 +427,16 @@ async function _xhrUpload(
     return Number(response.headers.get("Upload-Offset") || 0);
   };
 
-  let offset = await getOffset();
+  let offset: number;
+  try {
+    offset = await getOffset();
+  } catch (error) {
+    // A saved TUS URL may have expired or belonged to the old, incorrect API host.
+    // Discard only that stale URL and create a fresh session on the correct Storage host.
+    if (!(error instanceof Error) || !/session ya upload umeisha/i.test(error.message)) throw error;
+    uploadUrl = await createTusSession();
+    offset = await getOffset();
+  }
   const update = (loaded: number) => {
     const pct = file.size ? Math.min(99, Math.round((loaded / file.size) * 100)) : 0;
     onProgress(pct);
