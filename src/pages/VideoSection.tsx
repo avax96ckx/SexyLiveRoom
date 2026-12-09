@@ -698,7 +698,7 @@ export default function VideoSection() {
   return (
     <div className="min-h-screen bg-background">
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
-        <button onClick={() => selectedCat ? setSelectedCat(null) : navigate(-1)} className="text-gray-400">
+        <button onClick={() => searchParams.get('post') ? navigate('/', { replace: true }) : selectedCat ? setSelectedCat(null) : navigate('/')} className="text-gray-400">
           <ArrowLeft className="w-6 h-6" />
         </button>
         <h1 className="text-white font-bold text-xl flex-1">🎬 {selectedCat ? selectedCat.name : 'VIDEO'}</h1>
