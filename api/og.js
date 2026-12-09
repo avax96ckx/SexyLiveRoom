@@ -133,7 +133,7 @@ function renderPostPreview(post, share, res) {
   const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl) ? imageUrl : '');
   const safeVideo = escapeHtml(/^https:\/\//i.test(videoUrl) ? videoUrl : '');
   const videoMime = /\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4';
-  const playerUrl = share.shortUrl.replace('/p/v/', '/embed/v/');
+  const playerUrl = new URL('/embed/v/' + encodeURIComponent(share.id), share.shortUrl).toString();
   const videoTags = safeVideo ? `
 <meta property="og:video" content="${safeVideo}">
 <meta property="og:video:url" content="${safeVideo}">
