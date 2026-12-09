@@ -302,12 +302,15 @@ export const globalUploadTracker = {
   },
 
   fail(sessionId: string) {
+    const userId = this.sessions.get(sessionId)?.userId;
     this.sessions.delete(sessionId);
     this.speedMap.delete(sessionId);
     this.xhrMap.delete(sessionId);
     this.notify();
     supabase.from('upload_sessions').update({ status: 'failed', completed_at: new Date().toISOString() })
-      .eq('id', sessionId).then(() => {}).catch(() => {});
+      .eq('id', sessionId).then(() => {
+        if (userId) void this.loadRecoveries(userId);
+      }).catch(() => {});
   },
 
   startBackgroundSync() {
