@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
-import { ArrowLeft, Plus, Edit3, Trash2, Upload, X, ArrowUp, ArrowDown, EyeOff, Gift } from 'lucide-react';
+import { ArrowLeft, Plus, Edit3, Trash2, Upload, X, ArrowUp, ArrowDown, EyeOff, Gift, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 
@@ -134,6 +134,27 @@ export default function AdminServices() {
   const [giftModal, setGiftModal] = useState<any | null>(null);
 
   useEffect(() => { fetchServices(); }, [user?.id]);
+
+  async function shareService(svc: any, e?: React.MouseEvent) {
+    e?.stopPropagation();
+    const base = `${window.location.origin}/services?service=${encodeURIComponent(svc.id)}`;
+    const preview = new URLSearchParams({
+      og_title: svc.name || 'Huduma ya SEXY LIVE ROOM',
+      og_creator: 'SEXY LIVE ROOM',
+      og_desc: (svc.description || 'Angalia huduma hii ndani ya SEXY LIVE ROOM').slice(0, 240),
+      og_image: svc.thumbnail_url || svc.image_url || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png',
+    });
+    const url = `${base}&${preview.toString()}`;
+    try {
+      if (navigator.share) await navigator.share({ title: svc.name || 'SEXY LIVE ROOM', text: svc.description || 'Angalia huduma hii.', url });
+      else { await navigator.clipboard.writeText(url); toast.success('Link ya huduma imenakiliwa!'); }
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') {
+        try { await navigator.clipboard.writeText(url); toast.success('Link ya huduma imenakiliwa!'); }
+        catch { toast.info(url); }
+      }
+    }
+  }
 
   async function fetchServices() {
     const { data } = await supabase.from('services').select('*').eq('type', 'admin_service').eq('is_active', true).order('is_pinned', { ascending: false }).order('display_order').order('created_at', { ascending: false });
@@ -354,6 +375,9 @@ export default function AdminServices() {
                     )}
                     {isAdmin && (
                       <div className="flex gap-1">
+                        <button onClick={e => shareService(svc, e)} title="Shiriki huduma" className="p-1.5 bg-[#1a0a1a] rounded-lg text-sky-400">
+                          <Share2 className="w-4 h-4" />
+                        </button>
                         <button onClick={() => swapOrder(idx, 'up')} disabled={idx === 0} className="p-1.5 bg-[#1a0a1a] rounded-lg disabled:opacity-30"><ArrowUp className="w-3 h-3 text-gray-400" /></button>
                         <button onClick={() => swapOrder(idx, 'down')} disabled={idx === services.length - 1} className="p-1.5 bg-[#1a0a1a] rounded-lg disabled:opacity-30"><ArrowDown className="w-3 h-3 text-gray-400" /></button>
                         <button onClick={() => setEditSvc({ ...svc })} className="p-1.5 bg-[#1a0a1a] rounded-lg"><Edit3 className="w-3.5 h-3.5 text-primary" /></button>
