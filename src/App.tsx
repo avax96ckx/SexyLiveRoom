@@ -9,7 +9,7 @@ import { AppProvider } from "@/contexts/AppContext";
 import { MediaViewerProvider } from "@/components/features/GlobalMediaViewer";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect, useState, useRef } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, globalUploadTracker } from "@/lib/supabase";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import EditProfile from "./pages/EditProfile";
@@ -39,6 +39,72 @@ import LiveDiscover from "./pages/LiveDiscover";
 import LiveReplay from "./pages/LiveReplay";
 
 import { Phone, Video, X, PhoneOff, MessageCircle } from "lucide-react";
+
+// ─── Global upload controls (remain visible while navigating routes) ────────
+function UploadDock() {
+  const [items, setItems] = useState<Array<{
+    sessionId: string; fileName: string; fileSize: number; progress: number;
+    paused: boolean; cancelled: boolean;
+  }>>([]);
+  const [expanded, setExpanded] = useState(true);
+
+  useEffect(() => {
+    const refresh = () => setItems(Array.from(globalUploadTracker.sessions.values()).map((s) => ({
+      sessionId: s.sessionId, fileName: s.fileName, fileSize: s.fileSize,
+      progress: s.progress, paused: s.paused, cancelled: s.cancelled,
+    })));
+    globalUploadTracker.listeners.add(refresh);
+    refresh();
+    return () => { globalUploadTracker.listeners.delete(refresh); };
+  }, []);
+
+  if (!items.length) return null;
+  const formatSize = (bytes: number) => bytes >= 1024 ** 3
+    ? (bytes / 1024 ** 3).toFixed(2) + " GB"
+    : bytes >= 1024 ** 2 ? (bytes / 1024 ** 2).toFixed(1) + " MB"
+    : (bytes / 1024).toFixed(0) + " KB";
+
+  return (
+    <section className="fixed bottom-4 right-4 z-[9997] w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-pink-500/30 bg-[#120714]/95 shadow-2xl shadow-black/50 backdrop-blur-xl">
+      <button type="button" onClick={() => setExpanded(v => !v)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
+        <span className="flex items-center gap-2 text-sm font-bold text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-pink-500/15 text-pink-400">↑</span>
+          Upload zinazoendelea ({items.length})
+        </span>
+        <span className="text-xs text-pink-300">{expanded ? "Ficha −" : "Onyesha +"}</span>
+      </button>
+      {expanded && <div className="max-h-[45vh] space-y-3 overflow-y-auto border-t border-white/10 p-3">
+        {items.map(item => (
+          <div key={item.sessionId} className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+            <div className="mb-2 flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">{item.fileName}</p>
+                <p className="mt-1 text-[11px] text-gray-400">{formatSize(item.fileSize)} · {Math.round(item.progress)}%</p>
+              </div>
+              <div className="flex shrink-0 gap-1">
+                {item.paused
+                  ? <button type="button" aria-label="Endelea kupakia" title="Endelea" onClick={() => void globalUploadTracker.resume(item.sessionId)}
+                      className="rounded-lg bg-green-500/15 p-2 text-green-400 hover:bg-green-500/25">▶</button>
+                  : <button type="button" aria-label="Sitisha upload" title="Sitisha" onClick={() => globalUploadTracker.pause(item.sessionId)}
+                      className="rounded-lg bg-amber-500/15 p-2 text-amber-300 hover:bg-amber-500/25">Ⅱ</button>}
+                <button type="button" aria-label="Ghairi upload" title="Ghairi" onClick={() => globalUploadTracker.cancel(item.sessionId)}
+                  className="rounded-lg bg-red-500/15 px-2 text-red-400 hover:bg-red-500/25">×</button>
+              </div>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-pink-500 to-fuchsia-400 transition-all duration-300"
+                style={{ width: Math.max(0, Math.min(100, item.progress)) + "%" }} />
+            </div>
+            <p className="mt-2 text-[10px] text-gray-500">
+              {item.paused ? "Imesitishwa — unaweza kuendelea baadaye." : "Inapakia; unaweza kuendelea kutumia tovuti."}
+            </p>
+          </div>
+        ))}
+      </div>}
+    </section>
+  );
+}
 
 // ─── Auth Callback Handler (Google OAuth) ────────────────────────────────────
 function AuthCallback() {
@@ -756,6 +822,7 @@ function AppRoutes() {
       <BackButtonHandler />
       <IncomingCallOverlay />
       <PushPermissionRequester />
+      <UploadDock />
       <BlockGuard>
         <PasscodeGuard>
           <Routes>
