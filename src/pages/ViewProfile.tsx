@@ -8,6 +8,7 @@ import { ArrowLeft, MessageCircle, Phone, Share2, Video, X, Mic, MicOff, VideoOf
 import { toast } from 'sonner';
 import { PlanPickerModal } from '@/pages/Services';
 import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 
 const ICE_SERVERS = {
   iceServers: [
@@ -627,6 +628,9 @@ export default function ViewProfile() {
   const [activeCall, setActiveCall] = useState<{ type: 'audio' | 'video'; isAnswering?: boolean } | null>(null);
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [showProfileQR, setShowProfileQR] = useState(false);
+  const [showQRScanner, setShowQRScanner] = useState(false);
+  const [qrScanError, setQrScanError] = useState('');
+  const qrVideoRef = useRef<HTMLVideoElement>(null);
   const [profileQRData, setProfileQRData] = useState('');
   const [showPlanPicker, setShowPlanPicker] = useState(false);
   const [settings, setSettings] = useState<any>({});
@@ -776,6 +780,60 @@ export default function ViewProfile() {
     }
     return () => { active = false; };
   }, [showProfileQR, id]);
+
+  useEffect(() => {
+    if (!showQRScanner) return;
+    let stopped = false;
+    let stream: MediaStream | null = null;
+    let frame = 0;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    setQrScanError('');
+    const scan = () => {
+      if (stopped) return;
+      const video = qrVideoRef.current;
+      if (video && ctx && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const decoded = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+        if (decoded?.data) {
+          try {
+            const target = new URL(decoded.data, window.location.origin);
+            if (target.origin !== window.location.origin || !/^\\/profile\\/[^/]+\\/?$/.test(target.pathname)) {
+              setQrScanError('QR hii si link ya profile ya SEXY LIVE ROOM.');
+            } else {
+              stopped = true;
+              setShowQRScanner(false);
+              setShowProfileQR(false);
+              navigate(target.pathname + target.search + target.hash);
+              return;
+            }
+          } catch {
+            setQrScanError('QR code haijasomeka kama link sahihi.');
+          }
+        }
+      }
+      frame = requestAnimationFrame(scan);
+    };
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then(media => {
+        if (stopped) { media.getTracks().forEach(track => track.stop()); return; }
+        stream = media;
+        if (qrVideoRef.current) {
+          qrVideoRef.current.srcObject = media;
+          qrVideoRef.current.play().then(() => { frame = requestAnimationFrame(scan); }).catch(() => setQrScanError('Imeshindwa kuanzisha kamera.'));
+        }
+      })
+      .catch(() => setQrScanError('Ruhusu kamera kwenye browser ili kuscan QR code.'));
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(frame);
+      stream?.getTracks().forEach(track => track.stop());
+      if (qrVideoRef.current) qrVideoRef.current.srcObject = null;
+    };
+  }, [showQRScanner, navigate]);
 
   async function shareProfile() {
     const displayName = profile?.username || 'SEXY LIVE ROOM user';
@@ -1039,9 +1097,30 @@ export default function ViewProfile() {
             <div className="bg-white rounded-2xl p-3 inline-flex min-h-[230px] min-w-[230px] items-center justify-center">
               {profileQRData ? <img src={profileQRData} alt="QR ya profaili" className="w-56 h-56" /> : <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />}
             </div>
-            <button onClick={() => { navigator.clipboard.writeText(profileShareLink).then(() => toast.success('Link imenakiliwa!')).catch(() => toast.error('Imeshindwa kunakili link.')); }} className="btn-primary w-full mt-4 flex items-center justify-center gap-2">
+            <button onClick={() => setShowQRScanner(true)} className="btn-outline w-full mt-4 flex items-center justify-center gap-2">
+              <QrCode className="w-4 h-4" /> Scan QR ya Profile
+            </button>
+            <button onClick={() => { navigator.clipboard.writeText(profileShareLink).then(() => toast.success('Link imenakiliwa!')).catch(() => toast.error('Imeshindwa kunakili link.')); }} className="btn-primary w-full mt-2 flex items-center justify-center gap-2">
               <Copy className="w-4 h-4" /> Nakili Link ya Profaili
             </button>
+          </div>
+        </div>
+      )}
+
+      {showQRScanner && (
+        <div className="fixed inset-0 z-[140] bg-black/95 flex flex-col items-center justify-center p-5" onClick={() => setShowQRScanner(false)}>
+          <div className="w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-white font-black text-lg">Scan QR Code</h3>
+              <button onClick={() => setShowQRScanner(false)} className="text-gray-300 p-2"><X className="w-6 h-6" /></button>
+            </div>
+            <div className="relative overflow-hidden rounded-3xl border border-primary/50 bg-black aspect-square">
+              <video ref={qrVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+              <div className="absolute inset-8 border-2 border-primary rounded-2xl pointer-events-none shadow-[0_0_0_999px_rgba(0,0,0,0.25)]" />
+              <div className="absolute left-8 right-8 top-1/2 h-0.5 bg-primary shadow-[0_0_12px_#ff1493] animate-pulse" />
+            </div>
+            <p className="text-gray-300 text-sm text-center mt-4">Elekeza kamera kwenye QR code ya profile.</p>
+            {qrScanError && <p className="text-red-400 text-sm text-center mt-3">{qrScanError}</p>}
           </div>
         </div>
       )}
