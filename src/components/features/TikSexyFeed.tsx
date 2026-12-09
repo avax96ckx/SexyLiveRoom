@@ -621,23 +621,33 @@ export function FeedItem({
   }
 
   async function handleShare() {
-    // No VIP required - everyone can share
+    // One canonical post URL works for people and social crawlers.
     const postType = (post as any).type || 'video';
-    let shareUrl = '';
-    if (postType === 'malaya') {
-      shareUrl = `${window.location.origin}/malaya?post=${post.id}`;
-    } else if (postType === 'video') {
-      shareUrl = `${window.location.origin}/video?post=${post.id}`;
-    } else {
-      shareUrl = `${window.location.origin}/tiksexy?post=${post.id}`;
-    }
-    // Build og-meta URL for WhatsApp/social preview
-    const ogUrl = `${window.location.origin}/og-meta?id=${post.id}&type=${postType}`;
+    const route = postType === 'malaya' ? '/malaya' : postType === 'video' ? '/video' : '/tiksexy';
+    const share = new URL(route, window.location.origin);
+    share.searchParams.set('post', post.id);
+
+    // Embed safe, public preview fields so Vercel can render OG tags even
+    // when the legacy OnSpace metadata service is temporarily unavailable.
+    const creator = post.uploader?.username || 'SEXY LIVE ROOM';
+    const rawDescription = (post as any).description || post.title || 'Angalia post hii ndani ya SEXY LIVE ROOM.';
+    const rawImage = post.thumbnail_url
+      || (post as any).cover_image
+      || (post.media_urls || []).find((url: string) => !/\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(url))
+      || (!/\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(post.media_url || '') ? post.media_url : '')
+      || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+    share.searchParams.set('og_title', post.title || 'TikSexy');
+    share.searchParams.set('og_desc', `${rawDescription} • Imewekwa na ${creator}`.slice(0, 400));
+    share.searchParams.set('og_creator', creator);
+    share.searchParams.set('og_image', rawImage);
+    share.searchParams.set('og_type', postType);
+
+    const shareUrl = share.toString();
     try {
       if (navigator.share) {
         await navigator.share({
           title: post.title || 'TikSexy',
-          text: post.title ? `${post.title} - TikSexy` : 'Angalia hii kwenye TikSexy!',
+          text: `${creator}: ${rawDescription}`,
           url: shareUrl,
         });
       } else {
@@ -645,7 +655,6 @@ export function FeedItem({
         toast.success('🔗 Link imenakiliwa!');
       }
     } catch {
-      // Fallback to clipboard
       try {
         await navigator.clipboard.writeText(shareUrl);
         toast.success('🔗 Link imenakiliwa!');
