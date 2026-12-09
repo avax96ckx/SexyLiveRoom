@@ -1022,7 +1022,7 @@ export default function VideoSection() {
         const post = sharePreviewPost;
         const mediaUrls: string[] = (post.media_urls && post.media_urls.length > 0) ? post.media_urls : (post.media_url ? [post.media_url] : []);
         const thumbUrl = post.thumbnail_url || (post as any).thumb_urls?.[0] || '';
-        const shareUrl = `https://sexy-live-room.vercel.app/video?post=${post.id}`;
+        const shareUrl = buildSocialPostUrl(post, '/video', 'Video');
         const shareText = `Tazama video hii sasa kwenye Sexy Live Room 🎬`;
         return (
           <div className="fixed inset-0 z-50 bg-black/90 flex items-end justify-center" onClick={() => setSharePreviewPost(null)}>
