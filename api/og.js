@@ -243,7 +243,14 @@ export default async function handler(req, res) {
   // Short links open the exact post for people, while crawlers receive
   // server-rendered Open Graph metadata for the same post.
   if (share) {
-    if (!isBot) return serveReactSPA(res);
+    if (!isBot) {
+      // Do not try to read dist/index.html from a serverless function bundle.
+      // Redirect the visitor to the real SPA route; Vercel serves /index.html
+      // and its hashed JS/CSS assets as static files.
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Location', share.targetUrl);
+      return res.status(302).end();
+    }
     const post = await fetchPublicPost(share.id);
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
