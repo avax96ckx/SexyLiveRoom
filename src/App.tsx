@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { AppProvider } from "@/contexts/AppContext";
 import { MediaViewerProvider } from "@/components/features/GlobalMediaViewer";
@@ -530,6 +530,18 @@ function ScrollToTop() {
   return null;
 }
 
+
+function SharedPostRedirect() {
+  const { kind, id } = useParams();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const destination = kind === 'm' ? '/malaya' : kind === 't' ? '/tiksexy' : '/video';
+    if (id) navigate(destination + '?post=' + encodeURIComponent(id), { replace: true });
+    else navigate('/', { replace: true });
+  }, [kind, id, navigate]);
+  return <div className="min-h-screen flex items-center justify-center bg-[#0a030f] text-white">Inafungua post...</div>;
+}
+
 // Keep shared-post visitors inside SEXY LIVE ROOM: every back action from
 // a shared post returns to Home, including browser and Android hardware back.
 function BackButtonHandler() {
@@ -748,6 +760,7 @@ function AppRoutes() {
         <PasscodeGuard>
           <Routes>
             <Route path="/" element={<Index />} />
+            <Route path="/p/:kind/:id" element={<SharedPostRedirect />} />
             <Route path="/login" element={<Login />} />
             <Route path="/profile/edit" element={<EditProfile />} />
             <Route path="/profile/:id" element={<ViewProfile />} />
