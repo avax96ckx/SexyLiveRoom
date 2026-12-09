@@ -175,20 +175,24 @@ export default function Settings() {
     const origin = window.location.origin;
     const trimmed = code.trim();
     // Resolve full and relative links safely, including profile QR links.
-    try {
-      const parsed = new URL(trimmed, origin);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
+      try {
+        const parsed = new URL(trimmed, origin);
         if (parsed.origin === origin) {
           setShowQRScanner(false); stopQRCamera(); setQrInput('');
           navigate(parsed.pathname + parsed.search + parsed.hash);
           toast.success('QR imesomwa. Inafungua ukurasa...');
         } else {
+          setShowQRScanner(false); stopQRCamera(); setQrInput('');
           window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
           toast.success('Inafungua link...');
         }
         return;
+      } catch {
+        toast.error('Link ya QR si sahihi.');
+        return;
       }
-    } catch {}
+    }
     if (/^[A-Z0-9]{6,20}$/.test(trimmed.toUpperCase())) {
       // Looks like a gift code
       setShowQRScanner(false); stopQRCamera(); setQrInput('');
