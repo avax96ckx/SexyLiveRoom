@@ -631,6 +631,7 @@ export default function ViewProfile() {
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [qrScanError, setQrScanError] = useState('');
   const qrVideoRef = useRef<HTMLVideoElement>(null);
+  const qrImageInputRef = useRef<HTMLInputElement>(null);
   const [profileQRData, setProfileQRData] = useState('');
   const [showPlanPicker, setShowPlanPicker] = useState(false);
   const [settings, setSettings] = useState<any>({});
@@ -834,6 +835,40 @@ export default function ViewProfile() {
       if (qrVideoRef.current) qrVideoRef.current.srcObject = null;
     };
   }, [showQRScanner, navigate]);
+
+  async function handleQrImageUpload(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setQrScanError('Chagua picha yenye QR Code.');
+      return;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('Canvas haipatikani.');
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const decoded = jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: 'attemptBoth' });
+      if (!decoded?.data) {
+        setQrScanError('QR haijasomeka. Jaribu picha iliyo wazi zaidi.');
+        return;
+      }
+      const target = new URL(decoded.data, window.location.origin);
+      if (target.origin !== window.location.origin || !/^\\/profile\\/[^/]+\\/?$/.test(target.pathname)) {
+        setQrScanError('QR hii si link ya profile ya SEXY LIVE ROOM.');
+        return;
+      }
+      setShowQRScanner(false);
+      setShowProfileQR(false);
+      navigate(target.pathname + target.search + target.hash);
+    } catch (error: any) {
+      setQrScanError(error?.message || 'Imeshindwa kusoma picha ya QR.');
+    }
+  }
 
   async function shareProfile() {
     const displayName = profile?.username || 'SEXY LIVE ROOM user';
@@ -1120,6 +1155,12 @@ export default function ViewProfile() {
               <div className="absolute left-8 right-8 top-1/2 h-0.5 bg-primary shadow-[0_0_12px_#ff1493] animate-pulse" />
             </div>
             <p className="text-gray-300 text-sm text-center mt-4">Elekeza kamera kwenye QR code ya profile.</p>
+            <input ref={qrImageInputRef} type="file" accept="image/*" className="hidden"
+              onChange={e => { void handleQrImageUpload(e.target.files?.[0]); e.currentTarget.value = ''; }} />
+            <button onClick={() => qrImageInputRef.current?.click()}
+              className="btn-outline w-full mt-3 flex items-center justify-center gap-2">
+              <QrCode className="w-4 h-4" /> Chagua picha yenye QR Code
+            </button>
             {qrScanError && <p className="text-red-400 text-sm text-center mt-3">{qrScanError}</p>}
           </div>
         </div>
