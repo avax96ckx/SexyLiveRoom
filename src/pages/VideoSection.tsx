@@ -100,6 +100,10 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
     attemptedRef.current = true;
 
     let blobUrl = '';
+    let disposed = false;
+    let fallbackTimer: number | undefined;
+    let seekTimer: number | undefined;
+    let activeVideo: HTMLVideoElement | null = null;
     const controller = new AbortController();
     // Vary seek time per video index so different videos get distinct frames
     // 0 → 1.5s, 1 → 3.0s, 2 → 5.0s, 3 → 7.0s
@@ -107,11 +111,13 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
     const targetSeekTime = seekTimes[videoIndex % seekTimes.length];
 
     const saveAndSet = (dataUrl: string) => {
+      if (disposed) return;
       if (dataUrl && dataUrl.length > 500) {
         setVideoThumb(dataUrl);
-        // ALWAYS save to localStorage - persists permanently, no regeneration
         if (videoUrl) setCachedThumb(videoUrl, dataUrl);
       }
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      if (seekTimer !== undefined) window.clearTimeout(seekTimer);
       if (blobUrl) URL.revokeObjectURL(blobUrl);
       setLoading(false);
     };
@@ -138,7 +144,11 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
         if (!captured) { onFail(); v.src = ''; }
       };
 
-      const seekHandler = () => { setTimeout(doCapture, 100); };
+      activeVideo = v;
+      const seekHandler = () => {
+        if (seekTimer !== undefined) window.clearTimeout(seekTimer);
+        seekTimer = window.setTimeout(doCapture, 100);
+      };
 
       v.onseeked = seekHandler;
       v.onloadeddata = () => {
@@ -151,7 +161,7 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
       };
       v.onerror = () => { if (!captured) { onFail(); } v.src = ''; };
       // Fallback timeout: force capture after 6s
-      setTimeout(() => { if (!captured) doCapture(); }, 6000);
+      fallbackTimer = window.setTimeout(() => { if (!captured && !disposed) doCapture(); }, 6000);
       v.load();
     };
 
@@ -198,7 +208,19 @@ function VideoThumbItem({ thumbUrl, videoUrl, style, onPlay, videoIndex = 0 }: {
     tryBlob();
 
     return () => {
+      disposed = true;
       controller.abort();
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      if (seekTimer !== undefined) window.clearTimeout(seekTimer);
+      if (activeVideo) {
+        activeVideo.onseeked = null;
+        activeVideo.onloadeddata = null;
+        activeVideo.onloadedmetadata = null;
+        activeVideo.onerror = null;
+        activeVideo.pause();
+        activeVideo.removeAttribute('src');
+        activeVideo.load();
+      }
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, [thumbUrl, videoUrl]);
@@ -547,11 +569,14 @@ export default function VideoSection() {
   }
 
   async function fetchData() {
-    const { data: s } = await supabase.from('app_settings').select('*');
-    const m: any = {}; s?.forEach((r: any) => { m[r.key] = r.value; }); setSettings(m);
-    const { data: c } = await supabase.from('video_categories').select('*').order('display_order');
-    const cats = (c || []) as VideoCategory[];
-    setCategories(cats);
+    try {
+      const { data: s, error: settingsError } = await supabase.from('app_settings').select('*');
+      if (settingsError) throw settingsError;
+      const m: any = {}; s?.forEach((r: any) => { m[r.key] = r.value; }); setSettings(m);
+      const { data: c, error: categoriesError } = await supabase.from('video_categories').select('*').order('display_order');
+      if (categoriesError) throw categoriesError;
+      const cats = (c || []) as VideoCategory[];
+      setCategories(cats);
     // Load a cover per category: category's own cover_url first, then most recent post thumbnail
     const covers: Record<string, string> = {};
     await Promise.all(cats.map(async (cat) => {
@@ -571,7 +596,10 @@ export default function VideoSection() {
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (post2?.thumbnail_url) covers[cat.name] = post2.thumbnail_url;
     }));
-    setCatCovers(covers);
+      setCatCovers(covers);
+    } catch (error) {
+      toast.error(`Imeshindwa kupakia categories: ${(error as Error).message || 'Hitilafu ya database'}`);
+    }
   }
 
   async function fetchPosts(catName: string) {
