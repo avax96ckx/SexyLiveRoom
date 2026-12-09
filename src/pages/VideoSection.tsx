@@ -396,6 +396,7 @@ export default function VideoSection() {
 
   const [searchParams] = useSearchParams();
   const postRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const postLookupRequestedRef = useRef<string | null>(null);
   const [highlightPostId, setHighlightPostId] = useState<string | null>(null);
   const isVipMember = profile?.is_vip || profile?.is_admin;
   const isBusiness = profile?.is_business;
@@ -472,17 +473,42 @@ export default function VideoSection() {
   useEffect(() => {
     const postId = searchParams.get('post');
     if (!postId) return;
-    if (posts.length > 0) {
-      setTimeout(() => {
+
+    // If the requested post is already loaded, scroll to its exact card.
+    if (posts.some(post => post.id === postId)) {
+      const timer = window.setTimeout(() => {
         const el = postRefs.current[postId];
-        if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setHighlightPostId(postId); setTimeout(() => setHighlightPostId(null), 2500); }
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setHighlightPostId(postId);
+          window.setTimeout(() => setHighlightPostId(null), 2500);
+        }
       }, 300);
-      return;
+      return () => window.clearTimeout(timer);
     }
-    supabase.from('content_posts').select('id,section').eq('id', postId).eq('type', 'video').maybeSingle().then(({ data: pd }) => {
-      if (pd?.section) supabase.from('video_categories').select('*').eq('name', pd.section).maybeSingle().then(({ data: cd }) => { if (cd) setSelectedCat(cd as VideoCategory); });
-    });
-  }, [posts.length, searchParams]);
+
+    // Otherwise resolve the post's category even if another category has
+    // already loaded; this prevents saved links from stopping at the wrong feed.
+    if (postLookupRequestedRef.current === postId) return;
+    postLookupRequestedRef.current = postId;
+    let cancelled = false;
+    supabase.from('content_posts')
+      .select('id,section')
+      .eq('id', postId)
+      .eq('type', 'video')
+      .maybeSingle()
+      .then(({ data: postData }) => {
+        if (cancelled || !postData?.section) return;
+        supabase.from('video_categories')
+          .select('*')
+          .eq('name', postData.section)
+          .maybeSingle()
+          .then(({ data: category }) => {
+            if (!cancelled && category) setSelectedCat(category as VideoCategory);
+          });
+      });
+    return () => { cancelled = true; };
+  }, [posts, searchParams]);
 
   useEffect(() => { if (user && !unlockedLoaded) loadUnlockedPosts(); }, [user]);
 
