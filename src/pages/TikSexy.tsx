@@ -689,7 +689,7 @@ export default function TikSexy() {
             top: 0, left: 0, right: 0,
           }}>
           {/* Back button */}
-          <button onClick={() => navigate(-1)}
+          <button onClick={() => searchParams.get('post') ? navigate('/', { replace: true }) : navigate('/')
             className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
             style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(8px)' }}>
             <ArrowLeft className="w-5 h-5 text-white" />
