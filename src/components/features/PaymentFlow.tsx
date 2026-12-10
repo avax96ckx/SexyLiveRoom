@@ -52,7 +52,8 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const bankName = settings.payment_bank_name || 'NMB Bank';
   const bankAccount = settings.payment_bank_account || '22450004636';
   const bankAccountName = settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD';
-  const whatsapp = String(settings.whatsapp_support || '').replace(/[^0-9]/g, '');
+  const whatsappRaw = String(settings.whatsapp_support || '').replace(/[^0-9]/g, '');
+  const whatsapp = whatsappRaw.startsWith('0') ? '255' + whatsappRaw.slice(1) : whatsappRaw;
   const receiverNumber = method === 'mobile' ? mobileNumber : bankAccount;
   const receiverName = method === 'mobile' ? mobileName : bankAccountName;
   const destinationName = method === 'mobile' ? mobileNetwork : bankName;
@@ -125,7 +126,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const input = 'mt-2 w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-pink-400/70 focus:ring-2 focus:ring-pink-500/10';
   const contact = <div className="mt-5 grid grid-cols-2 gap-3">
     <a href={whatsapp ? 'https://wa.me/' + whatsapp : '#'} target="_blank" rel="noreferrer" onClick={e => { if (!whatsapp) { e.preventDefault(); toast.error('Admin hajaweka WhatsApp ya msaada.'); } }} className="flex items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-3 text-xs font-bold text-emerald-200"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
-    <button onClick={() => { window.location.href = '/messages'; }} className="flex items-center justify-center gap-2 rounded-xl border border-pink-400/25 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-200"><Inbox className="h-4 w-4" /> Inbox ya Admin</button>
+    <button onClick={() => { window.location.href = '/chat'; }} className="flex items-center justify-center gap-2 rounded-xl border border-pink-400/25 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-200"><Inbox className="h-4 w-4" /> Inbox ya Admin</button>
   </div>;
 
   return <div className="mx-auto max-w-2xl px-4 py-5 sm:py-8">
@@ -147,7 +148,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           <label className="block text-xs font-bold text-slate-300">Jina la mtumaji / mmiliki wa akaunti<input value={senderName} onChange={e=>setSenderName(e.target.value)} placeholder="Jina kamili" className={input}/></label>
           <label className="block text-xs font-bold text-slate-300">{method==='mobile'?'Namba ya simu iliyotuma pesa':'Namba ya akaunti iliyotuma pesa'}<input value={senderAccount} onChange={e=>setSenderAccount(e.target.value)} placeholder={method==='mobile'?'07XXXXXXXX':'Namba ya akaunti'} className={input}/></label>
           <label className="block text-xs font-bold text-slate-300">Transaction ID / Reference (hiari)<input value={senderReference} onChange={e=>setSenderReference(e.target.value)} placeholder="Namba ya muamala" className={input}/></label>
-          <button onClick={continueSender} className={primary}>Endelea <ArrowRight className="h-4 w-4"/></button><button onClick={()=>setStage('method')} className="w-full text-xs font-bold text-slate-400">← Rudi kuchagua njia</button>
+          <button onClick={continueSender} className={primary}>Lipa sasa <ArrowRight className="h-4 w-4"/></button><button onClick={()=>setStage('method')} className="w-full text-xs font-bold text-slate-400">← Rudi kuchagua njia</button>
         </>}
         {stage === 'pay' && <><h2 className="text-lg font-black">Tuma {money(amount)} kisha thibitisha</h2><p className="text-xs leading-5 text-slate-400">Tumia taarifa hizi kutuma kiasi halisi. Hakiki jina la mpokeaji kabla ya kutuma pesa.</p>
           <div className="space-y-3 rounded-2xl border border-pink-400/20 bg-gradient-to-br from-pink-500/[.08] to-violet-500/[.06] p-4">
