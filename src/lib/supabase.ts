@@ -683,10 +683,17 @@ export async function uploadPaymentProof(
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
-  // Use the same resumable Storage endpoint resolver as the rest of the app.
-  // A direct client upload can hit the OnSpace API proxy and report "bucket not found"
-  // even though the bucket exists in the linked Supabase project.
-  await uploadFile("payment-proofs", path, file, onProgress);
+  // Payment screenshots are small files: use the official Supabase SDK
+  // directly, just like the simple upload flow. No TUS, XHR fallback or queue.
+  const { error } = await supabase.storage
+    .from("payment-proofs")
+    .upload(path, file, {
+      upsert: true,
+      contentType: file.type || "application/octet-stream",
+      cacheControl: "3600",
+    });
+  if (error) throw new Error("Imeshindikana kupakia picha ya malipo: " + error.message);
+  onProgress?.(100);
   return { bucket: "payment-proofs", path, publicUrl: null };
 }
 
