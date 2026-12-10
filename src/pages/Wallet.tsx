@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadPaymentProof } from '@/lib/supabase';
+import { supabase, uploadPaymentProof, createPaymentProofSignedUrl } from '@/lib/supabase';
 import { AppSettings, Transaction } from '@/types';
 import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -1054,8 +1054,13 @@ export default function Wallet() {
     const { data: t } = await supabase.from('transactions').select('*').eq('user_id', user!.id).order('created_at', { ascending: false }).limit(40);
     const transactionsWithProofs = await Promise.all((t || []).map(async (tx: any) => {
       if (!tx.screenshot_url && tx.proof_path) {
-        const { data } = await supabase.storage.from('payment-proofs').createSignedUrl(tx.proof_path, 3600);
-        return { ...tx, screenshot_url: data?.signedUrl || null };
+        try {
+          const signedUrl = await createPaymentProofSignedUrl(tx.proof_path, 3600);
+          return { ...tx, screenshot_url: signedUrl };
+        } catch (proofError) {
+          console.error('[Wallet] Could not load payment proof:', proofError);
+          return { ...tx, screenshot_url: null };
+        }
       }
       return tx;
     }));
