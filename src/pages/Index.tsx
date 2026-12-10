@@ -572,7 +572,7 @@ export default function Index() {
   return (
     <div className="page-container">
       <TopBar />
-      <AdSlot placement="home" />
+      {(settings.feature_mode_home || 'ads') === 'ads' && <AdSlot placement="home" />}
 
       {showNotifPrompt && (
         <div className="mx-3 mt-2 rounded-2xl p-4 flex items-center gap-3" style={{ background: 'rgba(255,20,147,0.1)', border: '1px solid rgba(255,20,147,0.3)' }}>
