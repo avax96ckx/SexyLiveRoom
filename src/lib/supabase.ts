@@ -576,7 +576,8 @@ export async function uploadPaymentProof(
     return await upload("payment-proofs");
   } catch (error: any) {
     const message = String(error?.message || "");
-    if (!/bucket not found|not found.*bucket|does not exist.*bucket/i.test(message)) throw error;
+    const canUseLegacyBucket = /bucket not found|not found.*bucket|does not exist.*bucket|row-level security|permission denied|unauthorized|forbidden/i.test(message);
+    if (!canUseLegacyBucket) throw error;
     return await upload("transactions");
   }
 }
