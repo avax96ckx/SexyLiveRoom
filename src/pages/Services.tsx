@@ -16,7 +16,8 @@ function BalancePayModal({ service, userBalance, settings, onClose, onSuccess }:
   service: Service; userBalance: number; settings: AppSettings; onClose: () => void; onSuccess: () => void;
 }) {
   const { user } = useAuth();
-  const [paying, setPaying] = useState(false);\n  const [manualPayment, setManualPayment] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [manualPayment, setManualPayment] = useState(false);
   const canAfford = userBalance >= service.price;
 
   async function payWithBalance() {
@@ -63,12 +64,14 @@ function BalancePayModal({ service, userBalance, settings, onClose, onSuccess }:
             </button>
           </>
         ) : (
-          <div className="space-y-2">
-            <p className="text-red-400 text-sm text-center mb-3">Salio lako halitoshi. Ongeza pesa kwenye Wallet kwanza.</p>
-            <button onClick={onClose} className="btn-outline w-full">Funga</button>
+          <div className="space-y-3">
+            <p className="text-red-300 text-sm text-center mb-2">Salio lako halitoshi. Unaweza kuongeza salio au kulipa huduma hii moja kwa moja.</p>
+            <button onClick={() => setManualPayment(true)} className="btn-primary w-full">Lipa kwa Mobile Money / Bank</button>
+            <button onClick={onClose} className="btn-outline w-full">Rudi nyuma</button>
           </div>
         )}
       </div>
+      {manualPayment && <PaymentModal onClose={() => setManualPayment(false)} amount={service.price} planName={service.name} type="admin_service" settings={settings} onSuccess={() => { setManualPayment(false); onSuccess(); onClose(); }} />}
     </div>
   );
 }
@@ -449,7 +452,7 @@ export default function Services() {
       )}
 
       {balancePayService && profile && (
-        <BalancePayModal service={balancePayService} userBalance={profile.balance || 0}
+        <BalancePayModal service={balancePayService} userBalance={profile.balance || 0} settings={settings}
           onClose={() => setBalancePayService(null)} onSuccess={fetchData} />
       )}
 
