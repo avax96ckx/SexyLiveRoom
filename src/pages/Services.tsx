@@ -7,6 +7,7 @@ import { AppSettings, VipPlan, Service } from '@/types';
 import { BLUE_TICK_STYLES } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
 import PaymentModal from '@/components/features/PaymentModal';
+import AdSlot from '@/components/features/AdSlot';
 import { ArrowLeft, Crown, Briefcase, Check, ChevronRight, X, Wallet, Gift } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -105,7 +106,7 @@ export function PlanPickerModal({ onClose, onSuccess, settings, message }: {
             {['Upload video/picha', 'Inbox wote', 'SexyRoom full', 'Namba za members'].map((b, i) => (
               <div key={i} className="flex items-center gap-2 py-0.5"><Check className="w-3 h-3 text-green-400 flex-shrink-0" /><span className="text-gray-300 text-xs">{b}</span></div>
             ))}
-            <button onClick={() => setSelectedPlan({ amount: parseInt(settings.business_price_monthly || '10000'), name: 'Business Account (Mwezi 1)', type: 'business' })} className="btn-primary w-full mt-3 text-sm py-2">Chagua Business</button>
+            <button onClick={() => handleChoosePlan({ amount: parseInt(settings.business_price_monthly || '10000'), name: 'Business Account (Mwezi 1)', type: 'business' })} className="btn-primary w-full mt-3 text-sm py-2">Chagua Business</button>
           </div>
           <h3 className="text-white font-semibold flex items-center gap-2"><Crown className="w-4 h-4 text-yellow-400" /> Mipango ya VIP</h3>
           {vipPlans.map(plan => (
@@ -113,7 +114,7 @@ export function PlanPickerModal({ onClose, onSuccess, settings, message }: {
               <div><p className="text-white font-bold text-sm">{plan.name}</p><p className="text-gray-400 text-xs">Siku {plan.duration_days}</p></div>
               <div className="flex items-center gap-2">
                 <p className="text-primary font-black">TZS {plan.price.toLocaleString()}</p>
-                <button onClick={() => setSelectedPlan({ amount: plan.price, name: plan.name, type: 'vip' })} className="gradient-pink text-white text-xs font-bold px-3 py-1.5 rounded-xl">Chagua</button>
+                <button onClick={() => handleChoosePlan({ amount: plan.price, name: plan.name, type: 'vip' })} className="gradient-pink text-white text-xs font-bold px-3 py-1.5 rounded-xl">Chagua</button>
               </div>
             </div>
           ))}
@@ -170,7 +171,7 @@ function ServiceMedia({ svc }: { svc: Service }) {
 
 export default function Services() {
   const navigate = useNavigate();
-  const { user, profile, requireAuth } = useAuth();
+  const { user, profile, requireAuth, refreshProfile } = useAuth();
   const [settings, setSettings] = useState<AppSettings>({});
   const [vipPlans, setVipPlans] = useState<VipPlan[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -191,6 +192,22 @@ export default function Services() {
     setServices((sv || []) as Service[]);
   }
 
+  async function handleChoosePlan(plan: { amount: number; name: string; type: string }) {
+    if (!user) { navigate('/login'); return; }
+    const mode = settings.feature_mode_services || 'payment';
+    if (mode === 'free' || mode === 'ads') {
+      if (settings.payments_enabled === 'false' && mode === 'payment') { toast.error('Malipo yamesitishwa kwa sasa.'); return; }
+      const { error } = await supabase.rpc('activate_free_plan', { p_plan_type: plan.type, p_plan_name: plan.name });
+      if (error) { toast.error(error.message || 'Imeshindikana kufungua huduma bure.'); return; }
+      await refreshProfile?.();
+      toast.success('Huduma imefunguliwa bure kwa mpangilio wa Admin!');
+      fetchData();
+      return;
+    }
+    if (settings.payments_enabled === 'false') { toast.error('Malipo yamesitishwa kwa sasa.'); return; }
+    setSelectedPlan(plan);
+  }
+
   const mainMenu = [
     { id: 'business', icon: '💼', title: 'FUNGUA ACCOUNT YA BIASHARA', desc: 'Upload video, picha & tuma ujumbe bila vikwazo', color: 'from-blue-600 to-blue-900' },
     { id: 'vip', icon: '👑', title: 'V.I.P MEMBER', desc: 'Pata faida zote za VIP member kwa bei nafuu', color: 'from-yellow-600 to-orange-800' },
@@ -209,6 +226,16 @@ export default function Services() {
 
   function handleServicePay(svc: Service) {
     if (!user) { navigate('/login'); return; }
+    const mode = settings.feature_mode_services || 'payment';
+    if (mode === 'free' || mode === 'ads') {
+      void supabase.from('transactions').insert({ user_id: user.id, amount: 0, type: 'admin_service', status: 'approved', plan_name: svc.name, description: 'Huduma ya bure kwa mpangilio wa Admin', payment_provider: 'admin_free' });
+      void supabase.from('notifications').insert({ user_id: user.id, title: 'Huduma ya bure imefunguliwa', message: `${svc.name} inapatikana bure kwa sasa.`, type: 'service_unlocked' });
+      const link = (svc.action_link || '').trim();
+      if (link) window.open(/^https?:\\/\\//i.test(link) ? link : 'https://' + link, '_blank', 'noopener,noreferrer');
+      toast.success('Huduma hii inapatikana bure kwa mpangilio wa Admin.');
+      return;
+    }
+    if (settings.payments_enabled === 'false') { toast.error('Malipo yamesitishwa kwa sasa.'); return; }
     setBalancePayService(svc);
   }
 
@@ -216,6 +243,7 @@ export default function Services() {
 
   return (
     <div className="page-container">
+      {settings.feature_mode_services === 'ads' && <AdSlot placement="home" />}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => tab === 'main' ? navigate(-1) : setTab('main')} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl">
@@ -292,7 +320,7 @@ export default function Services() {
                   <div><p className="text-white font-black text-xl">{plan.name}</p><p className="text-gray-400 text-sm">Siku {plan.duration_days} za VIP</p></div>
                   <p className="text-primary font-black text-2xl">TZS {plan.price.toLocaleString()}</p>
                 </div>
-                <button onClick={() => setSelectedPlan({ amount: plan.price, name: plan.name, type: 'vip' })} className="btn-primary w-full text-base">Jiunge Sasa</button>
+                <button onClick={() => handleChoosePlan({ amount: plan.price, name: plan.name, type: 'vip' })} className="btn-primary w-full text-base">Jiunge Sasa</button>
               </div>
             ))}
             {vipPlans.length === 0 && <div className="text-center py-8 text-gray-500">Mipango itaongezwa hivi karibuni</div>}
@@ -312,7 +340,7 @@ export default function Services() {
                 <div><p className="text-white font-black text-xl">Business Account</p><p className="text-gray-400 text-sm">Kwa mwezi mmoja</p></div>
                 <p className="text-primary font-black text-2xl">TZS {parseInt(settings.business_price_monthly || '10000').toLocaleString()}</p>
               </div>
-              <button onClick={() => setSelectedPlan({ amount: parseInt(settings.business_price_monthly || '10000'), name: 'Business Account (Mwezi 1)', type: 'business' })} className="btn-primary w-full text-base">Fungua Business Account</button>
+              <button onClick={() => handleChoosePlan({ amount: parseInt(settings.business_price_monthly || '10000'), name: 'Business Account (Mwezi 1)', type: 'business' })} className="btn-primary w-full text-base">Fungua Business Account</button>
             </div>
           </div>
         )}
@@ -323,7 +351,7 @@ export default function Services() {
               <h3 className="text-white font-bold mb-3 text-center text-base">✨ Chagua Stili Yako ya Blue Tick</h3>
               <div className="grid grid-cols-4 gap-2 mb-3">
                 {BLUE_TICK_STYLES.map(s => (
-                  <div key={s.id} className="flex flex-col items-center gap-1 p-2 rounded-xl bg-black/30 border border-white/5 active:scale-90 transition-transform cursor-pointer" onClick={() => setSelectedPlan({ amount: parseInt(settings.blue_tick_price || '1000'), name: `Blue Tick (${s.label})`, type: 'blue_tick' })}>
+                  <div key={s.id} className="flex flex-col items-center gap-1 p-2 rounded-xl bg-black/30 border border-white/5 active:scale-90 transition-transform cursor-pointer" onClick={() => handleChoosePlan({ amount: parseInt(settings.blue_tick_price || '1000'), name: `Blue Tick (${s.label})`, type: 'blue_tick' })}>
                     <BlueTick tickId={s.id} size={36} />
                     <span className="text-[9px] text-gray-300 text-center leading-tight font-medium">{s.label}</span>
                   </div>
@@ -336,7 +364,7 @@ export default function Services() {
                 <div><p className="text-white font-black text-xl">Blue Tick</p><p className="text-gray-400 text-sm">Kwa mwezi mmoja</p></div>
                 <p className="text-primary font-black text-2xl">TZS {parseInt(settings.blue_tick_price || '1000').toLocaleString()}</p>
               </div>
-              <button onClick={() => setSelectedPlan({ amount: parseInt(settings.blue_tick_price || '1000'), name: 'Blue Tick (Mwezi 1)', type: 'blue_tick' })} className="btn-primary w-full text-base">Lipia Blue Tick</button>
+              <button onClick={() => handleChoosePlan({ amount: parseInt(settings.blue_tick_price || '1000'), name: 'Blue Tick (Mwezi 1)', type: 'blue_tick' })} className="btn-primary w-full text-base">Lipia Blue Tick</button>
             </div>
           </div>
         )}
@@ -375,7 +403,7 @@ export default function Services() {
               )}
               {user ? <button onClick={() => handleServicePay(svc)} className="flex-1 btn-primary flex items-center justify-center gap-2"><Wallet className="w-4 h-4" /> Lipa kwa Salio</button>
                       : <button onClick={() => navigate('/login')} className="flex-1 btn-primary">Ingia kulipa</button>}
-                    <button onClick={() => setSelectedPlan({ amount: svc.price, name: svc.name, type: 'admin_service' })} className="px-4 btn-outline text-sm">Njia Nyingine</button>
+                    <button onClick={() => handleChoosePlan({ amount: svc.price, name: svc.name, type: 'admin_service' })} className="px-4 btn-outline text-sm">Njia Nyingine</button>
                   </div>
                 </div>
               </div>
