@@ -557,29 +557,19 @@ export async function uploadPaymentProof(
   onProgress?: (pct: number) => void,
 ): Promise<{ bucket: string; path: string; publicUrl: string | null }> {
   if (!userId) throw new Error("Akaunti haijatambuliwa. Ingia tena.");
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) {
+    throw new Error("Aina ya picha haikubaliki. Tumia JPG, PNG, WEBP au HEIC.");
+  }
+  if (file.size > 8 * 1024 * 1024) throw new Error("Picha ya uthibitisho isizidi 8MB.");
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
-  const contentType = file.type || "image/jpeg";
-  const upload = async (bucket: string) => {
-    const { data, error } = await supabase.storage.from(bucket).upload(path, file, {
-      cacheControl: "3600", upsert: false, contentType,
-    });
-    if (error) throw error;
-    onProgress?.(100);
-    const publicUrl = bucket === "transactions"
-      ? supabase.storage.from(bucket).getPublicUrl(data.path).data.publicUrl
-      : null;
-    return { bucket, path: data.path, publicUrl };
-  };
-  try {
-    return await upload("payment-proofs");
-  } catch (error: any) {
-    const message = String(error?.message || "");
-    const canUseLegacyBucket = /bucket not found|not found.*bucket|does not exist.*bucket|row-level security|permission denied|unauthorized|forbidden/i.test(message);
-    if (!canUseLegacyBucket) throw error;
-    return await upload("transactions");
-  }
+  const { data, error } = await supabase.storage.from("payment-proofs").upload(path, file, {
+    cacheControl: "3600", upsert: false, contentType: file.type,
+  });
+  if (error) throw error;
+  onProgress?.(100);
+  return { bucket: "payment-proofs", path: data.path, publicUrl: null };
 }
 
 export async function uploadLegacyPaymentProof(
