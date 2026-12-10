@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, CheckCircle, Smartphone, Loader2, AlertCircle, Upload, RefreshCw } from 'lucide-react';
+import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -26,14 +26,24 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
   const [uploadPct, setUploadPct] = useState(0);
   const [message, setMessage] = useState('');
   const [pollAttempt, setPollAttempt] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState<'mobile' | 'bank'>('mobile');
+  const [senderName, setSenderName] = useState('');
+  const [senderProvider, setSenderProvider] = useState('');
+  const [senderReference, setSenderReference] = useState('');
 
-  const network = settings.payment_network || 'TIGOPESA';
-  const number = settings.payment_number || '+255655299602';
-  const receiverName = settings.payment_name || 'MONICA MGAJI';
+  const mobileNetwork = settings.payment_mobile_network || settings.payment_network || 'TIGOPESA';
+  const mobileNumber = settings.payment_mobile_number || settings.payment_number || '+255655299602';
+  const mobileName = settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI';
+  const bankName = settings.payment_bank_name || '';
+  const bankAccount = settings.payment_bank_account || '';
+  const bankAccountName = settings.payment_bank_account_name || '';
+  const bankBranch = settings.payment_bank_branch || '';
 
   async function submitPayment() {
     if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
     if (!proof) return toast.error('Pakia screenshot ya muamala.');
+    if (paymentMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName)) return toast.error('Taarifa za akaunti ya benki hazijakamilika. Wasiliana na Admin.');
+    if (paymentMethod === 'mobile' && (!mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika. Wasiliana na Admin.');
     if (!Number.isFinite(amount) || amount <= 0) return toast.error('Kiasi cha malipo si sahihi.');
     if (!/^image\//.test(proof.type)) return toast.error('Pakia picha ya screenshot ya muamala.');
     if (proof.size > 8 * 1024 * 1024) return toast.error('Picha isizidi 8MB.');
@@ -55,14 +65,18 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
         status: 'pending',
         plan_name: planName,
         screenshot_url: screenshotUrl,
-        description: `${planName} - TZS ${amount.toLocaleString()}`,
+        payment_method: paymentMethod,
+        sender_provider: paymentMethod === 'mobile' ? (senderProvider || mobileNetwork) : bankName,
+        sender_name: senderName.trim() || null,
+        sender_reference: senderReference.trim() || null,
+        description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
       }).select('id').single();
       if (txError) throw txError;
 
       const { error: notificationError } = await supabase.from('notifications').insert({
         title: '💰 Ombi Jipya la Malipo',
         user_id: null,
-        message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()}`,
+        message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()} kupitia ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
         type: 'payment_request',
       });
       if (notificationError) console.warn('Payment notification was not sent:', notificationError.message);
