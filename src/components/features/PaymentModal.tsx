@@ -58,17 +58,62 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
     try {
       const ext = proof.type === 'image/png' ? 'png' : proof.type === 'image/webp' ? 'webp' : 'jpg';
       const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const paymentDescription = `Malipo ya ${method === 'mobile_money' ? 'Mobile Money' : 'Bank'} • ${senderProvider}`;
+      let proofUploaded = false;
+      let storageUnavailable = false;
       const { error: uploadError } = await supabase.storage.from('payment-proofs').upload(path, proof, { contentType: proof.type, upsert: false });
-      if (uploadError) throw uploadError;
-      const { data, error } = await supabase.rpc('create_manual_payment_request', {
-        p_amount: amount, p_type: type, p_plan_name: planName,
-        p_description: `Malipo ya ${method === 'mobile_money' ? 'Mobile Money' : 'Bank'} • ${senderProvider}`,
-        p_proof_path: path, p_payment_method: method, p_sender_provider: senderProvider,
-        p_sender_name: senderName.trim(), p_sender_reference: senderReference.trim(),
-      });
-      if (error) throw error;
-      setPaymentId(String(data));
-      setMessage('Uthibitisho wako umepokelewa. Subiri Admin akague muamala. Salio au huduma haitafunguliwa mpaka malipo yakubaliwe.');
+      if (uploadError) {
+        const uploadMessage = (uploadError.message || '').toLowerCase();
+        storageUnavailable = uploadMessage.includes('bucket not found') || uploadMessage.includes('not found') || uploadMessage.includes('does not exist');
+        if (!storageUnavailable) throw uploadError;
+      } else {
+        proofUploaded = true;
+      }
+
+      let requestId: string | null = null;
+      let legacyMode = storageUnavailable;
+      if (proofUploaded) {
+        const { data, error } = await supabase.rpc('create_manual_payment_request', {
+          p_amount: amount, p_type: type, p_plan_name: planName,
+          p_description: paymentDescription,
+          p_proof_path: path, p_payment_method: method, p_sender_provider: senderProvider,
+          p_sender_name: senderName.trim(), p_sender_reference: senderReference.trim(),
+        });
+        if (!error) requestId = String(data);
+        else {
+          const missingRpc = error.code === 'PGRST202' || error.code === '42883' || /function .* not found|could not find the function/i.test(error.message || '');
+          if (!missingRpc) throw error;
+          legacyMode = true;
+        }
+      }
+
+      // Older OnSpace installations do not yet have the private proof bucket or
+      // manual-payment RPC. In that case save a reference-based request using
+      // the legacy transactions columns; never upload a financial receipt to
+      // the public "content" bucket.
+      if (!requestId && legacyMode) {
+        if (!senderReference.trim()) {
+          throw new Error('Backend ya sasa bado haina sehemu salama ya kuhifadhi risiti. Weka Transaction ID/Namba ya muamala ili ombi litumwe kwa Admin bila kupakia risiti kwenye eneo la umma.');
+        }
+        const details = [
+          paymentDescription,
+          senderName.trim() ? `Jina la mtumaji: ${senderName.trim()}` : '',
+          `Transaction ID: ${senderReference.trim()}`,
+          'Uthibitisho wa picha haukuhifadhiwa: backend ya sasa haina payment-proofs bucket.',
+        ].filter(Boolean).join(' | ');
+        const { data: legacyTx, error: legacyError } = await supabase.from('transactions').insert({
+          user_id: user.id, amount, type, status: 'pending',
+          plan_name: planName, description: details, screenshot_url: null,
+        }).select('id').single();
+        if (legacyError) throw legacyError;
+        requestId = String(legacyTx.id);
+      }
+
+      if (!requestId) throw new Error('Ombi la malipo halikupata namba ya muamala.');
+      setPaymentId(requestId);
+      setMessage(legacyMode
+        ? 'Ombi lako limetumwa kwa Admin kwa kutumia Transaction ID. Admin atakagua taarifa za muamala kabla ya kuthibitisha; picha haijahifadhiwa kwa sababu backend ya sasa haina hifadhi binafsi ya risiti.'
+        : 'Uthibitisho wako umepokelewa. Subiri Admin akague muamala. Salio au huduma haitafunguliwa mpaka malipo yakubaliwe.');
       setStep('waiting'); setPollAttempt(v => v + 1);
       toast.success('Ombi la malipo limetumwa kwa Admin.');
     } catch (error: any) {
