@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadLegacyPaymentProof } from '@/lib/supabase';
+import { supabase, uploadPaymentProof } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { AppSettings } from '@/types';
 
@@ -46,28 +46,30 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
     if (paymentMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName)) return toast.error('Taarifa za akaunti ya benki hazijakamilika.');
     if (paymentMethod === 'mobile' && (!mobileNetwork || !mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika. Wasiliana na Admin.');
     if (!Number.isFinite(amount) || amount <= 0) return toast.error('Kiasi cha malipo si sahihi.');
-    if (!/^image\/(jpeg|png|webp)$/i.test(proof.type)) return toast.error('Pakia picha ya screenshot ya muamala.');
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(proof.type)) return toast.error('Pakia picha ya JPG, PNG, WEBP au HEIC.');
     if (proof.size > 8 * 1024 * 1024) return toast.error('Picha isizidi 8MB.');
 
     setUploading(true);
     setUploadPct(0);
     try {
-      const uploaded = await uploadLegacyPaymentProof(user.id, proof, pct => setUploadPct(pct));
+      const uploaded = await uploadPaymentProof(user.id, proof, pct => setUploadPct(pct));
+      if (uploaded.bucket !== 'payment-proofs') throw new Error('Hifadhi salama ya uthibitisho haipatikani. Tafadhali jaribu tena baadaye.');
       const provider = senderProvider || (paymentMethod === 'mobile' ? mobileNetwork : bankName);
-      const { data: tx, error: txError } = await supabase.from('transactions').insert({
-        user_id: user.id,
-        amount,
-        type,
-        status: 'pending',
-        plan_name: planName,
-        screenshot_url: uploaded.publicUrl,
-        payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
-        sender_provider: provider,
-        sender_name: senderName.trim() || null,
-        sender_reference: senderReference.trim() || null,
-        description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}: ${provider}`,
-      }).select('id').single();
+      const description = `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}: ${provider}`;
+      const { data: transactionId, error: txError } = await supabase.rpc('create_manual_payment_request', {
+        p_amount: amount,
+        p_type: type,
+        p_plan_name: planName,
+        p_description: description,
+        p_proof_path: uploaded.path,
+        p_payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
+        p_sender_provider: provider,
+        p_sender_name: senderName.trim(),
+        p_sender_reference: senderReference.trim(),
+      });
       if (txError) throw txError;
+      if (!transactionId) throw new Error('Ombi la malipo halikupata namba ya utambulisho.');
+      const tx = { id: String(transactionId) };
 
       const { error: notificationError } = await supabase.from('notifications').insert({
         title: '💰 Ombi Jipya la Malipo',
