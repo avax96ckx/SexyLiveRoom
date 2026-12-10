@@ -1037,7 +1037,7 @@ async function handleDeposit() {
     const mobileName = settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI';
     if (depositMethod === 'mobile' && (!mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika');
     if (depositMethod === 'bank' && (!settings.payment_bank_name || !settings.payment_bank_account || !settings.payment_bank_account_name)) return toast.error('Taarifa za benki hazijakamilika. Wasiliana na Admin.');
-    if (!/^image\\//.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
+    if (!/^image\//.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
     setUploading(true); setUploadPct(0);
     try {
       const { uploadFile } = await import('@/lib/supabase');
