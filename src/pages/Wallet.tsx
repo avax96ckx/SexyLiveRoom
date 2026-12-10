@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadPaymentProof, createPaymentProofSignedUrl } from '@/lib/supabase';
 import { AppSettings, Transaction } from '@/types';
-import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users } from 'lucide-react';
+import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
 
@@ -990,6 +990,15 @@ function MauzaoTab({ userId }: { userId: string }) {
   );
 }
 
+async function copyPaymentDetail(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(label + ' imenakiliwa!');
+  } catch {
+    toast.error('Imeshindikana kunakili. Tafadhali nakili mwenyewe.');
+  }
+}
+
 export default function Wallet() {
   const navigate = useNavigate();
   const { user, profile, refreshProfile } = useAuth();
@@ -1280,13 +1289,13 @@ async function handleDeposit() {
                     {depositMethod === 'mobile' ? (
                       <>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Mtandao wa kupokea</span><strong className="text-white text-right">{settings.payment_mobile_network || settings.payment_network || 'Admin hajaweka'}</strong></div>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Namba ya kutuma</span><strong className="text-pink-300 text-right text-lg">{settings.payment_mobile_number || settings.payment_number || 'Admin hajaweka'}</strong></div>
+                        <div className="flex items-center justify-between gap-3"><div><span className="block text-gray-400">Namba ya kutuma</span><strong className="text-pink-300 text-lg">{settings.payment_mobile_number || settings.payment_number || 'Admin hajaweka'}</strong></div><button type="button" onClick={() => void copyPaymentDetail(settings.payment_mobile_number || settings.payment_number || '', 'Namba')} disabled={!(settings.payment_mobile_number || settings.payment_number)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Copy className="h-3.5 w-3.5" /> Nakili</button></div>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la mpokeaji</span><strong className="text-white text-right">{settings.payment_mobile_name || settings.payment_name || 'Admin hajaweka'}</strong></div>
                       </>
                     ) : (
                       <>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Benki ya kupokea</span><strong className="text-white text-right">{settings.payment_bank_name || 'NMB Bank'}</strong></div>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Namba ya akaunti</span><strong className="text-pink-300 text-right text-lg">{settings.payment_bank_account || '22450004636'}</strong></div>
+                        <div className="flex items-center justify-between gap-3"><div><span className="block text-gray-400">Namba ya akaunti</span><strong className="text-pink-300 text-lg">{settings.payment_bank_account || '22450004636'}</strong></div><button type="button" onClick={() => void copyPaymentDetail(settings.payment_bank_account || '22450004636', 'Namba ya akaunti')} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white"><Copy className="h-3.5 w-3.5" /> Nakili</button></div>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la akaunti</span><strong className="text-white text-right">{settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD'}</strong></div>
                         {(settings.payment_bank_branch) && <div className="flex justify-between gap-3"><span className="text-gray-400">Tawi</span><strong className="text-white text-right">{settings.payment_bank_branch}</strong></div>}
                       </>
