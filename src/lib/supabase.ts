@@ -706,7 +706,7 @@ export async function uploadPaymentProof(
     const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
     const issuer = typeof claims.iss === "string" ? claims.iss : "";
     const issuerHost = new URL(issuer).hostname;
-    authProjectRef = issuerHost.match(/^([a-z0-9-]+)\\.supabase\\.co$/i)?.[1] || "";
+    authProjectRef = issuerHost.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || "";
   } catch {
     throw new Error("Imeshindwa kutambua Supabase project ya session. Toka kwenye akaunti kisha ingia tena.");
   }
@@ -726,7 +726,6 @@ export async function uploadPaymentProof(
       global: { headers: { Authorization: "Bearer " + accessToken } },
     },
   );
-  let uploadResult: Awaited<ReturnType<typeof storageClient.storage.from>>;
   try {
     const { error } = await storageClient.storage
       .from("payment-proofs")
