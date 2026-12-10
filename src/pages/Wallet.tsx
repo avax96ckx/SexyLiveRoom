@@ -1075,13 +1075,14 @@ async function handleDeposit() {
     if (!/^image\/(jpeg|png|webp)$/i.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
     setUploading(true); setUploadPct(0);
     try {
-      const { uploadFile } = await import('@/lib/supabase');
+      const { uploadPaymentProof } = await import('@/lib/supabase');
       const ext = screenshot.name.split('.').pop() || 'jpg';
-      const proofPath = `${user.id}/${Date.now()}.${ext}`;
+      const uploadedProof = await uploadPaymentProof(user.id, screenshot, pct => setUploadPct(pct));
+      const proofPath = uploadedProof.path;
       let submitted = false;
 
       try {
-        await uploadFile('payment-proofs', proofPath, screenshot, pct => setUploadPct(pct));
+        if (uploadedProof.bucket !== 'payment-proofs') throw new Error('Private payment proof bucket is not configured on this backend.');
         const { error: manualError } = await supabase.rpc('create_manual_payment_request', {
           p_amount: parseFloat(amount),
           p_type: 'deposit',
@@ -1096,11 +1097,11 @@ async function handleDeposit() {
         if (!manualError) submitted = true;
         else if (!/could not find the function|function .*create_manual_payment_request.* does not exist|schema cache/i.test(manualError.message || '')) throw manualError;
       } catch (manualError: any) {
-        if (!/bucket not found|no such bucket|not found/i.test(manualError?.message || '')) throw manualError;
+        if (uploadedProof.bucket !== 'transactions' && !/bucket not found|no such bucket|not found|not configured/i.test(manualError?.message || '')) throw manualError;
       }
 
       if (!submitted) {
-        const screenshotUrl = await uploadFile('transactions', `screenshots/${user.id}/${Date.now()}.${ext}`, screenshot, pct => setUploadPct(pct));
+        const screenshotUrl = uploadedProof.publicUrl || supabase.storage.from('transactions').getPublicUrl(proofPath).data.publicUrl;
         const { error: transactionError } = await supabase.from('transactions').insert({
           user_id: user.id,
           amount: parseFloat(amount),
@@ -1119,7 +1120,7 @@ async function handleDeposit() {
       }
       setDepositDone(true);
       toast.success('Ombi limetumwa! Admin atakagua hivi karibuni.');
-    } catch { toast.error('Hitilafu ya kupakia. Angalia muunganisho wako.'); }
+    } catch (error: any) { console.error('Wallet deposit upload failed:', error); toast.error(error?.message || 'Imeshindikana kupakia risiti.'); }
     finally { setUploading(false); }
   }
 
