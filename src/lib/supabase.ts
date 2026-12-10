@@ -25,7 +25,7 @@ function getSupabaseProjectRef(): string {
   let projectRef = '';
   try {
     const host = new URL(supabaseUrl).hostname;
-    projectRef = host.match(/^([a-z0-9-]+)\\.supabase\\.co$/i)?.[1] || '';
+    projectRef = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || '';
   } catch {}
 
   if (!projectRef) {
@@ -42,7 +42,7 @@ function getSupabaseProjectRef(): string {
   if (!projectRef) {
     try {
       const host = new URL(supabaseUrl).hostname;
-      projectRef = host.match(/^([a-z0-9-]+)\\.backend\\.onspace\\.ai$/i)?.[1] || '';
+      projectRef = host.match(/^([a-z0-9-]+)\.backend\.onspace\.ai$/i)?.[1] || '';
     } catch {}
   }
 
@@ -53,7 +53,7 @@ function getSupabaseProjectRef(): string {
 }
 
 export function getSupabaseStorageApiBaseUrl(): string {
-  return `https://${getSupabaseProjectRef()}.supabase.co/storage/v1`;
+  return 'https://' + getSupabaseProjectRef() + '.supabase.co/storage/v1';
 }
 
 export async function createPaymentProofSignedUrl(path: string, expiresIn = 3600): Promise<string> {
@@ -63,10 +63,10 @@ export async function createPaymentProofSignedUrl(path: string, expiresIn = 3600
   if (!accessToken) throw new Error('Ingia tena ili kuona picha ya uthibitisho.');
 
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
-  const response = await fetch(`${getSupabaseStorageApiBaseUrl()}/object/sign/payment-proofs/${encodedPath}`, {
+  const response = await fetch(getSupabaseStorageApiBaseUrl() + '/object/sign/payment-proofs/' + encodedPath, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${accessToken}`,
+      Authorization: 'Bearer ' + accessToken,
       apikey: supabaseAnonKey,
       'Content-Type': 'application/json',
     },
@@ -74,13 +74,13 @@ export async function createPaymentProofSignedUrl(path: string, expiresIn = 3600
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(result.message || result.error || `Imeshindikana kufungua picha ya uthibitisho (HTTP ${response.status}).`);
+    throw new Error(result.message || result.error || 'Imeshindikana kufungua picha ya uthibitisho (HTTP ' + response.status + ').');
   }
   const signedURL = result.signedURL || result.signedUrl;
   if (!signedURL) throw new Error('Supabase haikurudisha signed URL ya picha.');
-  return /^https?:\\/\\//i.test(signedURL)
+  return /^https?:\/\//i.test(signedURL)
     ? signedURL
-    : `${getSupabaseStorageApiBaseUrl()}${signedURL.startsWith('/') ? signedURL : `/${signedURL}`}`;
+    : getSupabaseStorageApiBaseUrl() + (signedURL.startsWith('/') ? signedURL : '/' + signedURL);
 }
 
 // ─── Admin config ───────────────────────────────────────────────────────────
