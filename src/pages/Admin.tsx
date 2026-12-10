@@ -911,7 +911,7 @@ export default function Admin() {
         throw new Error('Malipo haya yanathibitishwa na mtoa huduma moja kwa moja. Subiri uthibitisho wa webhook/PayIn; usiyaidhinishe kwa mkono.');
       }
       if (provider !== 'manual') {
-        throw new Error('Muamala huu hauna uthibitisho salama wa malipo ya mkono. Omba mtumiaji awasilishe malipo upya.');
+        throw new Error('Muamala huu si ombi la malipo ya mkono.');
       }
       const { data, error } = await supabase.rpc('approve_manual_payment', {
         p_transaction_id: tx.id,
@@ -935,7 +935,7 @@ export default function Admin() {
         throw new Error('Malipo haya yanadhibitiwa na mtoa huduma. Hali yake itasasishwa kupitia uthibitisho wa PayIn.');
       }
       if (provider !== 'manual') {
-        throw new Error('Muamala huu hauko kwenye foleni salama ya ukaguzi wa malipo ya mkono.');
+        throw new Error('Muamala huu si ombi la malipo ya mkono.');
       }
       const { error } = await supabase.rpc('reject_manual_payment', {
         p_transaction_id: tx.id,
