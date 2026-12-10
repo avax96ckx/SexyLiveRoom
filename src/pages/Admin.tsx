@@ -33,7 +33,7 @@ function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   );
 }
 
-type AdminTab = 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo';
+type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo';
 
 function WhatsAppBlastPanel({ members }: { members: UserProfile[] }) {
   const [waMsg, setWaMsg] = useState('');
@@ -1126,6 +1126,7 @@ export default function Admin() {
     { id: 'livestreams', label: 'Live Sessions', icon: <Radio className="w-4 h-4" /> },
     { id: 'members', label: 'Members', icon: <Users className="w-4 h-4" /> },
     { id: 'transactions', label: 'Malipo', icon: <DollarSign className="w-4 h-4" /> },
+    { id: 'switchpay', label: 'Switch Pay', icon: <DollarSign className="w-4 h-4" /> },
     { id: 'withdrawals', label: 'Withdrawal', icon: <ArrowDownCircle className="w-4 h-4" /> },
     { id: 'uploads', label: 'Uploads', icon: <UploadCloud className="w-4 h-4" /> },
     { id: 'malaya', label: 'Malaya', icon: <Image className="w-4 h-4" /> },
@@ -1964,6 +1965,65 @@ export default function Admin() {
               </div>
             ))}
             <button onClick={() => { setNewServiceData({ name: '', description: '', price: '0', action_link: '' }); setNewServiceShowTiksexy(false); setShowAddService(true); }} className="btn-outline w-full text-sm flex items-center justify-center gap-2"><Plus className="w-4 h-4" /> Ongeza Huduma Mpya</button>
+          </div>
+        )}
+
+        {/* ── SWITCH PAY: CENTRAL MONETIZATION CONTROL ── */}
+        {tab === 'switchpay' && (
+          <div className="mt-4 space-y-4" onFocus={markEditing} onChange={markEditing} onInput={markEditing}>
+            <div className="rounded-3xl border border-fuchsia-500/25 bg-gradient-to-br from-[#24102b] via-[#140b1b] to-[#080b16] p-4 shadow-xl">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="h-11 w-11 rounded-2xl bg-fuchsia-500/15 flex items-center justify-center text-fuchsia-300"><DollarSign className="w-6 h-6" /></div>
+                <div><h3 className="text-white text-lg font-black">SWITCH PAY CONTROL</h3><p className="text-gray-400 text-xs">Kituo kikuu cha malipo, matangazo na huduma za bure</p></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                {[
+                  { key: 'payments_enabled', title: 'Mfumo wa Malipo', desc: 'Ruhusu au simamisha malipo ya tovuti', icon: '💳' },
+                  { key: 'ads_enabled', title: 'Mfumo wa Ads', desc: 'Washa au zima matangazo ya Google AdSense', icon: '📢' },
+                ].map(item => {
+                  const on = (editSettings[item.key] ?? (item.key === 'payments_enabled' ? 'true' : 'false')) === 'true';
+                  return <div key={item.key} className="rounded-2xl border border-white/10 bg-black/25 p-3 flex items-center gap-3">
+                    <span className="text-2xl">{item.icon}</span><div className="flex-1 min-w-0"><p className="text-white font-bold text-sm">{item.title}</p><p className="text-gray-500 text-[11px]">{item.desc}</p></div>
+                    <button type="button" role="switch" aria-checked={on} onClick={() => setEditSettings(p => ({ ...p, [item.key]: on ? 'false' : 'true' }))} className={`relative h-7 w-12 rounded-full transition-colors ${on ? 'bg-emerald-500' : 'bg-gray-700'}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'left-6' : 'left-1'}`} /></button>
+                    <span className={`text-[10px] font-black ${on ? 'text-emerald-400' : 'text-gray-500'}`}>{on ? 'ON' : 'OFF'}</span>
+                  </div>;
+                })}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-[#100b16] p-4 space-y-3">
+              <div><h4 className="text-white font-bold">🎛️ Njia ya kufungua kila kipengele</h4><p className="text-gray-500 text-xs mt-1">Chagua kama mtumiaji atalipa, ataona matangazo yanayoambatana na huduma ya bure, au atatumia bure kabisa.</p></div>
+              {[
+                { key: 'video', label: '🎬 Video', detail: 'Video na maudhui yanayolipiwa' },
+                { key: 'live', label: '🔴 Live', detail: 'Live Room na video-call listings' },
+                { key: 'malaya', label: '💋 Malaya', detail: 'Kuona mawasiliano ya matangazo' },
+                { key: 'tiksexy', label: '🎵 TikSexy', detail: 'Feed na video za TikSexy' },
+                { key: 'services', label: '💎 Huduma / VIP', detail: 'Huduma za ziada na packages' },
+              ].map(feature => {
+                const value = editSettings[`feature_mode_${feature.key}`] || 'payment';
+                return <div key={feature.key} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                  <div className="mb-2"><p className="text-white font-semibold text-sm">{feature.label}</p><p className="text-gray-500 text-[11px]">{feature.detail}</p></div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[{value:'payment',label:'💳 PAYMENT'},{value:'ads',label:'📢 ADS'},{value:'free',label:'🆓 FREE'}].map(mode =>
+                      <button type="button" key={mode.value} onClick={() => setEditSettings(p => ({ ...p, [`feature_mode_${feature.key}`]: mode.value }))} className={`rounded-lg py-2 px-1 text-[10px] sm:text-xs font-black border transition-all ${value === mode.value ? 'bg-fuchsia-500/20 border-fuchsia-400 text-fuchsia-200' : 'bg-black/20 border-white/10 text-gray-500'}`}>{mode.label}</button>
+                    )}
+                  </div>
+                </div>;
+              })}
+              <p className="text-amber-300/80 text-[11px]">Ikiwa malipo yamezimwa, huduma zilizowekwa PAYMENT zitasitisha malipo mapya. ADS humaanisha huduma kuwa bure pamoja na kuonyesha matangazo; si lazima mtumiaji abofye tangazo.</p>
+            </div>
+            <div className="rounded-2xl border border-sky-500/20 bg-sky-950/20 p-4 space-y-3">
+              <div><h4 className="text-white font-bold">🌐 Google AdSense</h4><p className="text-gray-400 text-xs mt-1">Weka taarifa kutoka akaunti yako ya AdSense. Matangazo yataonekana baada ya tovuti kuidhinishwa na Google na slot IDs kuwa sahihi.</p></div>
+              <label className="block"><span className="text-gray-400 text-xs">Publisher ID (mfano ca-pub-XXXXXXXXXXXXXXXX)</span><input value={editSettings.adsense_client || ''} onChange={e => setEditSettings(p => ({...p, adsense_client:e.target.value.trim()}))} placeholder="ca-pub-..." className="input-field mt-1" /></label>
+              {[
+                {key:'home',label:'Ad Slot - Home'},
+                {key:'video',label:'Ad Slot - Video'},
+                {key:'live',label:'Ad Slot - Live'},
+                {key:'malaya',label:'Ad Slot - Malaya'},
+                {key:'tiksexy',label:'Ad Slot - TikSexy'},
+              ].map(slot => <label key={slot.key} className="block"><span className="text-gray-400 text-xs">{slot.label}</span><input value={editSettings[`adsense_slot_${slot.key}`] || ''} onChange={e => setEditSettings(p => ({...p, [`adsense_slot_${slot.key}`]:e.target.value.trim()}))} placeholder="Ad slot ID" className="input-field mt-1" /></label>)}
+              <div className="rounded-xl bg-black/25 p-3 text-gray-400 text-[11px] leading-relaxed">Hakikisha unamiliki akaunti ya AdSense na umeongeza domain ya Sexy Live Room. Usibofye matangazo yako mwenyewe wala kuwalazimisha watumiaji kuyabofya. Google ndiyo huamua kama matangazo yataonyeshwa na malipo yatapatikana.</div>
+            </div>
+            <button onClick={saveSettings} disabled={saving} className="btn-primary w-full">{saving ? 'Inahifadhi...' : '💾 Hifadhi Switch Pay na Ads'}</button>
           </div>
         )}
 
