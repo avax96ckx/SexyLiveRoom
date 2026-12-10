@@ -880,10 +880,64 @@ export default function Admin() {
     fetchFn();
   }
 
+  function isMissingManualPaymentRpc(error: any) {
+    return error?.code === 'PGRST202' || error?.code === '42883'
+      || /function .* not found|could not find the function/i.test(error?.message || '');
+  }
+
+  async function approveLegacyTransaction(tx: Transaction) {
+    const { data: currentTx, error: txReadError } = await supabase.from('transactions').select('*').eq('id', tx.id).maybeSingle();
+    if (txReadError) throw txReadError;
+    if (!currentTx || currentTx.status !== 'pending') throw new Error('Muamala huu haupo tena kwenye foleni ya ukaguzi.');
+    if (!currentTx.user_id) throw new Error('Muamala hauna mtumiaji anayehusishwa nao.');
+
+    const { data: profile, error: profileError } = await supabase.from('user_profiles').select('*').eq('id', currentTx.user_id).single();
+    if (profileError) throw profileError;
+    const amount = Number(currentTx.amount) || 0;
+    const patch: Record<string, any> = {};
+
+    if (currentTx.type === 'deposit') {
+      patch.balance = (Number(profile.balance) || 0) + amount;
+    } else if (currentTx.type === 'vip') {
+      const { data: plan } = await supabase.from('vip_plans').select('duration_days').eq('name', currentTx.plan_name).maybeSingle();
+      const days = Number(plan?.duration_days) || 30;
+      const expiry = profile.vip_expires_at && new Date(profile.vip_expires_at) > new Date()
+        ? new Date(profile.vip_expires_at) : new Date();
+      expiry.setDate(expiry.getDate() + days);
+      Object.assign(patch, { is_vip: true, vip_plan: currentTx.plan_name, vip_expires_at: expiry.toISOString(), blue_tick: profile.blue_tick || 'gold' });
+    } else if (currentTx.type === 'business') {
+      Object.assign(patch, { is_business: true, blue_tick: profile.blue_tick || 'blue' });
+    } else if (currentTx.type === 'blue_tick') {
+      patch.blue_tick = 'blue';
+    } else {
+      throw new Error('Aina hii ya malipo haiwezi kuthibitishwa kwa fallback ya legacy.');
+    }
+
+    const { error: applyError } = await supabase.from('user_profiles').update(patch).eq('id', currentTx.user_id);
+    if (applyError) throw applyError;
+    const { data: updatedTx, error: updateError } = await supabase.from('transactions')
+      .update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+    if (updateError || !updatedTx) {
+      // Best-effort rollback so an unapproved transaction does not leave an activated balance/service.
+      const rollback: Record<string, any> = {};
+      Object.keys(patch).forEach(key => { rollback[key] = profile[key] ?? null; });
+      await supabase.from('user_profiles').update(rollback).eq('id', currentTx.user_id);
+      throw updateError || new Error('Muamala umeshughulikiwa na admin mwingine. Hakuna mabadiliko yaliyohifadhiwa.');
+    }
+    await supabase.from('notifications').insert({
+      user_id: currentTx.user_id, title: 'Malipo yamekubaliwa',
+      message: currentTx.type === 'deposit' ? `TZS ${amount.toLocaleString()} yameongezwa kwenye salio lako.` : 'Malipo yamethibitishwa na huduma yako imefunguliwa.',
+      type: 'payment_approved', link: '/wallet',
+    });
+  }
+
   async function approveTx(tx: Transaction) {
     try {
       const { error } = await supabase.rpc('approve_manual_payment', { p_transaction_id: tx.id, p_admin_note: null });
-      if (error) throw error;
+      if (error) {
+        if (!isMissingManualPaymentRpc(error)) throw error;
+        await approveLegacyTransaction(tx);
+      }
       toast.success('✅ Malipo yamekubaliwa na salio/huduma imesasishwa!');
       fetchAll();
     } catch (error: any) { toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.'); }
@@ -893,7 +947,18 @@ export default function Admin() {
     const note = window.prompt('Sababu ya kukataa malipo (hiari):') || '';
     try {
       const { error } = await supabase.rpc('reject_manual_payment', { p_transaction_id: tx.id, p_admin_note: note });
-      if (error) throw error;
+      if (error) {
+        if (!isMissingManualPaymentRpc(error)) throw error;
+        const { data: updatedTx, error: updateError } = await supabase.from('transactions')
+          .update({ status: 'rejected' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+        if (updateError) throw updateError;
+        if (!updatedTx) throw new Error('Muamala huu tayari umeshashughulikiwa.');
+        await supabase.from('notifications').insert({
+          user_id: tx.user_id, title: 'Malipo yamekataliwa',
+          message: note || 'Uthibitisho wa malipo haujakubaliwa. Wasiliana na Admin kwa msaada.',
+          type: 'payment_rejected', link: '/wallet',
+        });
+      }
       toast.success('Ombi limekataliwa.');
       fetchAll();
     } catch (error: any) { toast.error(error?.message || 'Imeshindikana kukataa ombi.'); }
