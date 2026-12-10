@@ -548,9 +548,8 @@ async function _xhrUpload(
   return result.data.publicUrl;
 }
 
-// Payment screenshots are small files: use the Storage SDK directly instead
-// of the resumable/TUS uploader. If the newer private bucket has not yet been
-// provisioned on a legacy backend, fall back to the established transactions bucket.
+// Payment screenshots use the private bucket and owner-scoped object path.
+// Never fall back to a public legacy bucket: the review RPC requires this exact bucket.
 export async function uploadPaymentProof(
   userId: string,
   file: File,
