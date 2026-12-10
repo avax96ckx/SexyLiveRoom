@@ -1,226 +1,176 @@
-import { useEffect, useState } from 'react';
-import { X, CheckCircle, Smartphone, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, Copy, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { AppSettings } from '@/types';
 
 interface PaymentModalProps {
-  onClose: () => void;
-  amount: number;
-  planName: string;
-  type: string;
-  settings: AppSettings;
-  onSuccess?: () => void;
+  onClose: () => void; amount: number; planName: string; type: string;
+  settings: AppSettings; onSuccess?: () => void;
 }
+type Step = 'choose' | 'details' | 'waiting' | 'done' | 'failed';
+type Method = 'mobile_money' | 'bank';
+const MOBILE_NETWORKS = ['Vodacom M-Pesa', 'Airtel Money', 'Mixx by Yas', 'HaloPesa'];
+const BANKS = ['NMB Bank', 'CRDB Bank', 'NBC Bank', 'Absa Bank', 'Stanbic Bank', 'Equity Bank', 'Exim Bank', 'DTB Bank', 'Other'];
 
-type PaymentStep = 'info' | 'waiting' | 'done' | 'failed';
-
-export default function PaymentModal({ onClose, amount, planName, type, onSuccess }: PaymentModalProps) {
+export default function PaymentModal({ onClose, amount, planName, type, settings, onSuccess }: PaymentModalProps) {
   const { user, refreshProfile } = useAuth();
-  const [phone, setPhone] = useState('');
-  const [provider, setProvider] = useState<'payin' | 'stakaba'>('payin');
-  const [network, setNetwork] = useState('Mpesa');
-  const [step, setStep] = useState<PaymentStep>('info');
-  const [paymentReference, setPaymentReference] = useState('');
+  const [method, setMethod] = useState<Method | null>(null);
+  const [senderProvider, setSenderProvider] = useState('');
+  const [senderName, setSenderName] = useState('');
+  const [senderReference, setSenderReference] = useState('');
+  const [proof, setProof] = useState<File | null>(null);
+  const [step, setStep] = useState<Step>('choose');
+  const [paymentId, setPaymentId] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pollAttempt, setPollAttempt] = useState(0);
 
-  async function startPayment() {
-    if (!user) {
-      toast.error('Ingia kwenye akaunti kwanza.');
-      return;
-    }
-    const digits = phone.replace(/\D/g, '');
-    if (!/^0[67]\d{8}$/.test(digits) && !/^255[67]\d{8}$/.test(digits)) {
-      toast.error('Weka namba sahihi ya Tanzania, mfano 07XXXXXXXX.');
-      return;
-    }
+  const mobileNetwork = settings.payment_mobile_network || settings.payment_network || '';
+  const mobileNumber = settings.payment_mobile_number || settings.payment_number || '';
+  const mobileName = settings.payment_mobile_name || settings.payment_name || '';
+  const bankName = settings.payment_bank_name || 'NMB Bank';
+  const bankAccount = settings.payment_bank_account || '22450004636';
+  const bankAccountName = settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD';
+  const bankBranch = settings.payment_bank_branch || '';
+  const instructions = settings.payment_instructions || '';
+  const receiverReady = method === 'mobile_money'
+    ? Boolean(mobileNetwork.trim() && mobileNumber.trim() && mobileName.trim())
+    : Boolean(bankName.trim() && bankAccount.trim() && bankAccountName.trim());
+  const formattedAmount = useMemo(() => Number(amount || 0).toLocaleString(), [amount]);
 
+  async function copyValue(value: string) {
+    try { await navigator.clipboard.writeText(value); toast.success('Imenakiliwa.'); }
+    catch { toast.error('Imeshindikana kunakili.'); }
+  }
+
+  async function submitProof() {
+    if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
+    if (!method || !senderProvider) return toast.error('Chagua njia uliyotumia kutuma pesa.');
+    if (!proof) return toast.error('Pakia picha ya uthibitisho wa muamala.');
+    if (!receiverReady) return toast.error('Admin bado hajaweka taarifa zote za njia hii ya malipo.');
+    if (!/^image\/(jpeg|png|webp)$/.test(proof.type)) return toast.error('Tumia picha ya JPG, PNG au WEBP.');
+    if (proof.size > 8 * 1024 * 1024) return toast.error('Picha isizidi 8MB.');
     setSubmitting(true);
     try {
-      const functionName = provider === 'stakaba' ? 'initiate-stakaba-payment' : 'initiate-mobile-money-payment';
-      const paymentBody = {
-        phone: digits, type, planName,
-        ...(type === 'deposit' ? { amount } : {}),
-        ...(provider === 'stakaba' ? { network } : {}),
-      };
-      const { data, error } = await supabase.functions.invoke(functionName, { body: paymentBody });
+      const ext = proof.type === 'image/png' ? 'png' : proof.type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadError } = await supabase.storage.from('payment-proofs').upload(path, proof, { contentType: proof.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const { data, error } = await supabase.rpc('create_manual_payment_request', {
+        p_amount: amount, p_type: type, p_plan_name: planName,
+        p_description: `Malipo ya ${method === 'mobile_money' ? 'Mobile Money' : 'Bank'} • ${senderProvider}`,
+        p_proof_path: path, p_payment_method: method, p_sender_provider: senderProvider,
+        p_sender_name: senderName.trim(), p_sender_reference: senderReference.trim(),
+      });
       if (error) throw error;
-      if (!data?.paymentReference) throw new Error(data?.error || 'Ombi la malipo halijaanzishwa.');
-      setPaymentReference(data.paymentReference);
-      setMessage('Ombi limetumwa kwenye simu yako. Fungua ujumbe wa USSD na uthibitishe kwa PIN yako ya mtandao wa simu.');
-      setStep('waiting');
-      setPollAttempt((value) => value + 1);
-      toast.success('Ombi la malipo limetumwa kwenye simu yako.');
+      setPaymentId(String(data));
+      setMessage('Uthibitisho wako umepokelewa. Subiri Admin akague muamala. Salio au huduma haitafunguliwa mpaka malipo yakubaliwe.');
+      setStep('waiting'); setPollAttempt(v => v + 1);
+      toast.success('Ombi la malipo limetumwa kwa Admin.');
     } catch (error: any) {
-      console.error('Start mobile-money payment failed:', error);
-      let detail = error?.message || 'Imeshindikana kuanzisha malipo.';
-      // Supabase FunctionsHttpError hides the Edge Function JSON body in context.
-      // Read it so users see the real cause instead of the generic non-2xx message.
-      try {
-        const response = error?.context;
-        if (response && typeof response.clone === 'function') {
-          const payload = await response.clone().json();
-          detail = payload?.error || payload?.message || detail;
-        }
-      } catch {
-        // Keep the original error if the response body is not JSON.
-      }
-      toast.error(detail);
-      setMessage(detail);
-    } finally {
-      setSubmitting(false);
-    }
+      console.error('Manual payment submission failed:', error);
+      toast.error(error?.message || 'Imeshindikana kutuma uthibitisho. Jaribu tena.');
+    } finally { setSubmitting(false); }
   }
 
   useEffect(() => {
-    if (step !== 'waiting' || !paymentReference || !user?.id) return;
+    if (step !== 'waiting' || !paymentId || !user?.id) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let attempts = 0;
-
-    const checkStatus = async () => {
-      attempts += 1;
-      if (provider === 'payin' && attempts % 4 === 0) {
-        // Provider status checks are deliberately spaced 12 seconds apart.
-        await supabase.functions.invoke('reconcile-mobile-money-payment', {
-          body: { paymentReference },
-        }).catch(() => undefined);
-      }
-
-      const { data, error } = await supabase.from('transactions')
-        .select('status')
-        .eq('payment_reference', paymentReference)
-        .eq('user_id', user.id)
-        .maybeSingle();
-
+    const check = async () => {
+      const { data, error } = await supabase.from('transactions').select('status,admin_note')
+        .eq('id', paymentId).eq('user_id', user.id).maybeSingle();
       if (cancelled) return;
       if (!error && data?.status === 'approved') {
-        setStep('done');
-        setMessage('Malipo yamethibitishwa. Huduma yako imefunguliwa moja kwa moja!');
-        return;
+        setStep('done'); setMessage('Malipo yamethibitishwa na Admin. Salio au huduma yako imesasishwa!'); return;
       }
       if (!error && data?.status === 'rejected') {
-        setStep('failed');
-        setMessage('Malipo hayajakamilika. Hakuna huduma iliyofunguliwa. Unaweza kujaribu tena.');
-        return;
+        setStep('failed'); setMessage(data.admin_note || 'Uthibitisho haujakubaliwa. Wasiliana na Admin.'); return;
       }
-
-      if (attempts < 100) {
-        timer = setTimeout(checkStatus, 3000);
-      } else {
-        setMessage('Bado tunasubiri uthibitisho. Usitume ombi jipya kwa muamala huohuo; bonyeza Angalia tena baada ya muda mfupi.');
-      }
+      timer = setTimeout(check, 5000);
     };
+    void check();
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [step, paymentId, user?.id, pollAttempt]);
 
-    checkStatus();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [step, paymentReference, user?.id, pollAttempt, provider]);
-
-  function retryStatus() {
-    setMessage('Tunaangalia tena hali ya malipo yako...');
-    setPollAttempt((value) => value + 1);
-  }
-
-  function closeAfterSuccess() {
-    onSuccess?.();
-    void refreshProfile();
-    onClose();
-  }
+  function finish() { onSuccess?.(); void refreshProfile(); onClose(); }
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-sheet max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+      <div className="modal-sheet max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-white font-bold text-lg">Malipo - {planName}</h2>
+          <div><h2 className="text-white font-bold text-lg">Ongeza Salio</h2><p className="text-gray-400 text-xs">{planName}</p></div>
           <button onClick={onClose} aria-label="Funga"><X className="w-5 h-5 text-gray-400" /></button>
         </div>
+        <div className="balance-card mb-4"><p className="text-white/70 text-sm">Kiasi cha kulipa</p><p className="text-white font-black text-3xl">TZS {formattedAmount}</p></div>
 
-        <div className="balance-card mb-4">
-          <p className="text-white/70 text-sm">Kiasi cha kulipa</p>
-          <p className="text-white font-black text-3xl">TZS {amount.toLocaleString()}</p>
-        </div>
+        {step === 'choose' && <div className="space-y-4">
+          <p className="text-gray-300 text-sm">Chagua njia ya kulipia. Baada ya kutuma pesa, pakia picha ya muamala ili Admin athibitishe.</p>
+          <button onClick={() => { setMethod('mobile_money'); setSenderProvider(mobileNetwork || MOBILE_NETWORKS[0]); setStep('details'); }} className="w-full text-left p-4 rounded-2xl border border-primary/40 bg-primary/10 flex items-center gap-3">
+            <span className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center"><Smartphone className="w-6 h-6 text-primary" /></span>
+            <span className="flex-1"><strong className="block text-white">Mobile Money</strong><small className="text-gray-400">M-Pesa, Airtel Money, Mixx by Yas, HaloPesa</small></span><b className="text-primary">›</b>
+          </button>
+          <button onClick={() => { setMethod('bank'); setSenderProvider('NMB Bank'); setStep('details'); }} className="w-full text-left p-4 rounded-2xl border border-white/15 bg-white/5 flex items-center gap-3">
+            <span className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center"><Building2 className="w-6 h-6 text-white" /></span>
+            <span className="flex-1"><strong className="block text-white">Bank</strong><small className="text-gray-400">NMB, CRDB, NBC na benki nyingine</small></span><b className="text-primary">›</b>
+          </button>
+          <p className="text-gray-500 text-xs text-center">Usitume pesa kabla hujaona maelekezo sahihi.</p>
+        </div>}
 
-        {step === 'info' && (
-          <div className="space-y-4">
-            <div className="gradient-card rounded-xl p-4">
-              <p className="text-primary font-semibold mb-2">Lipa kwa simu yako</p>
-              <p className="text-gray-300 text-sm">Weka namba ya simu yenye salio. Utapokea ombi la malipo kwenye simu yako, kisha utaingiza PIN yako kwenye menyu rasmi ya mtandao wako.</p>
-              <p className="text-gray-500 text-xs mt-2">SEXY LIVE ROOM haitakuomba wala kuhifadhi PIN yako.</p>
+        {step === 'details' && <div className="space-y-4">
+          <button onClick={() => setStep('choose')} className="text-primary text-sm">← Badilisha njia ya malipo</button>
+          {!receiverReady && <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-200 text-sm">Admin bado hajaweka taarifa zote za njia hii. Wasiliana naye kabla ya kutuma pesa.</div>}
+          {method === 'mobile_money' ? <>
+            <label className="block"><span className="text-gray-300 text-sm block mb-2">Mtandao unaotumia kutuma</span>
+              <select value={senderProvider} onChange={e => setSenderProvider(e.target.value)} className="input-field">{MOBILE_NETWORKS.map(n => <option key={n}>{n}</option>)}</select>
+            </label>
+            <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4 space-y-3">
+              <p className="text-primary font-bold text-sm">Tuma pesa kwenda:</p>
+              <div><small className="text-gray-400">Mtandao wa kupokea</small><p className="text-white font-bold">{mobileNetwork || 'Haijawekwa'}</p></div>
+              <div className="flex justify-between items-center gap-2"><div><small className="text-gray-400">Namba ya malipo</small><p className="text-white text-xl font-black">{mobileNumber || 'Haijawekwa'}</p></div>{mobileNumber && <button onClick={() => void copyValue(mobileNumber)} className="p-2 rounded-lg bg-white/10"><Copy className="w-4 h-4 text-white" /></button>}</div>
+              <div className="flex justify-between items-center gap-2"><div><small className="text-gray-400">Jina la mpokeaji</small><p className="text-white font-bold">{mobileName || 'Haijawekwa'}</p></div>{mobileName && <button onClick={() => void copyValue(mobileName)} className="p-2 rounded-lg bg-white/10"><Copy className="w-4 h-4 text-white" /></button>}</div>
+              <p className="text-white font-bold">Kiasi: TZS {formattedAmount}</p>
             </div>
-            <label className="block">
-              <span className="text-gray-300 text-sm font-semibold block mb-2">Mtoa huduma wa malipo</span>
-              <select value={provider} onChange={(event) => setProvider(event.target.value as 'payin' | 'stakaba')} className="input-field">
-                <option value="payin">PayIn</option>
-                <option value="stakaba">Stakaba (Sandbox)</option>
-              </select>
+          </> : <>
+            <label className="block"><span className="text-gray-300 text-sm block mb-2">Benki unayotumia kutuma</span>
+              <select value={senderProvider} onChange={e => setSenderProvider(e.target.value)} className="input-field">{BANKS.map(b => <option key={b}>{b}</option>)}</select>
             </label>
-            {provider === 'stakaba' && (
-              <label className="block">
-                <span className="text-gray-300 text-sm font-semibold block mb-2">Mtandao wa simu</span>
-                <select value={network} onChange={(event) => setNetwork(event.target.value)} className="input-field">
-                  <option value="Mpesa">Vodacom M-Pesa</option>
-                  <option value="AirtelMoney">Airtel Money</option>
-                  <option value="TigoPesa">Mixx by Yas (Tigo)</option>
-                  <option value="HaloPesa">HaloPesa</option>
-                </select>
-                <span className="text-amber-300 text-xs mt-1 block">Unatumia Sandbox kwa majaribio; usitumie malipo halisi.</span>
-              </label>
-            )}
-            <label className="block">
-              <span className="text-gray-300 text-sm font-semibold block mb-2">Namba ya simu</span>
-              <div className="relative">
-                <Smartphone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-primary" />
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="07XXXXXXXX"
-                  className="input-field pl-11"
-                  maxLength={13}
-                />
-              </div>
+            <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4 space-y-3">
+              <p className="text-primary font-bold text-sm">Tuma kwenda akaunti hii:</p>
+              <div><small className="text-gray-400">Benki</small><p className="text-white font-bold text-lg">{bankName}</p></div>
+              <div className="flex justify-between items-center gap-2"><div><small className="text-gray-400">Namba ya akaunti</small><p className="text-white text-xl font-black">{bankAccount}</p></div><button onClick={() => void copyValue(bankAccount)} className="p-2 rounded-lg bg-white/10"><Copy className="w-4 h-4 text-white" /></button></div>
+              <div className="flex justify-between items-center gap-2"><div><small className="text-gray-400">Jina la akaunti</small><p className="text-white font-bold">{bankAccountName}</p></div><button onClick={() => void copyValue(bankAccountName)} className="p-2 rounded-lg bg-white/10"><Copy className="w-4 h-4 text-white" /></button></div>
+              {bankBranch && <div><small className="text-gray-400">Tawi</small><p className="text-white">{bankBranch}</p></div>}
+              <p className="text-white font-bold">Kiasi: TZS {formattedAmount}</p>
+            </div>
+          </>}
+          {instructions && <p className="text-gray-300 text-xs bg-white/5 rounded-xl p-3">{instructions}</p>}
+          <div className="space-y-3">
+            <p className="text-white font-semibold text-sm">Baada ya kutuma pesa, tuma uthibitisho:</p>
+            <input value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Jina lililoonekana kwenye muamala (hiari)" className="input-field" />
+            <input value={senderReference} onChange={e => setSenderReference(e.target.value)} placeholder="Namba ya muamala / Transaction ID (hiari)" className="input-field" />
+            <label className="block rounded-xl border border-dashed border-primary/40 bg-white/5 p-4 text-center cursor-pointer">
+              <Upload className="w-6 h-6 text-primary mx-auto mb-2" />
+              <span className="text-white text-sm font-semibold block">{proof ? proof.name : 'Pakia picha ya risiti / screenshot'}</span>
+              <span className="text-gray-500 text-xs">JPG, PNG au WEBP • hadi 8MB</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => setProof(e.target.files?.[0] || null)} />
             </label>
-            <button onClick={startPayment} disabled={submitting || !phone.trim()} className="btn-primary w-full disabled:opacity-50">
-              {submitting ? <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Inatuma ombi...</span> : 'Tuma Ombi la Malipo'}
+            <button onClick={submitProof} disabled={submitting || !proof || !receiverReady} className="btn-primary w-full disabled:opacity-50">
+              {submitting ? <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Inatuma...</span> : '✓ Tayari Nimetuma Pesa — Thibitisha'}
             </button>
           </div>
-        )}
+        </div>}
 
-        {step === 'waiting' && (
-          <div className="text-center py-6 space-y-4">
-            <Loader2 className="w-14 h-14 text-primary mx-auto animate-spin" />
-            <h3 className="text-white font-bold text-lg">Subiri Uthibitishe Simuni</h3>
-            <p className="text-gray-300 text-sm">{message}</p>
-            <p className="text-gray-500 text-xs">Namba: {phone} • Rejea: {paymentReference}</p>
-            {pollAttempt > 0 && <button onClick={retryStatus} className="btn-outline w-full inline-flex items-center justify-center gap-2"><RefreshCw className="w-4 h-4" /> Angalia Tena</button>}
-          </div>
-        )}
-
-        {step === 'done' && (
-          <div className="text-center py-7">
-            <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
-            <h3 className="text-white font-bold text-xl mb-2">Malipo Yamefanikiwa!</h3>
-            <p className="text-gray-300 text-sm mb-6">{message}</p>
-            <button onClick={closeAfterSuccess} className="btn-primary w-full">Endelea</button>
-          </div>
-        )}
-
-        {step === 'failed' && (
-          <div className="text-center py-7">
-            <AlertCircle className="w-16 h-16 text-red-400 mx-auto mb-4" />
-            <h3 className="text-white font-bold text-xl mb-2">Malipo Hayajakamilika</h3>
-            <p className="text-gray-300 text-sm mb-6">{message}</p>
-            <button onClick={() => setStep('info')} className="btn-primary w-full">Jaribu Tena</button>
-          </div>
-        )}
+        {step === 'waiting' && <div className="text-center py-7 space-y-4">
+          <Loader2 className="w-14 h-14 text-primary mx-auto animate-spin" /><h3 className="text-white font-bold text-lg">Inasubiri Ukaguzi wa Admin</h3>
+          <p className="text-gray-300 text-sm">{message}</p><p className="text-gray-500 text-xs">Namba ya ombi: {paymentId}</p>
+          <p className="text-amber-300 text-xs">Usitume pesa mara ya pili kwa ombi hili.</p>
+          <button onClick={() => setPollAttempt(v => v + 1)} className="btn-outline w-full inline-flex items-center justify-center gap-2"><RefreshCw className="w-4 h-4" /> Angalia Tena</button>
+        </div>}
+        {step === 'done' && <div className="text-center py-7"><CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" /><h3 className="text-white font-bold text-xl mb-2">Malipo Yamekubaliwa!</h3><p className="text-gray-300 text-sm mb-6">{message}</p><button onClick={finish} className="btn-primary w-full">Endelea</button></div>}
+        {step === 'failed' && <div className="text-center py-7"><AlertCircle className="w-16 h-16 text-red-400 mx-auto mb-4" /><h3 className="text-white font-bold text-xl mb-2">Ombi Limekataliwa</h3><p className="text-gray-300 text-sm mb-6">{message}</p><button onClick={() => { setStep('details'); setProof(null); setPaymentId(''); }} className="btn-primary w-full">Wasilisha Tena</button></div>}
       </div>
     </div>
   );
