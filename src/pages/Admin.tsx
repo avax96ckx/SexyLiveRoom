@@ -1993,13 +1993,14 @@ export default function Admin() {
             <div className="rounded-2xl border border-white/10 bg-[#100b16] p-4 space-y-3">
               <div><h4 className="text-white font-bold">🎛️ Njia ya kufungua kila kipengele</h4><p className="text-gray-500 text-xs mt-1">Chagua kama mtumiaji atalipa, ataona matangazo yanayoambatana na huduma ya bure, au atatumia bure kabisa.</p></div>
               {[
+                { key: 'home', label: '🏠 Home', detail: 'Matangazo kwenye ukurasa wa mwanzo' },
                 { key: 'video', label: '🎬 Video', detail: 'Video na maudhui yanayolipiwa' },
                 { key: 'live', label: '🔴 Live', detail: 'Live Room na video-call listings' },
                 { key: 'malaya', label: '💋 Malaya', detail: 'Kuona mawasiliano ya matangazo' },
                 { key: 'tiksexy', label: '🎵 TikSexy', detail: 'Feed na video za TikSexy' },
                 { key: 'services', label: '💎 Huduma / VIP', detail: 'Huduma za ziada na packages' },
               ].map(feature => {
-                const value = editSettings[`feature_mode_${feature.key}`] || (feature.key === 'tiksexy' ? 'free' : 'payment');
+                const value = editSettings[`feature_mode_${feature.key}`] || (feature.key === 'home' ? 'ads' : feature.key === 'tiksexy' ? 'free' : 'payment');
                 return <div key={feature.key} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                   <div className="mb-2"><p className="text-white font-semibold text-sm">{feature.label}</p><p className="text-gray-500 text-[11px]">{feature.detail}</p></div>
                   <div className="grid grid-cols-3 gap-1.5">
