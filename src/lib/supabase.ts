@@ -526,17 +526,7 @@ async function _xhrUpload(
     return urlData.publicUrl;
   };
 
-  if (!uploadUrl) {
-    try {
-      uploadUrl = await createTusSession();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.startsWith("Browser imeshindwa kuifikia Supabase Storage")) throw error;
-      console.warn("[Upload] TUS session creation failed; using standard Storage upload fallback.", error);
-      try { localStorage.removeItem(fingerprint); } catch {}
-      return uploadDirectFallback();
-    }
-  }
+  if (!uploadUrl) uploadUrl = await createTusSession();
 
   const getOffset = async (): Promise<number> => {
     const response = await fetch(uploadUrl!, {
