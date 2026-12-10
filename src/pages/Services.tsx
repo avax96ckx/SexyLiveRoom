@@ -211,7 +211,14 @@ export default function Services() {
         toast.error('Huduma haijapatikana.'); return;
       }
       const { error } = await supabase.rpc('activate_free_plan', { p_plan_type: plan.type, p_plan_name: plan.name });
-      if (error) { toast.error(error.message || 'Imeshindikana kufungua huduma bure.'); return; }
+      if (error) {
+        console.error('Free plan activation failed:', error);
+        const missingFunction = /could not find the function|schema cache|activate_free_plan/i.test(error.message || '');
+        toast.error(missingFunction
+          ? 'Mfumo wa kufungua huduma bure haujawekwa kwenye database ya tovuti bado. Admin anahitaji kusawazisha migration ya activate_free_plan; hakuna malipo wala huduma iliyowashwa.'
+          : (error.message || 'Imeshindikana kufungua huduma bure.'));
+        return;
+      }
       await refreshProfile?.();
       toast.success('Huduma imefunguliwa bure kwa mpangilio wa Admin!');
       fetchData();
