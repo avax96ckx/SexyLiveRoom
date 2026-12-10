@@ -6,6 +6,7 @@ import { ContentPost, VideoCategory } from '@/types';
 import { ArrowLeft, Plus, Play, Upload, X, Share2, Trash2, Download, Bookmark, Edit3, Gift, EyeOff, ArrowUp, ArrowDown, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
+import AdSlot from '@/components/features/AdSlot';
 import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
@@ -749,7 +750,8 @@ export default function VideoSection() {
   }
 
   function isPostUnlocked(post: ContentPost): boolean {
-    return post.is_free || isVipMember || unlockedPostIds.has(post.id);
+    const mode = settings.feature_mode_video || 'payment';
+    return post.is_free || isVipMember || unlockedPostIds.has(post.id) || mode === 'free' || mode === 'ads';
   }
 
   async function handlePlayVideo(post: ContentPost) {
@@ -759,6 +761,7 @@ export default function VideoSection() {
       await supabase.from('content_posts').update({ views: (post.views || 0) + 1 }).eq('id', post.id);
       navigate('/play', { state: { url: mediaUrls[0], title: post.title || 'Video', urls: mediaUrls, thumbnail: post.thumbnail_url || '' } });
     } else {
+      if (settings.payments_enabled === 'false') { toast.error('Malipo yamesitishwa kwa sasa. Tafadhali jaribu tena baadaye.'); return; }
       if (!post.price || post.price <= 0) { setPlanPickerMsg('Angalia video inahitaji VIP au Business Account'); setShowPlanPicker(true); return; }
       const giftCreds = user ? parseInt(localStorage.getItem(`gift_video_credits_${user.id}`) || '0') : 0;
       if (giftCreds > 0) { setGiftVideoChoiceModal(post); return; }
@@ -822,6 +825,7 @@ export default function VideoSection() {
 
   return (
     <div className="min-h-screen bg-background">
+      <AdSlot placement="video" />
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate('/', { replace: true })} className="text-gray-400">
           <ArrowLeft className="w-6 h-6" />
