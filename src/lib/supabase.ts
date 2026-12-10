@@ -19,6 +19,70 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 
+// Resolve the actual Supabase project even when app API traffic uses an
+// OnSpace backend hostname. Storage requests must use the project's own host.
+function getSupabaseProjectRef(): string {
+  let projectRef = '';
+  try {
+    const host = new URL(supabaseUrl).hostname;
+    projectRef = host.match(/^([a-z0-9-]+)\\.supabase\\.co$/i)?.[1] || '';
+  } catch {}
+
+  if (!projectRef) {
+    try {
+      const payload = supabaseAnonKey.split('.')[1];
+      if (payload) {
+        const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+        const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+        if (typeof decoded.ref === 'string') projectRef = decoded.ref;
+      }
+    } catch {}
+  }
+
+  if (!projectRef) {
+    try {
+      const host = new URL(supabaseUrl).hostname;
+      projectRef = host.match(/^([a-z0-9-]+)\\.backend\\.onspace\\.ai$/i)?.[1] || '';
+    } catch {}
+  }
+
+  if (!projectRef || !/^[a-z0-9-]+$/i.test(projectRef)) {
+    throw new Error('Imeshindwa kutambua Supabase project ref. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY.');
+  }
+  return projectRef;
+}
+
+export function getSupabaseStorageApiBaseUrl(): string {
+  return `https://${getSupabaseProjectRef()}.supabase.co/storage/v1`;
+}
+
+export async function createPaymentProofSignedUrl(path: string, expiresIn = 3600): Promise<string> {
+  if (!path) throw new Error('Njia ya picha ya uthibitisho haipo.');
+  const { data: { session } } = await supabase.auth.getSession();
+  const accessToken = session?.access_token;
+  if (!accessToken) throw new Error('Ingia tena ili kuona picha ya uthibitisho.');
+
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const response = await fetch(`${getSupabaseStorageApiBaseUrl()}/object/sign/payment-proofs/${encodedPath}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      apikey: supabaseAnonKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ expiresIn }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(result.message || result.error || `Imeshindikana kufungua picha ya uthibitisho (HTTP ${response.status}).`);
+  }
+  const signedURL = result.signedURL || result.signedUrl;
+  if (!signedURL) throw new Error('Supabase haikurudisha signed URL ya picha.');
+  return /^https?:\\/\\//i.test(signedURL)
+    ? signedURL
+    : `${getSupabaseStorageApiBaseUrl()}${signedURL.startsWith('/') ? signedURL : `/${signedURL}`}`;
+}
+
 // ─── Admin config ───────────────────────────────────────────────────────────
 export const ADMIN_PHONE_CLEAN = '255655299602';
 export const ADMIN_GOOGLE_EMAIL = 'railaty68@gmail.com';
@@ -341,39 +405,9 @@ async function _xhrUpload(
 ): Promise<string> {
   const TUS_CHUNK_SIZE = 6 * 1024 * 1024;
 
-  // OnSpace projects expose a custom *.backend.onspace.ai API URL, while
-  // Supabase TUS uploads must go to <project-ref>.storage.supabase.co.
-  // Resolve the real project ref from the public anon JWT instead of
-  // accidentally POSTing the TUS request to the OnSpace web/API hostname.
-  const getStorageTusEndpoint = (): string => {
-    let projectRef = "";
-    try {
-      const configured = new URL(supabaseUrl);
-      const standard = configured.hostname.match(/^([a-z0-9-]+)\.supabase\.co$/i);
-      if (standard) projectRef = standard[1];
-    } catch {}
-    if (!projectRef) {
-      try {
-        const payload = supabaseAnonKey.split(".")[1];
-        if (payload) {
-          const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-          const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
-          if (typeof decoded.ref === "string") projectRef = decoded.ref;
-        }
-      } catch {}
-    }
-    if (!projectRef) {
-      try {
-        const host = new URL(supabaseUrl).hostname;
-        projectRef = host.match(/^([a-z0-9-]+)\.backend\.onspace\.ai$/i)?.[1] || "";
-      } catch {}
-    }
-    if (!projectRef || !/^[a-z0-9-]+$/i.test(projectRef)) {
-      throw new Error("Imeshindwa kutambua Supabase project ref kwa TUS upload. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY.");
-    }
-    return `https://${projectRef}.supabase.co/storage/v1/upload/resumable`;
-  };
-  const endpoint = getStorageTusEndpoint();
+  // Storage uploads must target the real Supabase project, even when
+  // database/auth traffic uses an OnSpace backend proxy.
+  const endpoint = `${getSupabaseStorageApiBaseUrl()}/upload/resumable`;
   const fingerprint = "slr-tus:" + bucket + ":" + path + ":" + file.size + ":" + file.lastModified;
   let uploadUrl: string | null = null;
   try { uploadUrl = localStorage.getItem(fingerprint); } catch {}
@@ -563,12 +597,11 @@ export async function uploadPaymentProof(
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
-  const { data, error } = await supabase.storage.from("payment-proofs").upload(path, file, {
-    cacheControl: "3600", upsert: false, contentType: file.type,
-  });
-  if (error) throw error;
-  onProgress?.(100);
-  return { bucket: "payment-proofs", path: data.path, publicUrl: null };
+  // Use the same resumable Storage endpoint resolver as the rest of the app.
+  // A direct client upload can hit the OnSpace API proxy and report "bucket not found"
+  // even though the bucket exists in the linked Supabase project.
+  await uploadFile("payment-proofs", path, file, onProgress);
+  return { bucket: "payment-proofs", path, publicUrl: null };
 }
 
 export async function uploadLegacyPaymentProof(
