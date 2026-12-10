@@ -140,7 +140,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [stage, paymentId, user?.id, poll, refreshProfile]);
 
-  const shell = 'mx-auto w-full max-w-xl overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50';
+  const shell = 'mx-auto min-h-[calc(100dvh-2rem)] w-full max-w-4xl overflow-hidden rounded-none border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50 sm:rounded-[28px]';
   const primary = 'flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
   const input = 'mt-2 w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-pink-400/70 focus:ring-2 focus:ring-pink-500/10';
   const contact = <div className="mt-5 grid grid-cols-2 gap-3">
@@ -151,7 +151,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const labels = ['Kiasi', 'Njia', 'Mtumaji', 'Maelekezo'];
   const activeIndex = stage === 'amount' ? 0 : stage === 'method' ? 1 : stage === 'sender' ? 2 : 3;
 
-  return <div className="mx-auto max-w-2xl px-4 py-5 sm:py-8">
+  return <div className="mx-auto w-full max-w-4xl px-0 py-0 sm:px-4 sm:py-4">
     <div className={shell}>
       <div className="relative overflow-hidden border-b border-white/10 bg-gradient-to-br from-[#381333] via-[#21112e] to-[#10101b] px-5 py-6 sm:px-7">
         <div className="absolute -right-12 -top-16 h-48 w-48 rounded-full bg-pink-500/20 blur-3xl" />
