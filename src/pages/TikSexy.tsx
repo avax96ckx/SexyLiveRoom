@@ -5,6 +5,7 @@ import { supabase, uploadFile } from '@/lib/supabase';
 import { ArrowLeft, Home, Radio, Plus, MessageCircle, User, Send, X, Video, Search, Heart, Share2, Gift, Bookmark, WifiOff, Wifi, Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
+import AdSlot from '@/components/features/AdSlot';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 import { UserProfile, Message } from '@/types';
 import { useApp } from '@/contexts/AppContext';
@@ -747,6 +748,7 @@ export default function TikSexy() {
       )}
 
       {/* Content */}
+      {activeTab === 'live' && !showGoLive && <AdSlot placement="tiksexy" />}
       <div className={`${isFullscreen && !showGoLive ? 'flex-1 relative' : 'flex-1 flex flex-col'}`}
         style={isFullscreen && !showGoLive ? { display: 'flex', flexDirection: 'column' } : {}}>
         {renderContent()}
