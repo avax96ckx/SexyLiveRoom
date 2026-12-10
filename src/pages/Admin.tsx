@@ -2011,6 +2011,7 @@ export default function Admin() {
                 </div>;
               })}
               <p className="text-amber-300/80 text-[11px]">Ikiwa malipo yamezimwa, huduma zilizowekwa PAYMENT zitasitisha malipo mapya. ADS humaanisha huduma kuwa bure pamoja na kuonyesha matangazo; si lazima mtumiaji abofye tangazo.</p>
+              {editSettings.ads_enabled !== 'true' && Object.entries(editSettings).some(([key, value]) => key.startsWith('feature_mode_') && value === 'ads') && <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-amber-200 text-xs">⚠️ Umechagua ADS kwa baadhi ya sehemu lakini mfumo wa Ads umezimwa. Sehemu hizo zitakuwa bure bila kuonyesha matangazo mpaka uwashe Ads.</p>}
             </div>
             <div className="rounded-2xl border border-sky-500/20 bg-sky-950/20 p-4 space-y-3">
               <div><h4 className="text-white font-bold">🌐 Google AdSense</h4><p className="text-gray-400 text-xs mt-1">Weka taarifa kutoka akaunti yako ya AdSense. Matangazo yataonekana baada ya tovuti kuidhinishwa na Google na slot IDs kuwa sahihi.</p></div>
