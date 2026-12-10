@@ -9,6 +9,7 @@ import TopBar from '@/components/layout/TopBar';
 import BottomNav from '@/components/layout/BottomNav';
 import AuthModal from '@/components/features/AuthModal';
 import BlueTick from '@/components/features/BlueTick';
+import AdSlot from '@/components/features/AdSlot';
 import { ChevronRight, Plus, Copy, Gift, Download, MessageCircle, Crown, Share2, Play, Bell, ArrowDownCircle, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -571,6 +572,7 @@ export default function Index() {
   return (
     <div className="page-container">
       <TopBar />
+      <AdSlot placement="home" />
 
       {showNotifPrompt && (
         <div className="mx-3 mt-2 rounded-2xl p-4 flex items-center gap-3" style={{ background: 'rgba(255,20,147,0.1)', border: '1px solid rgba(255,20,147,0.3)' }}>
