@@ -713,7 +713,7 @@ export default function MalayaSection() {
 
   return (
     <div className="min-h-screen bg-background pb-4">
-      <AdSlot placement="malaya" />
+      {(settings.feature_mode_malaya || 'payment') === 'ads' && <AdSlot placement="malaya" />}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate('/', { replace: true })} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">💋 MALAYA</h1>
