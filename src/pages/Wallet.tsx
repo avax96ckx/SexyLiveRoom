@@ -995,6 +995,23 @@ export default function Wallet() {
     fetchData();
   }, [user]);
 
+  useEffect(() => {
+    const handleSettingsUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<AppSettings>).detail;
+      if (detail) setSettings(prev => ({ ...prev, ...detail }));
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== 'slr_settings_cache' || !event.newValue) return;
+      try { setSettings(JSON.parse(event.newValue) as AppSettings); } catch { /* ignore invalid cache */ }
+    };
+    window.addEventListener('app-settings-updated', handleSettingsUpdate);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('app-settings-updated', handleSettingsUpdate);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
   async function fetchData() {
     const { data: s } = await supabase.from('app_settings').select('*');
     const m: AppSettings = {}; s?.forEach((r: any) => { m[r.key] = r.value; }); setSettings(m);
