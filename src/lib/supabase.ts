@@ -334,8 +334,10 @@ export const globalUploadTracker = {
       this.sessions.delete(sessionId);
       this.speedMap.delete(sessionId);
       this.xhrMap.delete(sessionId);
-      // Also remove from queue if waiting
+      // Reject a queued promise as well; otherwise callers can wait forever.
+      const queued = this.queue.filter(q => q.sessionId === sessionId);
       this.queue = this.queue.filter(q => q.sessionId !== sessionId);
+      queued.forEach(item => item.reject(new Error("Upload cancelled")));
       this.notify();
     }
     supabase.from('upload_sessions').update({ status: 'cancelled', completed_at: new Date().toISOString() })
@@ -410,7 +412,22 @@ async function _xhrUpload(
   const endpoint = `${getSupabaseStorageApiBaseUrl()}/upload/resumable`;
   const fingerprint = "slr-tus:" + bucket + ":" + path + ":" + file.size + ":" + file.lastModified;
   let uploadUrl: string | null = null;
-  try { uploadUrl = localStorage.getItem(fingerprint); } catch {}
+  // Never reuse a persisted TUS URL from an old proxy host or another project.
+  // It carries the user's bearer token, so the target must be this project's Storage origin.
+  const storageOrigin = new URL(endpoint).origin;
+  try {
+    const savedUrl = localStorage.getItem(fingerprint);
+    if (savedUrl) {
+      const parsed = new URL(savedUrl, endpoint);
+      if (parsed.origin === storageOrigin && parsed.pathname.includes('/upload/resumable/')) {
+        uploadUrl = parsed.toString();
+      } else {
+        localStorage.removeItem(fingerprint);
+      }
+    }
+  } catch {
+    try { localStorage.removeItem(fingerprint); } catch {}
+  }
 
   const sessionResult = await supabase.auth.getSession();
   const accessToken = sessionResult.data.session?.access_token;
@@ -446,7 +463,11 @@ async function _xhrUpload(
     }
     const location = create.headers.get("Location");
     if (!location) throw new Error("Storage haikurudisha upload URL.");
-    const createdUrl = new URL(location, endpoint).toString();
+    const created = new URL(location, endpoint);
+    if (created.origin !== storageOrigin || !created.pathname.includes('/upload/resumable/')) {
+      throw new Error('Supabase Storage imerudisha anwani ya upload isiyo salama. Upload imesitishwa.');
+    }
+    const createdUrl = created.toString();
     try { localStorage.setItem(fingerprint, createdUrl); } catch {}
     return createdUrl;
   };
