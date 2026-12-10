@@ -668,7 +668,14 @@ export default function Admin() {
       supabase.from('withdrawal_requests').select('*, user:user_id(username,phone,email)').order('created_at', { ascending: false }).limit(50),
     ]);
     setMembers((m || []) as UserProfile[]);
-    setTransactions((t || []) as Transaction[]);
+    const transactionsWithProofs = await Promise.all((t || []).map(async (tx: any) => {
+      if (!tx.screenshot_url && tx.proof_path) {
+        const { data } = await supabase.storage.from('payment-proofs').createSignedUrl(tx.proof_path, 3600);
+        return { ...tx, screenshot_url: data?.signedUrl || null };
+      }
+      return tx;
+    }));
+    setTransactions(transactionsWithProofs as Transaction[]);
     setWithdrawalRequests(wr || []);
     const sm: AppSettings = {}; s?.forEach((r: any) => { sm[r.key] = r.value; });
     setSettings(sm);
@@ -876,23 +883,68 @@ export default function Admin() {
 
   async function approveTx(tx: Transaction) {
     try {
-      const { error } = await supabase.rpc('approve_transaction', { tx_id: tx.id });
-      if (error) throw error;
-    } catch (err) {
-      await supabase.from('transactions').update({ status: 'approved' }).eq('id', tx.id);
-      if (tx.type === 'deposit') { const { data: prof } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single(); await supabase.from('user_profiles').update({ balance: (prof?.balance || 0) + tx.amount }).eq('id', tx.user_id); }
-      if (tx.type === 'vip') { const plan = vipPlans.find(p => p.name === tx.plan_name); const exp = new Date(); exp.setDate(exp.getDate() + (plan?.duration_days || 30)); await supabase.from('user_profiles').update({ is_vip: true, vip_plan: tx.plan_name, vip_expires_at: exp.toISOString(), blue_tick: 'gold' }).eq('id', tx.user_id); }
-      if (tx.type === 'business') await supabase.from('user_profiles').update({ is_business: true, blue_tick: 'blue' }).eq('id', tx.user_id);
-      if (tx.type === 'blue_tick') await supabase.from('user_profiles').update({ blue_tick: 'blue' }).eq('id', tx.user_id);
-      await supabase.from('notifications').insert({ user_id: tx.user_id, title: '✅ Malipo Yamekubaliwa!', message: tx.type === 'deposit' ? `TZS ${tx.amount.toLocaleString()} imeongezwa!` : 'Huduma yako imefunguliwa!', type: 'payment_approved' });
+      if ((tx as any).proof_path || (tx as any).payment_provider === 'manual') {
+        const { error } = await supabase.rpc('approve_manual_payment', {
+          p_transaction_id: tx.id,
+          p_admin_note: null,
+        });
+        if (error) throw error;
+      } else {
+        try {
+          const { error } = await supabase.rpc('approve_transaction', { tx_id: tx.id });
+          if (error) throw error;
+        } catch (legacyError) {
+          // Compatibility for older transactions created before manual proof review.
+          const { error: statusError } = await supabase.from('transactions').update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending');
+          if (statusError) throw statusError;
+          if (tx.type === 'deposit') {
+            const { data: prof, error: profileError } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single();
+            if (profileError) throw profileError;
+            const { error } = await supabase.from('user_profiles').update({ balance: (prof?.balance || 0) + tx.amount }).eq('id', tx.user_id);
+            if (error) throw error;
+          }
+          if (tx.type === 'vip') {
+            const plan = vipPlans.find(p => p.name === tx.plan_name);
+            const exp = new Date(); exp.setDate(exp.getDate() + (plan?.duration_days || 30));
+            const { error } = await supabase.from('user_profiles').update({ is_vip: true, vip_plan: tx.plan_name, vip_expires_at: exp.toISOString(), blue_tick: 'gold' }).eq('id', tx.user_id);
+            if (error) throw error;
+          }
+          if (tx.type === 'business') {
+            const { error } = await supabase.from('user_profiles').update({ is_business: true, blue_tick: 'blue' }).eq('id', tx.user_id);
+            if (error) throw error;
+          }
+          if (tx.type === 'blue_tick') {
+            const { error } = await supabase.from('user_profiles').update({ blue_tick: 'blue' }).eq('id', tx.user_id);
+            if (error) throw error;
+          }
+          await supabase.from('notifications').insert({ user_id: tx.user_id, title: '✅ Malipo Yamekubaliwa!', message: tx.type === 'deposit' ? `TZS ${tx.amount.toLocaleString()} imeongezwa!` : 'Huduma yako imefunguliwa!', type: 'payment_approved' });
+        }
+      }
+      toast.success('✅ Imekubaliwa!');
+      fetchAll();
+    } catch (error: any) {
+      toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.');
     }
-    toast.success('✅ Imekubaliwa!'); fetchAll();
   }
 
   async function rejectTx(tx: Transaction) {
-    await supabase.from('transactions').update({ status: 'rejected' }).eq('id', tx.id);
-    await supabase.from('notifications').insert({ user_id: tx.user_id, title: '❌ Malipo Yamekataliwa', message: 'Ombi lako limekataliwa. Wasiliana nasi kwa msaada.', type: 'payment_rejected' });
-    toast.success('Imekataliwa!'); fetchAll();
+    try {
+      if ((tx as any).proof_path || (tx as any).payment_provider === 'manual') {
+        const { error } = await supabase.rpc('reject_manual_payment', {
+          p_transaction_id: tx.id,
+          p_admin_note: 'Uthibitisho haujakubaliwa. Wasiliana na Admin.',
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('transactions').update({ status: 'rejected' }).eq('id', tx.id).eq('status', 'pending');
+        if (error) throw error;
+        await supabase.from('notifications').insert({ user_id: tx.user_id, title: '❌ Malipo Yamekataliwa', message: 'Ombi lako limekataliwa. Wasiliana nasi kwa msaada.', type: 'payment_rejected' });
+      }
+      toast.success('Imekataliwa!');
+      fetchAll();
+    } catch (error: any) {
+      toast.error(error?.message || 'Imeshindikana kukataa malipo.');
+    }
   }
 
   async function sendNotification() {
