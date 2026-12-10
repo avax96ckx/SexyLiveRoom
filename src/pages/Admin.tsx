@@ -918,7 +918,8 @@ export default function Admin() {
       if (upsertRows.length > 0) {
         // Split into batches of 50 for safety
         for (let i = 0; i < upsertRows.length; i += 50) {
-          await supabase.from('app_settings').upsert(upsertRows.slice(i, i + 50), { onConflict: 'key' });
+          const { error } = await supabase.from('app_settings').upsert(upsertRows.slice(i, i + 50), { onConflict: 'key' });
+          if (error) throw error;
         }
       }
       setSettings(prev => ({ ...prev, ...editSettings }));
