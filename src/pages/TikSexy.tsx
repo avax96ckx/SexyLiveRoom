@@ -552,6 +552,8 @@ export default function TikSexy() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user, profile } = useAuth();
+  const { settings } = useApp();
+  const [showFeatureAccessPicker, setShowFeatureAccessPicker] = useState(false);
   const [activeTab, setActiveTab] = useState('home');
   const [showGoLive, setShowGoLive] = useState(false);
   const [uploadFileState, setUploadFileState] = useState<File | null>(null);
@@ -619,19 +621,33 @@ export default function TikSexy() {
   const renderContent = () => {
     if (showGoLive) return <TikSexyGoLive onBack={() => setShowGoLive(false)} />;
     switch (activeTab) {
-      case 'home': return (
-        <TikSexyHome
-          onTabChange={handleTabChange}
-          onOpenProfile={id => setOpenProfileId(id)}
-          saveData={saveData}
-          feedTab={feedTab}
-          setFeedTab={setFeedTab}
-          autoSwap={autoSwap}
-          showSearch={showSearch}
-          setShowSearch={setShowSearch}
-          initialPostId={searchParams.get('post')}
-        />
-      );
+      case 'home': {
+        const mode = settings.feature_mode_tiksexy || 'free';
+        const hasPaidAccess = Boolean(profile?.is_admin || profile?.is_vip || profile?.is_business);
+        if (mode === 'payment' && !hasPaidAccess) return (
+          <div className="flex-1 flex flex-col items-center justify-center bg-black px-6 text-center">
+            <div className="text-5xl mb-4">🔒</div>
+            <h2 className="text-white text-xl font-black">TikSexy inahitaji mpango wa kulipia</h2>
+            <p className="text-gray-400 text-sm mt-2">Fungua VIP au Business Account ili kuendelea kutumia TikSexy.</p>
+            {settings.payments_enabled === 'false'
+              ? <p className="text-amber-300 text-xs mt-4">Malipo yamesitishwa kwa sasa. Jaribu tena baadaye.</p>
+              : <button onClick={() => setShowFeatureAccessPicker(true)} className="mt-5 rounded-full gradient-pink px-7 py-3 text-white font-bold">Angalia Mipango</button>}
+          </div>
+        );
+        return (
+          <TikSexyHome
+            onTabChange={handleTabChange}
+            onOpenProfile={id => setOpenProfileId(id)}
+            saveData={saveData}
+            feedTab={feedTab}
+            setFeedTab={setFeedTab}
+            autoSwap={autoSwap}
+            showSearch={showSearch}
+            setShowSearch={setShowSearch}
+            initialPostId={searchParams.get('post')}
+          />
+        );
+      }
       case 'live': return <TikSexyLive onGoLive={() => setShowGoLive(true)} />;
       case 'upload':
         if (uploadStep === 2 && uploadFileState) return (
@@ -748,7 +764,7 @@ export default function TikSexy() {
       )}
 
       {/* Content */}
-      {activeTab === 'live' && !showGoLive && <AdSlot placement="tiksexy" />}
+      {((activeTab === 'home' && (settings.feature_mode_tiksexy || 'free') === 'ads') || activeTab === 'live') && !showGoLive && <AdSlot placement="tiksexy" />}
       <div className={`${isFullscreen && !showGoLive ? 'flex-1 relative' : 'flex-1 flex flex-col'}`}
         style={isFullscreen && !showGoLive ? { display: 'flex', flexDirection: 'column' } : {}}>
         {renderContent()}
@@ -758,6 +774,8 @@ export default function TikSexy() {
       {!showGoLive && <TikBottomNav activeTab={activeTab} onTab={handleTabChange} liveBadge={tikLiveBadge} inboxBadge={tikInboxBadge} profileBadge={tikProfileBadge} />}
 
       </div>
+
+      {showFeatureAccessPicker && <PlanPickerModal onClose={() => setShowFeatureAccessPicker(false)} settings={settings} message="Fungua TikSexy kwa VIP au Business" />}
 
       {/* User Profile overlay */}
       {openProfileId && (
