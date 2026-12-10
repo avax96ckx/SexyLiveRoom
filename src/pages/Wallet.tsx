@@ -1033,8 +1033,8 @@ async function handleDeposit() {
     if (!screenshot) return toast.error('Pakia screenshot ya muamala');
     if (!amount || !Number.isFinite(parseFloat(amount)) || parseFloat(amount) <= 0) return toast.error('Andika kiasi sahihi cha pesa');
     if (!user) return toast.error('Ingia kwenye akaunti kwanza');
-    const mobileNumber = settings.payment_mobile_number || settings.payment_number || '+255655299602';
-    const mobileName = settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI';
+    const mobileNumber = settings.payment_mobile_number || settings.payment_number || '';
+    const mobileName = settings.payment_mobile_name || settings.payment_name || '';
     if (depositMethod === 'mobile' && (!mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika');
     if (depositMethod === 'bank' && (!settings.payment_bank_name || !settings.payment_bank_account || !settings.payment_bank_account_name)) return toast.error('Taarifa za benki hazijakamilika. Wasiliana na Admin.');
     if (!/^image\//.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
@@ -1204,7 +1204,7 @@ async function handleDeposit() {
                   <p className="text-primary font-bold mb-3">{depositMethod === 'mobile' ? 'Tuma pesa kwa Mobile Money:' : 'Tuma pesa kwenye akaunti ya benki:'}</p>
                   <div className="space-y-2 text-sm">
                     {(depositMethod === 'mobile'
-                      ? [['Mtandao', settings.payment_mobile_network || settings.payment_network || 'TIGOPESA'], ['Namba', settings.payment_mobile_number || settings.payment_number || '+255655299602'], ['Jina', settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI']]
+                      ? [['Mtandao', settings.payment_mobile_network || settings.payment_network || ''], ['Namba', settings.payment_mobile_number || settings.payment_number || ''], ['Jina', settings.payment_mobile_name || settings.payment_name || '']].filter(([, value]) => Boolean(value))
                       : [['Benki', settings.payment_bank_name || ''], ['Akaunti', settings.payment_bank_account || ''], ['Jina la Akaunti', settings.payment_bank_account_name || ''], ['Tawi', settings.payment_bank_branch || '']].filter(([, value]) => Boolean(value))
                     ).map(([k, v]) => <div key={k} className="flex justify-between items-center gap-3"><span className="text-gray-400">{k}</span><span className="text-white font-bold text-right break-all">{v}</span></div>)}
                     {depositMethod === 'bank' && (!settings.payment_bank_name || !settings.payment_bank_account || !settings.payment_bank_account_name) && <p className="text-amber-300 text-xs">Taarifa za benki bado hazijawekwa na Admin. Tafadhali wasiliana na msaada.</p>}
