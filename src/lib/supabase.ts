@@ -39,7 +39,7 @@ function getSupabaseProjectRef(): string {
   if (!projectRef) {
     try {
       const host = new URL(supabaseUrl).hostname;
-      projectRef = host.match(/^([a-z0-9-]+)\\.supabase\\.co$/i)?.[1] || '';
+      projectRef = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || '';
     } catch {}
   }
 
@@ -47,7 +47,7 @@ function getSupabaseProjectRef(): string {
   if (!projectRef) {
     try {
       const host = new URL(supabaseUrl).hostname;
-      projectRef = host.match(/^([a-z0-9-]+)\\.backend\\.onspace\\.ai$/i)?.[1] || '';
+      projectRef = host.match(/^([a-z0-9-]+)\.backend\.onspace\.ai$/i)?.[1] || '';
     } catch {}
   }
 
