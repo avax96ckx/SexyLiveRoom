@@ -7,6 +7,7 @@ import { AppSettings, Transaction } from '@/types';
 import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
+import ManualDepositExperience from '@/components/features/ManualDepositExperience';
 
 // ── Live Balance Modals ────────────────────────────────────────────────────────
 
@@ -1261,85 +1262,13 @@ async function handleDeposit() {
           </div>
         )}
 
-        {/* ── DEPOSIT TAB ── */}
+        {/* ── NEW MANUAL DEPOSIT EXPERIENCE ── */}
         {tab === 'deposit' && (
-          <div className="px-4 py-4">
-            <button onClick={() => setTab('main')} className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-gray-300 transition hover:bg-white/10"><ArrowLeft className="w-4 h-4" /> Rudi</button>
-            {depositDone ? (
-              <div className="text-center py-10">
-                <CheckCircle className="w-20 h-20 text-green-400 mx-auto mb-4" />
-                <h3 className="text-white font-bold text-2xl mb-2">Ombi Limetumwa!</h3>
-                <p className="text-gray-400 mb-6">Admin atakagua na kuthibitisha salio lako hivi karibuni.</p>
-                <button onClick={() => { setDepositDone(false); setScreenshot(null); setScreenshotPreview(''); setAmount(''); setDepositSenderName(''); setDepositSenderProvider(''); setDepositSenderReference(''); setDepositMethod('mobile'); fetchData(); }} className="btn-primary w-full">Tuma Ombi Lingine</button>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-pink-300">Wallet top up</p><h2 className="mt-1 text-xl font-black text-white">Ongeza salio lako</h2><p className="mt-1 text-xs leading-5 text-gray-400">Chagua njia ya malipo, tuma pesa kwenye taarifa zilizo hapa chini na ambatisha risiti.</p></div>
-                <div className="rounded-2xl border border-pink-400/20 bg-pink-500/[0.06] p-4">
-                  <label className="mb-1 block text-sm font-semibold text-gray-200">Kiasi unachotaka kuongeza</label>
-                  <div className="relative"><input type="number" min="1" step="1" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Weka kiasi cha TZS" className="input-field pr-16 text-xl font-bold" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-gray-400">TZS</span></div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <button type="button" onClick={() => { setDepositMethod('mobile'); setDepositSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${depositMethod === 'mobile' ? 'border-pink-400/70 bg-pink-500/15 text-white shadow-lg shadow-pink-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>📱 Mobile Money</button>
-                  <button type="button" onClick={() => { setDepositMethod('bank'); setDepositSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${depositMethod === 'bank' ? 'border-violet-400/70 bg-violet-500/15 text-white shadow-lg shadow-violet-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>🏦 Bank</button>
-                </div>
-                <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20">
-                  <p className="text-white font-bold mb-3">{depositMethod === 'mobile' ? '📱 Tuma pesa kwenda kwenye namba hii' : '🏦 Tuma pesa kwenda akaunti hii ya benki'}</p>
-                  <div className="space-y-3 text-sm">
-                    {depositMethod === 'mobile' ? (
-                      <>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Mtandao wa kupokea</span><strong className="text-white text-right">{settings.payment_mobile_network || settings.payment_network || 'Admin hajaweka'}</strong></div>
-                        <div className="flex items-center justify-between gap-3"><div><span className="block text-gray-400">Namba ya kutuma</span><strong className="text-pink-300 text-lg">{settings.payment_mobile_number || settings.payment_number || 'Admin hajaweka'}</strong></div><button type="button" onClick={() => void copyPaymentDetail(settings.payment_mobile_number || settings.payment_number || '', 'Namba')} disabled={!(settings.payment_mobile_number || settings.payment_number)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Copy className="h-3.5 w-3.5" /> Nakili</button></div>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la mpokeaji</span><strong className="text-white text-right">{settings.payment_mobile_name || settings.payment_name || 'Admin hajaweka'}</strong></div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Benki ya kupokea</span><strong className="text-white text-right">{settings.payment_bank_name || 'NMB Bank'}</strong></div>
-                        <div className="flex items-center justify-between gap-3"><div><span className="block text-gray-400">Namba ya akaunti</span><strong className="text-pink-300 text-lg">{settings.payment_bank_account || '22450004636'}</strong></div><button type="button" onClick={() => void copyPaymentDetail(settings.payment_bank_account || '22450004636', 'Namba ya akaunti')} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white"><Copy className="h-3.5 w-3.5" /> Nakili</button></div>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la akaunti</span><strong className="text-white text-right">{settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD'}</strong></div>
-                        {(settings.payment_bank_branch) && <div className="flex justify-between gap-3"><span className="text-gray-400">Tawi</span><strong className="text-white text-right">{settings.payment_bank_branch}</strong></div>}
-                      </>
-                    )}
-                    {settings.payment_instructions && <p className="rounded-xl bg-white/5 p-3 text-gray-300 text-xs">{settings.payment_instructions}</p>}
-                    <p className="text-amber-200 text-xs">Tuma kiasi unachotaka kuongeza kwenye akaunti yako, kisha hifadhi uthibitisho wa muamala.</p>
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={depositSenderName} onChange={e => setDepositSenderName(e.target.value)} placeholder="Jina la mtumaji" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
-                  <label className="block">
-                    <span className="text-gray-400 text-xs font-semibold">{depositMethod === 'mobile' ? 'Chagua mtandao uliotumia kutuma pesa' : 'Chagua benki uliyotumia kutuma pesa'}</span>
-                    <select value={depositSenderProvider} onChange={e => setDepositSenderProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10">
-                      <option value="">-- Chagua {depositMethod === 'mobile' ? 'mtandao' : 'benki'} --</option>
-                      {(depositMethod === 'mobile'
-                        ? String(settings.payment_mobile_networks || 'Vodacom M-Pesa,Tigo Pesa,Airtel Money,Halopesa').split(',')
-                        : String(settings.payment_bank_options || 'NMB,CRDB, NBC,Absa,Stanbic,Equity,Exim,DTB').split(',')
-                      ).map((item: string) => item.trim()).filter(Boolean).map((item: string) => <option key={item} value={item}>{item}</option>)}
-                    </select>
-                  </label>
-                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={depositSenderReference} onChange={e => setDepositSenderReference(e.target.value)} placeholder="Namba ya muamala" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-gray-400 text-sm font-semibold block">Uthibitisho wa Muamala</label>
-                  {screenshotPreview && (
-                    <div className="relative overflow-hidden rounded-2xl border border-pink-400/30 bg-black/30 p-2">
-                      <img src={screenshotPreview} alt="Picha ya uthibitisho wa muamala" className="mx-auto max-h-56 w-full rounded-xl object-contain" />
-                      <button type="button" onClick={() => { setScreenshot(null); setScreenshotPreview(''); }} className="absolute top-2 right-2 rounded-full bg-black/75 px-3 py-1 text-xs font-bold text-white">Ondoa picha ✕</button>
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => document.getElementById('ss-input')?.click()} className="rounded-2xl border border-pink-400/25 bg-pink-500/[0.08] p-4 text-sm font-extrabold text-pink-100 transition hover:border-pink-300/60 hover:bg-pink-500/15"><Upload className="mx-auto mb-1 h-5 w-5" />Pakia picha</button>
-                    <button type="button" onClick={() => document.getElementById('ss-camera')?.click()} className="rounded-2xl border border-violet-400/25 bg-violet-500/[0.08] p-4 text-sm font-extrabold text-violet-100 transition hover:border-violet-300/60 hover:bg-violet-500/15">📷 Piga picha</button>
-                  </div>
-                  <input id="ss-input" type="file" accept="image/*" className="hidden" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Chagua faili la picha tu.'); setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
-                  <input id="ss-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Chagua faili la picha tu.'); setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
-                </div>
-                {uploading && <UploadProgress progress={uploadPct} fileSize={screenshot?.size} fileName={screenshot?.name} />}
-                <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0 || !depositSenderProvider} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-950/30 transition hover:brightness-110 active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-45">
-                  <Upload className="w-5 h-5" />{uploading ? `Inapakia ${Math.round(uploadPct)}%...` : 'Tayari Nimetuma Pesa • Thibitisha'}
-                </button>
-              </div>
-            )}
-          </div>
+          <ManualDepositExperience
+            settings={settings}
+            onBack={() => setTab('main')}
+            onSubmitted={() => { void fetchData(); }}
+          />
         )}
 
         {/* ── HISTORY TAB ── */}
