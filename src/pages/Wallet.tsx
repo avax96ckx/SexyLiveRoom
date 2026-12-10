@@ -60,7 +60,7 @@ function LiveWithdrawModal({ profile, liveBalance, settings, onClose, onSuccess 
           <select value={network} onChange={e => setNetwork(e.target.value)} className="input-field">
             <option>TIGOPESA</option><option>MPESA</option><option>AIRTEL</option><option>HALOPESA</option>
           </select>
-          <div className="relative"><input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Kiasi (TZS)" className="input-field text-xl font-bold pr-16" type="number" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
+          <div className="relative"><input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Kiasi (TZS)" className="w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-4 pr-16 text-xl font-black text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" type="number" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
           {requested > liveBalance && requested > 0 && <p className="text-red-400 text-xs">⚠️ Kiasi kinazidi salio la Live</p>}
           <input value={password} onChange={e => setPassword(e.target.value)} placeholder="Password ya wallet" className="input-field" type="password" />
           <button onClick={handleSubmit} disabled={loading || requested <= 0 || requested > liveBalance || !phone || !accountName} className="btn-primary w-full disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#dc2626,#7f1d1d)' }}>
@@ -1240,8 +1240,8 @@ async function handleDeposit() {
 
         {/* ── DEPOSIT TAB ── */}
         {tab === 'deposit' && (
-          <div className="px-4 py-2">
-            <button onClick={() => setTab('main')} className="text-primary text-sm mb-4 flex items-center gap-1"><ArrowLeft className="w-4 h-4" /> Rudi</button>
+          <div className="px-4 py-4">
+            <button onClick={() => setTab('main')} className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-gray-300 transition hover:bg-white/10"><ArrowLeft className="w-4 h-4" /> Rudi</button>
             {depositDone ? (
               <div className="text-center py-10">
                 <CheckCircle className="w-20 h-20 text-green-400 mx-auto mb-4" />
@@ -1250,12 +1250,13 @@ async function handleDeposit() {
                 <button onClick={() => { setDepositDone(false); setScreenshot(null); setScreenshotPreview(''); setAmount(''); setDepositSenderName(''); setDepositSenderProvider(''); setDepositSenderReference(''); setDepositMethod('mobile'); fetchData(); }} className="btn-primary w-full">Tuma Ombi Lingine</button>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-pink-300">Wallet top up</p><h2 className="mt-1 text-xl font-black text-white">Ongeza salio lako</h2><p className="mt-1 text-xs leading-5 text-gray-400">Chagua njia ya malipo, tuma pesa kwenye taarifa zilizo hapa chini na ambatisha risiti.</p></div>
+                <div className="grid grid-cols-2 gap-3">
                   <button type="button" onClick={() => { setDepositMethod('mobile'); setDepositSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${depositMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
                   <button type="button" onClick={() => { setDepositMethod('bank'); setDepositSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${depositMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
                 </div>
-                <div className="rounded-2xl border border-pink-500/25 bg-gradient-to-br from-[#25102b] to-[#100b18] p-4 shadow-lg">
+                <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20">
                   <p className="text-white font-bold mb-3">{depositMethod === 'mobile' ? '📱 Tuma pesa kwenda kwenye namba hii' : '🏦 Tuma pesa kwenda akaunti hii ya benki'}</p>
                   <div className="space-y-3 text-sm">
                     {depositMethod === 'mobile' ? (
@@ -1277,7 +1278,7 @@ async function handleDeposit() {
                   </div>
                 </div>
                 <div className="space-y-3">
-                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={depositSenderName} onChange={e => setDepositSenderName(e.target.value)} placeholder="Jina la mtumaji" className="input-field mt-1" /></label>
+                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={depositSenderName} onChange={e => setDepositSenderName(e.target.value)} placeholder="Jina la mtumaji" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
                   <label className="block">
                     <span className="text-gray-400 text-xs font-semibold">{depositMethod === 'mobile' ? 'Chagua mtandao uliotumia kutuma pesa' : 'Chagua benki uliyotumia kutuma pesa'}</span>
                     <select value={depositSenderProvider} onChange={e => setDepositSenderProvider(e.target.value)} className="input-field mt-1">
@@ -1297,20 +1298,20 @@ async function handleDeposit() {
                 <div className="space-y-2">
                   <label className="text-gray-400 text-sm font-semibold block">Uthibitisho wa Muamala</label>
                   {screenshotPreview && (
-                    <div className="relative rounded-xl overflow-hidden border border-primary/40">
-                      <img src={screenshotPreview} alt="Picha ya uthibitisho wa muamala" className="w-full max-h-52 object-contain bg-black/30" />
+                    <div className="relative overflow-hidden rounded-2xl border border-pink-400/30 bg-black/30 p-2">
+                      <img src={screenshotPreview} alt="Picha ya uthibitisho wa muamala" className="mx-auto max-h-56 w-full rounded-xl object-contain" />
                       <button type="button" onClick={() => { setScreenshot(null); setScreenshotPreview(''); }} className="absolute top-2 right-2 rounded-full bg-black/75 px-3 py-1 text-xs font-bold text-white">Ondoa picha ✕</button>
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => document.getElementById('ss-input')?.click()} className="rounded-xl border border-pink-500/30 bg-pink-500/10 p-3 text-sm font-bold text-pink-200"><Upload className="mx-auto mb-1 h-5 w-5" />Pakia picha</button>
-                    <button type="button" onClick={() => document.getElementById('ss-camera')?.click()} className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 text-sm font-bold text-violet-200">📷 Piga picha</button>
+                    <button type="button" onClick={() => document.getElementById('ss-input')?.click()} className="rounded-2xl border border-pink-400/25 bg-pink-500/[0.08] p-4 text-sm font-extrabold text-pink-100 transition hover:border-pink-300/60 hover:bg-pink-500/15"><Upload className="mx-auto mb-1 h-5 w-5" />Pakia picha</button>
+                    <button type="button" onClick={() => document.getElementById('ss-camera')?.click()} className="rounded-2xl border border-violet-400/25 bg-violet-500/[0.08] p-4 text-sm font-extrabold text-violet-100 transition hover:border-violet-300/60 hover:bg-violet-500/15">📷 Piga picha</button>
                   </div>
                   <input id="ss-input" type="file" accept="image/*" className="hidden" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Chagua faili la picha tu.'); setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
                   <input id="ss-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Chagua faili la picha tu.'); setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
                 </div>
                 {uploading && <UploadProgress progress={uploadPct} fileSize={screenshot?.size} fileName={screenshot?.name} />}
-                <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0 || !depositSenderProvider} className="btn-primary w-full disabled:opacity-50 flex items-center justify-center gap-2">
+                <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0 || !depositSenderProvider} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-950/30 transition hover:brightness-110 active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-45">
                   <Upload className="w-5 h-5" />{uploading ? `Inapakia ${Math.round(uploadPct)}%...` : 'Tayari Nimetuma Pesa • Thibitisha'}
                 </button>
               </div>
