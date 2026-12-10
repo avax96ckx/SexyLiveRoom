@@ -475,7 +475,7 @@ async function _xhrUpload(
   // session-creation fetch (CORS/preflight), although the normal Storage upload
   // endpoint remains reachable. Keep TUS as the primary large-file transport.
   const uploadDirectFallback = async (): Promise<string> => {
-    const storageBase = supabaseUrl.replace(/\\/$/, "");
+    const storageBase = getSupabaseStorageApiBaseUrl();
     const objectPath = [bucket, ...path.split("/")].map(encodeURIComponent).join("/");
     const storageUrl = storageBase + "/storage/v1/object/" + objectPath;
     const directResult = await new Promise<{ ok: boolean; message?: string }>((resolve) => {
