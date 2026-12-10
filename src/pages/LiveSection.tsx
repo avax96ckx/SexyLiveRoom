@@ -70,6 +70,15 @@ export default function LiveSection() {
   const [highlightOptId, setHighlightOptId] = useState<string | null>(null);
   const [options, setOptions] = useState<LiveOption[]>([]);
   const [settings, setSettings] = useState<AppSettings>({});
+  useEffect(() => {
+    const handleSettingsUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, string>>).detail;
+      if (detail) setSettings(prev => ({ ...prev, ...detail }));
+    };
+    window.addEventListener('app-settings-updated', handleSettingsUpdate);
+    return () => window.removeEventListener('app-settings-updated', handleSettingsUpdate);
+  }, []);
+
   const [showUpload, setShowUpload] = useState(false);
   const [showPlanPicker, setShowPlanPicker] = useState(false);
   const [balanceModal, setBalanceModal] = useState<{ opt: LiveOption; amount: number } | null>(null);
