@@ -22,27 +22,32 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 // Resolve the actual Supabase project even when app API traffic uses an
 // OnSpace backend hostname. Storage requests must use the project's own host.
 function getSupabaseProjectRef(): string {
+  // Prefer the project ref embedded in a legacy Supabase JWT anon key.
+  // VITE_SUPABASE_URL may point at an OnSpace proxy hostname, which is not
+  // necessarily the actual Supabase Storage project host.
   let projectRef = '';
   try {
-    const host = new URL(supabaseUrl).hostname;
-    projectRef = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || '';
+    const payload = supabaseAnonKey.split('.')[1];
+    if (payload) {
+      const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+      const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+      if (typeof decoded.ref === 'string') projectRef = decoded.ref;
+    }
   } catch {}
 
-  if (!projectRef) {
-    try {
-      const payload = supabaseAnonKey.split('.')[1];
-      if (payload) {
-        const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-        const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
-        if (typeof decoded.ref === 'string') projectRef = decoded.ref;
-      }
-    } catch {}
-  }
-
+  // If the configured key is a modern sb_publishable key, fall back to URL.
   if (!projectRef) {
     try {
       const host = new URL(supabaseUrl).hostname;
-      projectRef = host.match(/^([a-z0-9-]+)\.backend\.onspace\.ai$/i)?.[1] || '';
+      projectRef = host.match(/^([a-z0-9-]+)\\.supabase\\.co$/i)?.[1] || '';
+    } catch {}
+  }
+
+  // Support OnSpace backend hostnames only as the final fallback.
+  if (!projectRef) {
+    try {
+      const host = new URL(supabaseUrl).hostname;
+      projectRef = host.match(/^([a-z0-9-]+)\\.backend\\.onspace\\.ai$/i)?.[1] || '';
     } catch {}
   }
 
