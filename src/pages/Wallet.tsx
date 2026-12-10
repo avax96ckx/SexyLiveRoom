@@ -111,7 +111,7 @@ function LiveTransferModal({ profile, liveBalance, onClose, onSuccess }: { profi
               <button onClick={() => setDest('gift')} className={`py-2 rounded-xl text-sm font-bold transition-all ${dest === 'gift' ? 'bg-orange-600/80 text-white' : 'bg-white/10 text-gray-400'}`}>🎁 Zawadi</button>
             </div>
           </div>
-          <div className="relative"><input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Kiasi (TZS)" className="input-field text-xl font-bold pr-16" type="number" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
+          <div className="relative"><input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Kiasi (TZS)" className="w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-4 pr-16 text-xl font-black text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" type="number" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
           {profile?.wallet_password && <input value={password} onChange={e => setPassword(e.target.value)} placeholder="Password ya wallet" className="input-field" type="password" />}
           <button onClick={handleTransfer} disabled={loading || requested <= 0 || requested > liveBalance} className="btn-primary w-full disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#dc2626,#7f1d1d)' }}>
             {loading ? 'Inahamisha...' : '✅ Hamisha Sasa'}
@@ -1253,8 +1253,8 @@ async function handleDeposit() {
               <div className="space-y-5">
                 <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-pink-300">Wallet top up</p><h2 className="mt-1 text-xl font-black text-white">Ongeza salio lako</h2><p className="mt-1 text-xs leading-5 text-gray-400">Chagua njia ya malipo, tuma pesa kwenye taarifa zilizo hapa chini na ambatisha risiti.</p></div>
                 <div className="grid grid-cols-2 gap-3">
-                  <button type="button" onClick={() => { setDepositMethod('mobile'); setDepositSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${depositMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
-                  <button type="button" onClick={() => { setDepositMethod('bank'); setDepositSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${depositMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
+                  <button type="button" onClick={() => { setDepositMethod('mobile'); setDepositSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${depositMethod === 'mobile' ? 'border-pink-400/70 bg-pink-500/15 text-white shadow-lg shadow-pink-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>📱 Mobile Money</button>
+                  <button type="button" onClick={() => { setDepositMethod('bank'); setDepositSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${depositMethod === 'bank' ? 'border-violet-400/70 bg-violet-500/15 text-white shadow-lg shadow-violet-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>🏦 Bank</button>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20">
                   <p className="text-white font-bold mb-3">{depositMethod === 'mobile' ? '📱 Tuma pesa kwenda kwenye namba hii' : '🏦 Tuma pesa kwenda akaunti hii ya benki'}</p>
@@ -1281,7 +1281,7 @@ async function handleDeposit() {
                   <label className="block"><span className="text-gray-400 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={depositSenderName} onChange={e => setDepositSenderName(e.target.value)} placeholder="Jina la mtumaji" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
                   <label className="block">
                     <span className="text-gray-400 text-xs font-semibold">{depositMethod === 'mobile' ? 'Chagua mtandao uliotumia kutuma pesa' : 'Chagua benki uliyotumia kutuma pesa'}</span>
-                    <select value={depositSenderProvider} onChange={e => setDepositSenderProvider(e.target.value)} className="input-field mt-1">
+                    <select value={depositSenderProvider} onChange={e => setDepositSenderProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10">
                       <option value="">-- Chagua {depositMethod === 'mobile' ? 'mtandao' : 'benki'} --</option>
                       {(depositMethod === 'mobile'
                         ? String(settings.payment_mobile_networks || 'Vodacom M-Pesa,Tigo Pesa,Airtel Money,Halopesa').split(',')
@@ -1289,7 +1289,7 @@ async function handleDeposit() {
                       ).map((item: string) => item.trim()).filter(Boolean).map((item: string) => <option key={item} value={item}>{item}</option>)}
                     </select>
                   </label>
-                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={depositSenderReference} onChange={e => setDepositSenderReference(e.target.value)} placeholder="Namba ya muamala" className="input-field mt-1" /></label>
+                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={depositSenderReference} onChange={e => setDepositSenderReference(e.target.value)} placeholder="Namba ya muamala" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
                 </div>
                 <div>
                   <label className="text-gray-400 text-sm font-semibold mb-1 block">Kiasi cha Pesa</label>
