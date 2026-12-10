@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadPaymentProof, uploadLegacyPaymentProof } from '@/lib/supabase';
+import { supabase, uploadLegacyPaymentProof } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { AppSettings } from '@/types';
 
@@ -34,15 +34,16 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
   const mobileNetwork = settings.payment_mobile_network || settings.payment_network || '';
   const mobileNumber = settings.payment_mobile_number || settings.payment_number || '';
   const mobileName = settings.payment_mobile_name || settings.payment_name || '';
-  const bankName = settings.payment_bank_name || '';
-  const bankAccount = settings.payment_bank_account || '';
-  const bankAccountName = settings.payment_bank_account_name || '';
+  const bankName = settings.payment_bank_name || 'NMB Bank';
+  const bankAccount = settings.payment_bank_account || '22450004636';
+  const bankAccountName = settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD';
   const bankBranch = settings.payment_bank_branch || '';
 
   async function submitPayment() {
     if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
-    if (!proof) return toast.error('Pakia screenshot ya muamala.');
-    if (paymentMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName)) return toast.error('Taarifa za akaunti ya benki hazijakamilika. Wasiliana na Admin.');
+    if (!proof) return toast.error('Pakia screenshot au piga picha ya muamala.');
+    if (paymentMethod === 'bank' && !senderProvider) return toast.error('Chagua benki uliyotumia kutuma pesa.');
+    if (paymentMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName)) return toast.error('Taarifa za akaunti ya benki hazijakamilika.');
     if (paymentMethod === 'mobile' && (!mobileNetwork || !mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika. Wasiliana na Admin.');
     if (!Number.isFinite(amount) || amount <= 0) return toast.error('Kiasi cha malipo si sahihi.');
     if (!/^image\/(jpeg|png|webp)$/i.test(proof.type)) return toast.error('Pakia picha ya screenshot ya muamala.');
@@ -51,75 +52,36 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
     setUploading(true);
     setUploadPct(0);
     try {
-      const uploadedProof = await uploadPaymentProof(user.id, proof, pct => setUploadPct(pct));
-      const proofPath = uploadedProof.path;
-      let requestId: string | null = null;
+      const uploaded = await uploadLegacyPaymentProof(user.id, proof, pct => setUploadPct(pct));
+      const provider = senderProvider || (paymentMethod === 'mobile' ? mobileNetwork : bankName);
+      const { data: tx, error: txError } = await supabase.from('transactions').insert({
+        user_id: user.id,
+        amount,
+        type,
+        status: 'pending',
+        plan_name: planName,
+        screenshot_url: uploaded.publicUrl,
+        payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
+        sender_provider: provider,
+        sender_name: senderName.trim() || null,
+        sender_reference: senderReference.trim() || null,
+        description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}: ${provider}`,
+      }).select('id').single();
+      if (txError) throw txError;
 
-      // Supported manual-payment types use the private proof bucket and the
-      // database function that validates the amount, method and proof ownership.
-      if (type !== 'admin_service') {
-        try {
-          if (uploadedProof.bucket !== 'payment-proofs') throw new Error('Private payment proof bucket is not configured on this backend.');
-          const { data, error } = await supabase.rpc('create_manual_payment_request', {
-            p_amount: amount,
-            p_type: type,
-            p_plan_name: planName,
-            p_description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
-            p_proof_path: proofPath,
-            p_payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
-            p_sender_provider: paymentMethod === 'mobile' ? (senderProvider || mobileNetwork) : bankName,
-            p_sender_name: senderName.trim() || null,
-            p_sender_reference: senderReference.trim() || null,
-          });
-          if (error) {
-            const missingRpc = /could not find the function|function .*create_manual_payment_request.* does not exist|schema cache/i.test(error.message || '');
-            if (!missingRpc) throw error;
-          } else {
-            requestId = data as string;
-          }
-        } catch (manualError: any) {
-          const legacyStorage = uploadedProof.bucket === 'transactions';
-          const missingRpc = /could not find the function|function .*create_manual_payment_request.* does not exist|schema cache/i.test(manualError?.message || '');
-          const missingBucket = /bucket not found|no such bucket|not found|not configured/i.test(manualError?.message || '');
-          if (!legacyStorage && !missingRpc && !missingBucket) throw manualError;
-        }
-      }
+      const { error: notificationError } = await supabase.from('notifications').insert({
+        title: '💰 Ombi Jipya la Malipo',
+        user_id: null,
+        message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()} kupitia ${provider}. Ombi #${tx.id}`,
+        type: 'payment_request',
+      });
+      if (notificationError) console.warn('Payment notification was not sent:', notificationError.message);
 
-      if (!requestId) {
-        // Compatibility path for legacy OnSpace environments and service
-        // purchases, while keeping the same Mobile Money / Bank interface.
-        const legacyProof = uploadedProof.bucket === 'transactions'
-          ? uploadedProof
-          : await uploadLegacyPaymentProof(user.id, proof, pct => setUploadPct(pct));
-        const screenshotUrl = legacyProof.publicUrl;
-        const { data: tx, error: txError } = await supabase.from('transactions').insert({
-          user_id: user.id,
-          amount,
-          type,
-          status: 'pending',
-          plan_name: planName,
-          screenshot_url: screenshotUrl,
-          payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
-          sender_provider: paymentMethod === 'mobile' ? (senderProvider || mobileNetwork) : bankName,
-          sender_name: senderName.trim() || null,
-          sender_reference: senderReference.trim() || null,
-          description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
-        }).select('id').single();
-        if (txError) throw txError;
-        requestId = tx.id;
-        const { error: notificationError } = await supabase.from('notifications').insert({
-          title: '💰 Ombi Jipya la Malipo',
-          user_id: null,
-          message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()} kupitia ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
-          type: 'payment_request',
-        });
-        if (notificationError) console.warn('Payment notification was not sent:', notificationError.message);
-      }
-      setPaymentId(requestId!);
-      setMessage('Ombi lako limetumwa. Admin atakagua screenshot na kuthibitisha malipo kabla salio au huduma haijafunguliwa.');
+      setPaymentId(tx.id);
+      setMessage('Ombi lako limetumwa. Admin atakagua picha ya muamala na kuthibitisha kabla huduma haijafunguliwa.');
       setStep('waiting');
       setPollAttempt(v => v + 1);
-      toast.success('Ombi la malipo limetumwa kwa Admin.');
+      toast.success('Uthibitisho umetumwa kwa Admin. Subiri ukaguzi.');
     } catch (error: any) {
       console.error('Manual payment submission failed:', error);
       toast.error(error?.message || 'Imeshindikana kutuma ombi la malipo.');
@@ -178,8 +140,8 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
 
         {step === 'form' && <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setPaymentMethod('mobile')} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
-            <button type="button" onClick={() => setPaymentMethod('bank')} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
+            <button type="button" onClick={() => { setPaymentMethod('mobile'); setSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
+            <button type="button" onClick={() => { setPaymentMethod('bank'); setSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
           </div>
           <div className="gradient-card rounded-xl p-4 space-y-2">
             <p className="text-primary font-bold">{paymentMethod === 'mobile' ? 'Tuma pesa kwa Mobile Money:' : 'Tuma pesa kwenye akaunti ya benki:'}</p>
@@ -193,36 +155,46 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
               {bankAccount && <div className="flex justify-between gap-3"><span className="text-gray-400">Akaunti</span><strong className="text-white">{bankAccount}</strong></div>}
               {bankAccountName && <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la Akaunti</span><strong className="text-white">{bankAccountName}</strong></div>}
               {bankBranch && <div className="flex justify-between gap-3"><span className="text-gray-400">Tawi</span><strong className="text-white">{bankBranch}</strong></div>}
-              {(!bankName || !bankAccount || !bankAccountName) && <p className="text-amber-300 text-xs">Taarifa za benki hazijawekwa na Admin bado.</p>}
+              
             </>}
             {settings.payment_instructions && <p className="text-gray-300 text-xs pt-2">{settings.payment_instructions}</p>}
           </div>
           <p className="text-gray-300 text-sm">Baada ya kutuma kiasi kilichoonyeshwa hapo juu, pakia screenshot ya muamala. Admin ataikagua na kuthibitisha malipo.</p>
           <div className="space-y-3">
             <label className="block"><span className="text-gray-300 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Jina la mtumaji" className="input-field mt-1" /></label>
-            {paymentMethod === 'mobile' && <label className="block"><span className="text-gray-300 text-xs font-semibold">Mtandao uliotumia (kama tofauti)</span><input value={senderProvider} onChange={e => setSenderProvider(e.target.value)} placeholder={mobileNetwork || 'Mtandao'} className="input-field mt-1" /></label>}
+            <label className="block"><span className="text-gray-300 text-xs font-semibold">{paymentMethod === 'mobile' ? 'Chagua mtandao uliotumia' : 'Chagua benki uliyotumia'}</span>
+              <select value={senderProvider} onChange={e => setSenderProvider(e.target.value)} className="input-field mt-1">
+                <option value="">-- Chagua {paymentMethod === 'mobile' ? 'mtandao' : 'benki'} --</option>
+                {(paymentMethod === 'mobile'
+                  ? String(settings.payment_mobile_networks || 'Vodacom M-Pesa,Tigo Pesa,Airtel Money,Halopesa').split(',')
+                  : String(settings.payment_bank_options || 'NMB,CRDB,NBC,Absa,Stanbic,Equity,Exim,DTB').split(',')
+                ).map((item: string) => item.trim()).filter(Boolean).map((item: string) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
             <label className="block"><span className="text-gray-300 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={senderReference} onChange={e => setSenderReference(e.target.value)} placeholder="Namba ya muamala" className="input-field mt-1" /></label>
           </div>
-          <label className="block">
-            <span className="text-gray-300 text-sm font-semibold block mb-2">Screenshot ya Muamala</span>
-            {preview ? <div className="relative rounded-xl overflow-hidden border border-primary/40 cursor-pointer" onClick={() => document.getElementById('manual-payment-proof')?.click()}>
+          <div className="space-y-2">
+            <span className="text-gray-300 text-sm font-semibold block">Uthibitisho wa Muamala</span>
+            {preview && <div className="relative rounded-xl overflow-hidden border border-primary/40">
               <img src={preview} alt="Uthibitisho wa malipo" className="w-full max-h-52 object-contain bg-black" />
-              <p className="text-primary text-xs text-center py-2">Bonyeza kubadilisha picha</p>
-            </div> : <div className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-xl p-8 cursor-pointer hover:border-primary transition-colors">
-              <Upload className="w-10 h-10 text-primary mb-2" /><span className="text-gray-400 font-semibold">Bonyeza Kupakia Screenshot</span>
+              <button type="button" onClick={() => { setProof(null); setPreview(''); }} className="absolute top-2 right-2 rounded-full bg-black/75 px-3 py-1 text-xs font-bold text-white">Ondoa picha ✕</button>
             </div>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => document.getElementById('manual-payment-proof')?.click()} className="rounded-xl border border-pink-500/30 bg-pink-500/10 p-3 text-sm font-bold text-pink-200"><Upload className="mx-auto mb-1 h-5 w-5" />Pakia picha</button>
+              <button type="button" onClick={() => document.getElementById('manual-payment-camera')?.click()} className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 text-sm font-bold text-violet-200">📷 Piga picha</button>
+            </div>
             <input id="manual-payment-proof" type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              setProof(file);
-              setPreview(URL.createObjectURL(file));
+              const file = e.target.files?.[0]; if (!file) return; setProof(file); setPreview(URL.createObjectURL(file));
             }} />
-          </label>
+            <input id="manual-payment-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => {
+              const file = e.target.files?.[0]; if (!file) return; setProof(file); setPreview(URL.createObjectURL(file));
+            }} />
+          </div>
           {uploading && <div className="rounded-xl bg-white/5 p-3">
             <div className="flex justify-between text-xs mb-2"><span className="text-gray-300">Inapakia screenshot...</span><span className="text-primary font-bold">{Math.round(uploadPct)}%</span></div>
             <div className="h-2 rounded-full bg-black/40 overflow-hidden"><div className="h-full gradient-pink" style={{ width: `${uploadPct}%` }} /></div>
           </div>}
-          <button onClick={submitPayment} disabled={uploading || !proof} className="btn-primary w-full disabled:opacity-50">
+          <button onClick={submitPayment} disabled={uploading || !proof || !senderProvider} className="btn-primary w-full disabled:opacity-50">
             {uploading ? <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Inatuma...</span> : '✓ Tayari Nimetuma Pesa — Tuma Uthibitisho'}
           </button>
         </div>}
