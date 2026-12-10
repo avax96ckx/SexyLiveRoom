@@ -17,7 +17,7 @@ interface PaymentModalProps {
 type Step = 'form' | 'waiting' | 'done' | 'failed';
 
 export default function PaymentModal({ onClose, amount, planName, type, settings, onSuccess }: PaymentModalProps) {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const [proof, setProof] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
   const [step, setStep] = useState<Step>('form');
@@ -70,14 +70,6 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
       if (txError) throw txError;
       if (!transactionId) throw new Error('Ombi la malipo halikupata namba ya utambulisho.');
       const tx = { id: String(transactionId) };
-
-      const { error: notificationError } = await supabase.from('notifications').insert({
-        title: '💰 Ombi Jipya la Malipo',
-        user_id: null,
-        message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()} kupitia ${provider}. Ombi #${tx.id}`,
-        type: 'payment_request',
-      });
-      if (notificationError) console.warn('Payment notification was not sent:', notificationError.message);
 
       setPaymentId(tx.id);
       setMessage('Ombi lako limetumwa. Admin atakagua picha ya muamala na kuthibitisha kabla huduma haijafunguliwa.');
