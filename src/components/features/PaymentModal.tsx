@@ -11,5 +11,11 @@ interface PaymentModalProps {
 }
 
 export default function PaymentModal({ onClose, amount, planName, type, settings, onSuccess }: PaymentModalProps) {
-  return <PaymentFlow settings={settings} type={type} amount={amount} planName={planName} onClose={onClose} onSuccess={onSuccess} />;
+  return (
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#07060d] text-white" role="dialog" aria-modal="true" aria-label="Malipo ya huduma">
+      <div className="min-h-dvh w-full">
+        <PaymentFlow settings={settings} type={type} amount={amount} planName={planName} onClose={onClose} onSuccess={onSuccess} />
+      </div>
+    </div>
+  );
 }
