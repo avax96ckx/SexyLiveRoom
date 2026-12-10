@@ -1070,22 +1070,46 @@ async function handleDeposit() {
     try {
       const { uploadFile } = await import('@/lib/supabase');
       const ext = screenshot.name.split('.').pop() || 'jpg';
-      const screenshotUrl = await uploadFile('transactions', `screenshots/${user.id}/${Date.now()}.${ext}`, screenshot, (pct) => setUploadPct(pct));
-      const { error: transactionError } = await supabase.from('transactions').insert({
-        user_id: user.id,
-        amount: parseFloat(amount),
-        type: 'deposit',
-        status: 'pending',
-        screenshot_url: screenshotUrl,
-        payment_method: depositMethod,
-        sender_provider: depositMethod === 'mobile' ? (depositSenderProvider || settings.payment_mobile_network || settings.payment_network || 'Mobile Money') : settings.payment_bank_name,
-        sender_name: depositSenderName.trim() || null,
-        sender_reference: depositSenderReference.trim() || null,
-        description: `Weka pesa - TZS ${parseFloat(amount).toLocaleString()} - ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
-      });
-      if (transactionError) throw transactionError;
-      const { error: notificationError } = await supabase.from('notifications').insert({ title: '💰 Ombi Jipya la Malipo', user_id: null, message: `${profile?.username} ameomba kuweka TZS ${parseFloat(amount).toLocaleString()} kupitia ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`, type: 'payment_request' });
-      if (notificationError) console.warn('Payment notification failed:', notificationError.message);
+      const proofPath = `${user.id}/${Date.now()}.${ext}`;
+      let submitted = false;
+
+      try {
+        await uploadFile('payment-proofs', proofPath, screenshot, pct => setUploadPct(pct));
+        const { error: manualError } = await supabase.rpc('create_manual_payment_request', {
+          p_amount: parseFloat(amount),
+          p_type: 'deposit',
+          p_plan_name: 'Wallet Deposit',
+          p_description: `Weka pesa - TZS ${parseFloat(amount).toLocaleString()} - ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
+          p_proof_path: proofPath,
+          p_payment_method: depositMethod === 'bank' ? 'bank' : 'mobile_money',
+          p_sender_provider: depositMethod === 'mobile' ? (depositSenderProvider || settings.payment_mobile_network || settings.payment_network || 'Mobile Money') : settings.payment_bank_name,
+          p_sender_name: depositSenderName.trim() || null,
+          p_sender_reference: depositSenderReference.trim() || null,
+        });
+        if (!manualError) submitted = true;
+        else if (!/could not find the function|function .*create_manual_payment_request.* does not exist|schema cache/i.test(manualError.message || '')) throw manualError;
+      } catch (manualError: any) {
+        if (!/bucket not found|no such bucket|not found/i.test(manualError?.message || '')) throw manualError;
+      }
+
+      if (!submitted) {
+        const screenshotUrl = await uploadFile('transactions', `screenshots/${user.id}/${Date.now()}.${ext}`, screenshot, pct => setUploadPct(pct));
+        const { error: transactionError } = await supabase.from('transactions').insert({
+          user_id: user.id,
+          amount: parseFloat(amount),
+          type: 'deposit',
+          status: 'pending',
+          screenshot_url: screenshotUrl,
+          payment_method: depositMethod === 'bank' ? 'bank' : 'mobile_money',
+          sender_provider: depositMethod === 'mobile' ? (depositSenderProvider || settings.payment_mobile_network || settings.payment_network || 'Mobile Money') : settings.payment_bank_name,
+          sender_name: depositSenderName.trim() || null,
+          sender_reference: depositSenderReference.trim() || null,
+          description: `Weka pesa - TZS ${parseFloat(amount).toLocaleString()} - ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
+        });
+        if (transactionError) throw transactionError;
+        const { error: notificationError } = await supabase.from('notifications').insert({ title: '💰 Ombi Jipya la Malipo', user_id: null, message: `${profile?.username} ameomba kuweka TZS ${parseFloat(amount).toLocaleString()} kupitia ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`, type: 'payment_request' });
+        if (notificationError) console.warn('Payment notification failed:', notificationError.message);
+      }
       setDepositDone(true);
       toast.success('Ombi limetumwa! Admin atakagua hivi karibuni.');
     } catch { toast.error('Hitilafu ya kupakia. Angalia muunganisho wako.'); }
