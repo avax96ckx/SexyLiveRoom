@@ -19,6 +19,8 @@ type PaymentStep = 'info' | 'waiting' | 'done' | 'failed';
 export default function PaymentModal({ onClose, amount, planName, type, onSuccess }: PaymentModalProps) {
   const { user, refreshProfile } = useAuth();
   const [phone, setPhone] = useState('');
+  const [provider, setProvider] = useState<'payin' | 'stakaba'>('payin');
+  const [network, setNetwork] = useState('Mpesa');
   const [step, setStep] = useState<PaymentStep>('info');
   const [paymentReference, setPaymentReference] = useState('');
   const [message, setMessage] = useState('');
@@ -38,9 +40,13 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
 
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.functions.invoke('initiate-mobile-money-payment', {
-        body: { phone: digits, type, planName, ...(type === 'deposit' ? { amount } : {}) },
-      });
+      const functionName = provider === 'stakaba' ? 'initiate-stakaba-payment' : 'initiate-mobile-money-payment';
+      const paymentBody = {
+        phone: digits, type, planName,
+        ...(type === 'deposit' ? { amount } : {}),
+        ...(provider === 'stakaba' ? { network } : {}),
+      };
+      const { data, error } = await supabase.functions.invoke(functionName, { body: paymentBody });
       if (error) throw error;
       if (!data?.paymentReference) throw new Error(data?.error || 'Ombi la malipo halijaanzishwa.');
       setPaymentReference(data.paymentReference);
@@ -64,7 +70,7 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
 
     const checkStatus = async () => {
       attempts += 1;
-      if (attempts % 4 === 0) {
+      if (provider === 'payin' && attempts % 4 === 0) {
         // Provider status checks are deliberately spaced 12 seconds apart.
         await supabase.functions.invoke('reconcile-mobile-money-payment', {
           body: { paymentReference },
@@ -101,7 +107,7 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [step, paymentReference, user?.id, pollAttempt]);
+  }, [step, paymentReference, user?.id, pollAttempt, provider]);
 
   function retryStatus() {
     setMessage('Tunaangalia tena hali ya malipo yako...');
@@ -134,6 +140,25 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
               <p className="text-gray-300 text-sm">Weka namba ya simu yenye salio. Utapokea ombi la malipo kwenye simu yako, kisha utaingiza PIN yako kwenye menyu rasmi ya mtandao wako.</p>
               <p className="text-gray-500 text-xs mt-2">SEXY LIVE ROOM haitakuomba wala kuhifadhi PIN yako.</p>
             </div>
+            <label className="block">
+              <span className="text-gray-300 text-sm font-semibold block mb-2">Mtoa huduma wa malipo</span>
+              <select value={provider} onChange={(event) => setProvider(event.target.value as 'payin' | 'stakaba')} className="input-field">
+                <option value="payin">PayIn</option>
+                <option value="stakaba">Stakaba (Sandbox)</option>
+              </select>
+            </label>
+            {provider === 'stakaba' && (
+              <label className="block">
+                <span className="text-gray-300 text-sm font-semibold block mb-2">Mtandao wa simu</span>
+                <select value={network} onChange={(event) => setNetwork(event.target.value)} className="input-field">
+                  <option value="Mpesa">Vodacom M-Pesa</option>
+                  <option value="AirtelMoney">Airtel Money</option>
+                  <option value="TigoPesa">Mixx by Yas (Tigo)</option>
+                  <option value="HaloPesa">HaloPesa</option>
+                </select>
+                <span className="text-amber-300 text-xs mt-1 block">Unatumia Sandbox kwa majaribio; usitumie malipo halisi.</span>
+              </label>
+            )}
             <label className="block">
               <span className="text-gray-300 text-sm font-semibold block mb-2">Namba ya simu</span>
               <div className="relative">
