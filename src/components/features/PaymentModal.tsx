@@ -52,36 +52,70 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
     setUploadPct(0);
     try {
       const ext = proof.name.split('.').pop() || 'jpg';
-      const screenshotUrl = await uploadFile(
-        'transactions',
-        `screenshots/${user.id}/${Date.now()}.${ext}`,
-        proof,
-        pct => setUploadPct(pct),
-      );
-      const { data: tx, error: txError } = await supabase.from('transactions').insert({
-        user_id: user.id,
-        amount,
-        type,
-        status: 'pending',
-        plan_name: planName,
-        screenshot_url: screenshotUrl,
-        payment_method: paymentMethod,
-        sender_provider: paymentMethod === 'mobile' ? (senderProvider || mobileNetwork) : bankName,
-        sender_name: senderName.trim() || null,
-        sender_reference: senderReference.trim() || null,
-        description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
-      }).select('id').single();
-      if (txError) throw txError;
+      const proofPath = `${user.id}/${Date.now()}.${ext}`;
+      let requestId: string | null = null;
 
-      const { error: notificationError } = await supabase.from('notifications').insert({
-        title: '💰 Ombi Jipya la Malipo',
-        user_id: null,
-        message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()} kupitia ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
-        type: 'payment_request',
-      });
-      if (notificationError) console.warn('Payment notification was not sent:', notificationError.message);
+      // Supported manual-payment types use the private proof bucket and the
+      // database function that validates the amount, method and proof ownership.
+      if (type !== 'admin_service') {
+        try {
+          await uploadFile('payment-proofs', proofPath, proof, pct => setUploadPct(pct));
+          const { data, error } = await supabase.rpc('create_manual_payment_request', {
+            p_amount: amount,
+            p_type: type,
+            p_plan_name: planName,
+            p_description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
+            p_proof_path: proofPath,
+            p_payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
+            p_sender_provider: paymentMethod === 'mobile' ? (senderProvider || mobileNetwork) : bankName,
+            p_sender_name: senderName.trim() || null,
+            p_sender_reference: senderReference.trim() || null,
+          });
+          if (error) {
+            const missingRpc = /could not find the function|function .*create_manual_payment_request.* does not exist|schema cache/i.test(error.message || '');
+            if (!missingRpc) throw error;
+          } else {
+            requestId = data as string;
+          }
+        } catch (manualError: any) {
+          const missingStorage = /bucket not found|no such bucket|not found/i.test(manualError?.message || '');
+          if (!missingStorage) throw manualError;
+        }
+      }
 
-      setPaymentId(tx.id);
+      if (!requestId) {
+        // Compatibility path for legacy OnSpace environments and service
+        // purchases, while keeping the same Mobile Money / Bank interface.
+        const screenshotUrl = await uploadFile(
+          'transactions',
+          `screenshots/${user.id}/${Date.now()}.${ext}`,
+          proof,
+          pct => setUploadPct(pct),
+        );
+        const { data: tx, error: txError } = await supabase.from('transactions').insert({
+          user_id: user.id,
+          amount,
+          type,
+          status: 'pending',
+          plan_name: planName,
+          screenshot_url: screenshotUrl,
+          payment_method: paymentMethod === 'bank' ? 'bank' : 'mobile_money',
+          sender_provider: paymentMethod === 'mobile' ? (senderProvider || mobileNetwork) : bankName,
+          sender_name: senderName.trim() || null,
+          sender_reference: senderReference.trim() || null,
+          description: `${planName} - TZS ${amount.toLocaleString()} - ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
+        }).select('id').single();
+        if (txError) throw txError;
+        requestId = tx.id;
+        const { error: notificationError } = await supabase.from('notifications').insert({
+          title: '💰 Ombi Jipya la Malipo',
+          user_id: null,
+          message: `${profile?.username || 'Mtumiaji'} ameomba kulipia ${planName} kwa TZS ${amount.toLocaleString()} kupitia ${paymentMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
+          type: 'payment_request',
+        });
+        if (notificationError) console.warn('Payment notification was not sent:', notificationError.message);
+      }
+      setPaymentId(requestId!);
       setMessage('Ombi lako limetumwa. Admin atakagua screenshot na kuthibitisha malipo kabla salio au huduma haijafunguliwa.');
       setStep('waiting');
       setPollAttempt(v => v + 1);
