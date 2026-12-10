@@ -97,6 +97,19 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
 
   function finish() { onSuccess?.(); void refreshProfile(); onClose(); }
 
+  if (settings.payments_enabled === 'false') {
+    return (
+      <div className="modal-overlay" onClick={onClose}>
+        <div className="modal-sheet p-6 text-center" onClick={e => e.stopPropagation()}>
+          <div className="text-4xl mb-3">⏸️</div>
+          <h2 className="text-white font-bold text-lg mb-2">Malipo yamesitishwa</h2>
+          <p className="text-gray-400 text-sm mb-4">Admin amesitisha kupokea malipo mapya kwa sasa. Tafadhali jaribu tena baadaye.</p>
+          <button onClick={onClose} className="btn-primary w-full">Sawa</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-sheet max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
