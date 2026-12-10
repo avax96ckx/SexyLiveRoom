@@ -825,7 +825,7 @@ export default function VideoSection() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdSlot placement="video" />
+      {(settings.feature_mode_video || 'payment') === 'ads' && <AdSlot placement="video" />}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate('/', { replace: true })} className="text-gray-400">
           <ArrowLeft className="w-6 h-6" />
