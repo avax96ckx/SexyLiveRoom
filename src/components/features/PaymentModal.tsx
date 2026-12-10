@@ -56,7 +56,20 @@ export default function PaymentModal({ onClose, amount, planName, type, onSucces
       toast.success('Ombi la malipo limetumwa kwenye simu yako.');
     } catch (error: any) {
       console.error('Start mobile-money payment failed:', error);
-      toast.error(error?.message || 'Imeshindikana kuanzisha malipo.');
+      let detail = error?.message || 'Imeshindikana kuanzisha malipo.';
+      // Supabase FunctionsHttpError hides the Edge Function JSON body in context.
+      // Read it so users see the real cause instead of the generic non-2xx message.
+      try {
+        const response = error?.context;
+        if (response && typeof response.clone === 'function') {
+          const payload = await response.clone().json();
+          detail = payload?.error || payload?.message || detail;
+        }
+      } catch {
+        // Keep the original error if the response body is not JSON.
+      }
+      toast.error(detail);
+      setMessage(detail);
     } finally {
       setSubmitting(false);
     }
