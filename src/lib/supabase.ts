@@ -696,22 +696,53 @@ export async function uploadPaymentProof(
   const accessToken = sessionData.session?.access_token;
   if (!accessToken) throw new Error("Ingia tena kabla ya kupakia picha ya malipo.");
 
+  // Resolve Storage from the authenticated session issuer, not VITE_SUPABASE_URL.
+  // In this deployment the private payment bucket belongs to SEXY LIVE ROOM.
+  let authProjectRef = "";
+  try {
+    const payload = accessToken.split(".")[1];
+    if (!payload) throw new Error("Token ya akaunti si JWT halali.");
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
+    const issuer = typeof claims.iss === "string" ? claims.iss : "";
+    const issuerHost = new URL(issuer).hostname;
+    authProjectRef = issuerHost.match(/^([a-z0-9-]+)\\.supabase\\.co$/i)?.[1] || "";
+  } catch {
+    throw new Error("Imeshindwa kutambua Supabase project ya session. Toka kwenye akaunti kisha ingia tena.");
+  }
+  if (!authProjectRef) {
+    throw new Error("Session ya akaunti haitoki kwenye Supabase project inayotambulika. Hakiki Vercel environment variables.");
+  }
+  if (authProjectRef !== "yvqxffvlzrtrqcdsgkfj") {
+    throw new Error("Akaunti imeunganishwa na Supabase project tofauti (" + authProjectRef + "). Mfumo wa picha za malipo unahitaji project ya SEXY LIVE ROOM. Rekebisha VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Vercel kisha redeploy.");
+  }
+
+  const storageHost = "https://" + authProjectRef + ".supabase.co";
   const storageClient = createClient(
-    "https://" + getSupabaseProjectRef() + ".supabase.co",
+    storageHost,
     supabaseAnonKey,
     {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: "Bearer " + accessToken } },
     },
   );
-  const { error } = await storageClient.storage
-    .from("payment-proofs")
-    .upload(path, file, {
-      upsert: true,
-      contentType: file.type || "application/octet-stream",
-      cacheControl: "3600",
-    });
-  if (error) throw new Error("Imeshindikana kupakia picha ya malipo: " + error.message);
+  let uploadResult: Awaited<ReturnType<typeof storageClient.storage.from>>;
+  try {
+    const { error } = await storageClient.storage
+      .from("payment-proofs")
+      .upload(path, file, {
+        upsert: true,
+        contentType: file.type || "application/octet-stream",
+        cacheControl: "3600",
+      });
+    if (error) throw error;
+  } catch (uploadError) {
+    const detail = uploadError instanceof Error ? uploadError.message : String(uploadError);
+    if (/failed to fetch|networkerror|fetch failed/i.test(detail)) {
+      throw new Error("Imeshindikana kufikia Supabase Storage (" + new URL(storageHost).host + "). Hakiki Vercel: VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY lazima ziwe za project yvqxffvlzrtrqcdsgkfj, kisha redeploy. Maelezo: " + detail);
+    }
+    throw new Error("Imeshindikana kupakia picha ya malipo: " + detail);
+  }
   onProgress?.(100);
   return { bucket: "payment-proofs", path, publicUrl: null };
 }
