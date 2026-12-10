@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
+import PaymentModal from '@/components/features/PaymentModal';
 import {
   fmtCoins, fmtTime, Avatar, GuestGrid, LeaderboardPanel, GiftPanel,
   ViewersPanel, QueuePanel, GUEST_COLORS, GIFTS,
@@ -364,6 +365,8 @@ export default function LiveStream() {
   const [vipPlans, setVipPlans] = useState<any[]>([]);
   const [loadingVipPlans, setLoadingVipPlans] = useState(false);
   const [payingVip, setPayingVip] = useState<string | null>(null);
+  const [paymentSettings, setPaymentSettings] = useState<any>({});
+  const [selectedVipPlan, setSelectedVipPlan] = useState<any>(null);
   const [showBannedModal, setShowBannedModal] = useState(false);
   const [adminWhatsApp, setAdminWhatsApp] = useState('');
   const [adminUserId, setAdminUserId] = useState('');
@@ -880,6 +883,14 @@ export default function LiveStream() {
     }
   }
 
+  useEffect(() => {
+    supabase.from('app_settings').select('*').then(({ data }) => {
+      const next: Record<string, string> = {};
+      (data || []).forEach((row: any) => { next[row.key] = row.value; });
+      setPaymentSettings(next);
+    });
+  }, []);
+
   async function loadVipPlans() {
     setLoadingVipPlans(true);
     const { data } = await supabase.from('vip_plans').select('*').eq('is_active', true).order('price');
@@ -887,23 +898,9 @@ export default function LiveStream() {
     setLoadingVipPlans(false);
   }
 
-  async function purchaseVip(plan: any) {
-    if (!user || !profile) return;
-    setPayingVip(plan.id);
-    try {
-      const bal = (profile as any).balance || 0;
-      if (bal < plan.price) {
-        toast.error('Salio halitooshi! Weka pesa kwanza.');
-        setPayingVip(null);
-        return;
-      }
-      await supabase.from('user_profiles').update({ balance: bal - plan.price }).eq('id', user.id);
-      await supabase.from('transactions').insert({ user_id: user.id, amount: plan.price, type: 'vip', status: 'pending', plan_name: plan.name, description: `VIP ${plan.name} - ${plan.duration_days} siku | IMETOKA KWENYE LIVE (Salio la Kawaida)` });
-      await supabase.from('notifications').insert({ user_id: null, title: '👑 Ombi Jipya la VIP', message: `${(profile as any).username} ametuma ombi la VIP ${plan.name} - TZS ${plan.price.toLocaleString()}`, type: 'payment_request' });
-      toast.success(`✅ Ombi la VIP limetumwa! Admin atakagua hivi karibuni.`);
-      setShowVipRecordModal(false);
-    } catch { toast.error('Hitilafu ya malipo. Jaribu tena.'); }
-    finally { setPayingVip(null); }
+  function purchaseVip(plan: any) {
+    if (!user) { toast.error('Ingia kwenye akaunti kwanza.'); return; }
+    setSelectedVipPlan(plan);
   }
 
   async function loadAdminInfo() {
@@ -1888,6 +1885,15 @@ export default function LiveStream() {
           </div>
         </div>
       )}
+
+      {selectedVipPlan && <PaymentModal
+        onClose={() => setSelectedVipPlan(null)}
+        amount={Number(selectedVipPlan.price)}
+        planName={selectedVipPlan.name}
+        type="vip"
+        settings={paymentSettings}
+        onSuccess={() => setSelectedVipPlan(null)}
+      />}
 
       {showVipRecordModal && (
         <div className="absolute inset-0 z-50 flex items-center justify-center px-4" style={{ background: 'rgba(0,0,0,0.92)' }} onClick={e => e.stopPropagation()}>
