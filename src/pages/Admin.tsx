@@ -913,8 +913,9 @@ export default function Admin() {
       throw new Error('Aina hii ya malipo haiwezi kuthibitishwa kwa fallback ya legacy.');
     }
 
-    const { error: applyError } = await supabase.from('user_profiles').update(patch).eq('id', currentTx.user_id);
+    const { data: appliedProfile, error: applyError } = await supabase.from('user_profiles').update(patch).eq('id', currentTx.user_id).select('id').maybeSingle();
     if (applyError) throw applyError;
+    if (!appliedProfile) throw new Error('Imeshindikana kusasisha akaunti ya mtumiaji. Hakuna malipo yaliyothibitishwa.');
     const { data: updatedTx, error: updateError } = await supabase.from('transactions')
       .update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
     if (updateError || !updatedTx) {
@@ -1521,7 +1522,7 @@ export default function Admin() {
                     <p className="text-white font-semibold text-sm">{(tx as any).user?.username || 'User'}</p>
                     <p className="text-gray-400 text-xs">{(tx as any).user?.phone || (tx as any).user?.email}</p>
                     <p className="text-gray-500 text-xs">{tx.plan_name || tx.type} • {new Date(tx.created_at).toLocaleString()}</p>
-                    {tx.description && <p className="text-yellow-400/80 text-xs mt-0.5 truncate">📝 {tx.description}</p>}
+                    {tx.description && <p className="text-yellow-400/80 text-xs mt-0.5 break-words whitespace-normal">📝 {tx.description}</p>}
                     {(tx as any).payment_method && <p className="text-cyan-300 text-xs mt-1">Njia: {(tx as any).payment_method === 'bank' ? 'Bank' : 'Mobile Money'} • {(tx as any).sender_provider || ''}</p>}
                     {(tx as any).sender_name && <p className="text-gray-300 text-xs">Jina la mtumaji: {(tx as any).sender_name}</p>}
                     {(tx as any).sender_reference && <p className="text-gray-300 text-xs">Transaction ID: {(tx as any).sender_reference}</p>}
