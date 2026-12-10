@@ -140,7 +140,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [stage, paymentId, user?.id, poll, refreshProfile]);
 
-  const shell = 'mx-auto min-h-[calc(100dvh-2rem)] w-full max-w-4xl overflow-hidden rounded-none border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50 sm:rounded-[28px]';
+  const shell = 'mx-auto min-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-hidden rounded-none border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50 sm:rounded-[28px]';
   const primary = 'flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
   const input = 'mt-2 w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-pink-400/70 focus:ring-2 focus:ring-pink-500/10';
   const contact = <div className="mt-5 grid grid-cols-2 gap-3">
@@ -151,7 +151,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const labels = ['Kiasi', 'Njia', 'Mtumaji', 'Maelekezo'];
   const activeIndex = stage === 'amount' ? 0 : stage === 'method' ? 1 : stage === 'sender' ? 2 : 3;
 
-  return <div className="mx-auto w-full max-w-4xl px-0 py-0 sm:px-4 sm:py-4">
+  return <div className="mx-auto w-full max-w-2xl px-0 py-0 sm:px-4 sm:py-4">
     <div className={shell}>
       <div className="relative overflow-hidden border-b border-white/10 bg-gradient-to-br from-[#381333] via-[#21112e] to-[#10101b] px-5 py-6 sm:px-7">
         <div className="absolute -right-12 -top-16 h-48 w-48 rounded-full bg-pink-500/20 blur-3xl" />
@@ -159,11 +159,22 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           <div><div className="mb-3 inline-flex items-center gap-2 rounded-full border border-pink-300/20 bg-pink-300/10 px-3 py-1 text-[10px] font-black uppercase tracking-[.2em] text-pink-200"><ShieldCheck className="h-3.5 w-3.5" /> Secure checkout</div><h1 className="text-2xl font-black tracking-tight">{type === 'deposit' ? 'Ongeza Salio' : 'Lipa Huduma'}</h1><p className="mt-1 text-xs leading-5 text-slate-300">{planName ? 'Huduma: ' + planName : 'Fuata hatua nne kukamilisha malipo yako.'}</p></div>
           <button onClick={onClose} className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300"><X className="h-5 w-5" /></button>
         </div>
-        <div className="mt-5 flex items-center gap-1.5">{labels.map((label, i) => <div key={label} className="flex min-w-0 flex-1 flex-col gap-1"><div className={'h-1.5 rounded-full ' + (i <= activeIndex ? 'bg-pink-400' : 'bg-white/15')} /><span className={'truncate text-[9px] font-bold ' + (i <= activeIndex ? 'text-pink-200' : 'text-slate-500')}>{'Hatua ' + (i + 1) + ': ' + label}</span></div>)}</div>
+        <div className="mt-5">
+          <div className="mb-2 flex items-center justify-between text-[11px] font-bold">
+            <span className="text-pink-200">Hatua {activeIndex + 1} kati ya {labels.length}</span>
+            <span className="text-slate-300">{labels[activeIndex]}</span>
+          </div>
+          <ol aria-label="Hatua za malipo" className="flex items-start gap-1.5">
+            {labels.map((label, i) => <li key={label} aria-current={i === activeIndex ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className={'h-1.5 rounded-full ' + (i <= activeIndex ? 'bg-pink-400' : 'bg-white/15')} />
+              <span className={'truncate text-[10px] font-bold ' + (i <= activeIndex ? 'text-pink-200' : 'text-slate-500')}>{label}</span>
+            </li>)}
+          </ol>
+        </div>
       </div>
       <div className="space-y-5 p-5 sm:p-7">
         {stage !== 'amount' && stage !== 'waiting' && stage !== 'approved' && stage !== 'rejected' && <div className="flex items-center justify-between rounded-2xl border border-pink-400/15 bg-pink-400/[.06] px-4 py-3"><span className="text-xs font-bold text-slate-300">Kiasi cha malipo</span><strong className="whitespace-nowrap text-lg font-black text-pink-300">{money(amount)}</strong></div>}
-        {stage === 'amount' && <><div><label className="text-sm font-bold text-slate-200">{type === 'deposit' ? 'Weka kiasi unachotaka kuongeza' : 'Kiasi cha kulipia huduma'}</label><div className="mt-2 flex items-center rounded-2xl border border-pink-400/25 bg-white/[.04] px-4 focus-within:border-pink-400/70"><span className="font-black text-pink-300">TZS</span><input autoFocus type="number" min="100" step="100" inputMode="numeric" value={amountInput} onChange={e => setAmountInput(e.target.value)} placeholder="Mfano 10,000" className="w-full bg-transparent px-4 py-4 text-2xl font-black text-white outline-none placeholder:text-slate-600" /></div></div><button onClick={continueAmount} className={primary}>Ongeza Salio Sasa <ArrowRight className="h-4 w-4" /></button></>}
+        {stage === 'amount' && <><div><label className="text-sm font-bold text-slate-200">{type === 'deposit' ? 'Weka kiasi unachotaka kuongeza' : 'Kiasi cha kulipia huduma'}</label><div className="mt-2 flex items-center rounded-2xl border border-pink-400/25 bg-white/[.04] px-4 focus-within:border-pink-400/70"><span className="whitespace-nowrap font-black text-pink-300">TZS</span><input autoFocus type="number" min="100" step="100" inputMode="numeric" value={amountInput} onChange={e => setAmountInput(e.target.value)} placeholder="Mfano 10,000" className="w-full bg-transparent px-4 py-4 text-2xl font-black text-pink-300 outline-none placeholder:text-slate-600" /></div></div><button onClick={continueAmount} className={primary}>Ongeza Salio Sasa <ArrowRight className="h-4 w-4" /></button></>}
         {stage === 'method' && <><h2 className="text-lg font-black">Chagua njia ya malipo</h2><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button onClick={() => { setMethod('mobile'); setSenderProvider(''); setStage('sender'); }} className="rounded-2xl border border-pink-400/30 bg-pink-400/[.07] p-5 text-left transition hover:bg-pink-400/15"><Smartphone className="mb-3 h-7 w-7 text-pink-300" /><b className="block text-sm">Mobile Money</b><span className="mt-1 block text-[11px] text-slate-400">M-Pesa, Mixx by Yas, Airtel Money, Halopesa</span></button>
           <button onClick={() => { setMethod('bank'); setSenderProvider(''); setStage('sender'); }} className="rounded-2xl border border-violet-400/30 bg-violet-400/[.07] p-5 text-left transition hover:bg-violet-400/15"><Building2 className="mb-3 h-7 w-7 text-violet-300" /><b className="block text-sm">Bank Transfer</b><span className="mt-1 block text-[11px] text-slate-400">CRDB, NMB, NBC na benki nyingine</span></button>
