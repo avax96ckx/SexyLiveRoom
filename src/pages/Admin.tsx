@@ -668,7 +668,13 @@ export default function Admin() {
       supabase.from('withdrawal_requests').select('*, user:user_id(username,phone,email)').order('created_at', { ascending: false }).limit(50),
     ]);
     setMembers((m || []) as UserProfile[]);
-    setTransactions((t || []) as Transaction[]);
+    const txRows = (t || []) as Transaction[];
+    const txWithProofs = await Promise.all(txRows.map(async (tx: any) => {
+      if (!tx.proof_path) return tx;
+      const { data: signed } = await supabase.storage.from('payment-proofs').createSignedUrl(tx.proof_path, 600);
+      return { ...tx, screenshot_url: signed?.signedUrl || '' };
+    }));
+    setTransactions(txWithProofs as Transaction[]);
     setWithdrawalRequests(wr || []);
     const sm: AppSettings = {}; s?.forEach((r: any) => { sm[r.key] = r.value; });
     setSettings(sm);
@@ -876,23 +882,21 @@ export default function Admin() {
 
   async function approveTx(tx: Transaction) {
     try {
-      const { error } = await supabase.rpc('approve_transaction', { tx_id: tx.id });
+      const { error } = await supabase.rpc('approve_manual_payment', { p_transaction_id: tx.id, p_admin_note: null });
       if (error) throw error;
-    } catch (err) {
-      await supabase.from('transactions').update({ status: 'approved' }).eq('id', tx.id);
-      if (tx.type === 'deposit') { const { data: prof } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single(); await supabase.from('user_profiles').update({ balance: (prof?.balance || 0) + tx.amount }).eq('id', tx.user_id); }
-      if (tx.type === 'vip') { const plan = vipPlans.find(p => p.name === tx.plan_name); const exp = new Date(); exp.setDate(exp.getDate() + (plan?.duration_days || 30)); await supabase.from('user_profiles').update({ is_vip: true, vip_plan: tx.plan_name, vip_expires_at: exp.toISOString(), blue_tick: 'gold' }).eq('id', tx.user_id); }
-      if (tx.type === 'business') await supabase.from('user_profiles').update({ is_business: true, blue_tick: 'blue' }).eq('id', tx.user_id);
-      if (tx.type === 'blue_tick') await supabase.from('user_profiles').update({ blue_tick: 'blue' }).eq('id', tx.user_id);
-      await supabase.from('notifications').insert({ user_id: tx.user_id, title: '✅ Malipo Yamekubaliwa!', message: tx.type === 'deposit' ? `TZS ${tx.amount.toLocaleString()} imeongezwa!` : 'Huduma yako imefunguliwa!', type: 'payment_approved' });
-    }
-    toast.success('✅ Imekubaliwa!'); fetchAll();
+      toast.success('✅ Malipo yamekubaliwa na salio/huduma imesasishwa!');
+      fetchAll();
+    } catch (error: any) { toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.'); }
   }
 
   async function rejectTx(tx: Transaction) {
-    await supabase.from('transactions').update({ status: 'rejected' }).eq('id', tx.id);
-    await supabase.from('notifications').insert({ user_id: tx.user_id, title: '❌ Malipo Yamekataliwa', message: 'Ombi lako limekataliwa. Wasiliana nasi kwa msaada.', type: 'payment_rejected' });
-    toast.success('Imekataliwa!'); fetchAll();
+    const note = window.prompt('Sababu ya kukataa malipo (hiari):') || '';
+    try {
+      const { error } = await supabase.rpc('reject_manual_payment', { p_transaction_id: tx.id, p_admin_note: note });
+      if (error) throw error;
+      toast.success('Ombi limekataliwa.');
+      fetchAll();
+    } catch (error: any) { toast.error(error?.message || 'Imeshindikana kukataa ombi.'); }
   }
 
   async function sendNotification() {
@@ -1451,6 +1455,10 @@ export default function Admin() {
                     <p className="text-gray-400 text-xs">{(tx as any).user?.phone || (tx as any).user?.email}</p>
                     <p className="text-gray-500 text-xs">{tx.plan_name || tx.type} • {new Date(tx.created_at).toLocaleString()}</p>
                     {tx.description && <p className="text-yellow-400/80 text-xs mt-0.5 truncate">📝 {tx.description}</p>}
+                    {(tx as any).payment_method && <p className="text-cyan-300 text-xs mt-1">Njia: {(tx as any).payment_method === 'bank' ? 'Bank' : 'Mobile Money'} • {(tx as any).sender_provider || ''}</p>}
+                    {(tx as any).sender_name && <p className="text-gray-300 text-xs">Jina la mtumaji: {(tx as any).sender_name}</p>}
+                    {(tx as any).sender_reference && <p className="text-gray-300 text-xs">Transaction ID: {(tx as any).sender_reference}</p>}
+                    {(tx as any).admin_note && <p className="text-red-300 text-xs">Maelezo: {(tx as any).admin_note}</p>}
                   </div>
                   <div className="text-right flex-shrink-0">
                     <p className="text-primary font-black text-lg">TZS {tx.amount.toLocaleString()}</p>
@@ -1966,7 +1974,7 @@ export default function Admin() {
               <div key={item.key}><label className="text-gray-400 text-xs font-semibold mb-1 block">{item.label}</label><input value={editSettings[item.key] || ''} onChange={e => setEditSettings(prev => ({ ...prev, [item.key]: e.target.value }))} placeholder={item.placeholder} className="input-field" /></div>
             ))}
             <h3 className="text-white font-bold mb-2 mt-4">💳 Mipangilio ya Malipo</h3>
-            {[{ key: 'payment_network', label: 'Mtandao wa Malipo' }, { key: 'payment_number', label: 'Namba ya Malipo' }, { key: 'payment_name', label: 'Jina la Mpokea Pesa' }, { key: 'business_price_monthly', label: 'Bei ya Business Account (TZS/mwezi)' }, { key: 'blue_tick_price', label: 'Bei ya Blue Tick (TZS)' }, { key: 'live_room_price', label: 'Bei ya Live Room (TZS)' }, { key: 'boost_price', label: 'Bei ya Boost Post (TZS)' }, { key: 'boost_duration_hours', label: 'Muda wa Boost (masaa)' }, { key: 'referral_target', label: 'Idadi ya Rufaa kwa Bonus' }, { key: 'whatsapp_support', label: 'WhatsApp ya Msaada' }, { key: 'support_agent_name', label: 'Jina la Agent wa Msaada/AI' }, { key: 'room_name', label: 'Jina la SexyRoom' }].map(item => (
+            {[{ key: 'payment_mobile_network', label: 'Mtandao wa kupokea Mobile Money' }, { key: 'payment_mobile_number', label: 'Namba ya kupokea Mobile Money' }, { key: 'payment_mobile_name', label: 'Jina la mpokeaji Mobile Money' }, { key: 'payment_bank_name', label: 'Jina la Benki ya kupokea' }, { key: 'payment_bank_account', label: 'Namba ya Akaunti ya Benki' }, { key: 'payment_bank_account_name', label: 'Jina la Akaunti ya Benki' }, { key: 'payment_bank_branch', label: 'Tawi la Benki (hiari)' }, { key: 'payment_instructions', label: 'Maelekezo ya ziada ya malipo' }, { key: 'business_price_monthly', label: 'Bei ya Business Account (TZS/mwezi)' }, { key: 'blue_tick_price', label: 'Bei ya Blue Tick (TZS)' }, { key: 'live_room_price', label: 'Bei ya Live Room (TZS)' }, { key: 'boost_price', label: 'Bei ya Boost Post (TZS)' }, { key: 'boost_duration_hours', label: 'Muda wa Boost (masaa)' }, { key: 'referral_target', label: 'Idadi ya Rufaa kwa Bonus' }, { key: 'whatsapp_support', label: 'WhatsApp ya Msaada' }, { key: 'support_agent_name', label: 'Jina la Agent wa Msaada/AI' }, { key: 'room_name', label: 'Jina la SexyRoom' }].map(item => (
               <div key={item.key}><label className="text-gray-400 text-xs font-semibold mb-1 block">{item.label}</label><input value={editSettings[item.key] || ''} onChange={e => setEditSettings(prev => ({ ...prev, [item.key]: e.target.value }))} className="input-field" /></div>
             ))}
             <button onClick={saveSettings} disabled={saving} className="btn-primary w-full">{saving ? 'Inahifadhi...' : '💾 Hifadhi Mipangilio'}</button>
