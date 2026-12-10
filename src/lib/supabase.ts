@@ -477,7 +477,7 @@ async function _xhrUpload(
   const uploadDirectFallback = async (): Promise<string> => {
     const storageBase = getSupabaseStorageApiBaseUrl();
     const objectPath = [bucket, ...path.split("/")].map(encodeURIComponent).join("/");
-    const storageUrl = storageBase + "/storage/v1/object/" + objectPath;
+    const storageUrl = storageBase + "/object/" + objectPath;
     const directResult = await new Promise<{ ok: boolean; message?: string }>((resolve) => {
       const xhr = new XMLHttpRequest();
       globalUploadTracker.xhrMap.set(sessionId, xhr);
