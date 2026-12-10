@@ -101,7 +101,8 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
       });
       if (error) throw error;
       if (!data) throw new Error('Ombi halikuhifadhiwa.');
-      setPaymentId(String(data)); setStage('waiting'); setPoll(v => v + 1);\n      if (type === 'deposit') onSuccess?.();
+      setPaymentId(String(data)); setStage('waiting'); setPoll(v => v + 1);
+      if (type === 'deposit') onSuccess?.();
       toast.success('Ombi limetumwa kwa Admin kwa ukaguzi.');
     } catch (e: any) { toast.error(e?.message || 'Imeshindikana kutuma ombi.'); }
     finally { setUploading(false); }
