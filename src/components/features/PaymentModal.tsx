@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadPaymentProof } from '@/lib/supabase';
+import { supabase, uploadPaymentProof, uploadLegacyPaymentProof } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { AppSettings } from '@/types';
 
@@ -88,7 +88,10 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
       if (!requestId) {
         // Compatibility path for legacy OnSpace environments and service
         // purchases, while keeping the same Mobile Money / Bank interface.
-        const screenshotUrl = uploadedProof.publicUrl || supabase.storage.from('transactions').getPublicUrl(proofPath).data.publicUrl;
+        const legacyProof = uploadedProof.bucket === 'transactions'
+          ? uploadedProof
+          : await uploadLegacyPaymentProof(user.id, proof, pct => setUploadPct(pct));
+        const screenshotUrl = legacyProof.publicUrl;
         const { data: tx, error: txError } = await supabase.from('transactions').insert({
           user_id: user.id,
           amount,
