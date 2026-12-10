@@ -12,11 +12,11 @@ import { ArrowLeft, Crown, Briefcase, Check, ChevronRight, X, Wallet, Gift } fro
 import { useEffect } from 'react';
 
 // Balance Payment Confirmation Modal
-function BalancePayModal({ service, userBalance, onClose, onSuccess }: {
-  service: Service; userBalance: number; onClose: () => void; onSuccess: () => void;
+function BalancePayModal({ service, userBalance, settings, onClose, onSuccess }: {
+  service: Service; userBalance: number; settings: AppSettings; onClose: () => void; onSuccess: () => void;
 }) {
   const { user } = useAuth();
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState(false);\n  const [manualPayment, setManualPayment] = useState(false);
   const canAfford = userBalance >= service.price;
 
   async function payWithBalance() {
