@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadFile} from '@/lib/supabase';
+import { supabase, uploadFile, createPaymentProofSignedUrl } from '@/lib/supabase';
 import { UserProfile, Transaction, AppSettings, VipPlan, Service, ContentPost, VideoCategory, LiveOption } from '@/types';
 import { ArrowLeft, Edit3, Trash2, Check, X, Bell, Upload, Play, Plus, Settings, Users, DollarSign, Package, Palette, Image, Video, ArrowUp, ArrowDown, RefreshCw, Volume2, Radio, ArrowDownCircle, Download, StopCircle, UploadCloud, PauseCircle, PlayCircle, Save, Lock } from 'lucide-react';
 import { globalUploadTracker } from '@/lib/supabase';
@@ -454,6 +454,7 @@ export default function Admin() {
   const [tab, setTab] = useState<AdminTab>('members');
   const [members, setMembers] = useState<UserProfile[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [paymentProofPreview, setPaymentProofPreview] = useState('');
   const [withdrawalRequests, setWithdrawalRequests] = useState<any[]>([]);
   const [settings, setSettings] = useState<AppSettings>({});
   const [vipPlans, setVipPlans] = useState<VipPlan[]>([]);
@@ -933,6 +934,7 @@ export default function Admin() {
       if (provider === 'payin' || provider === 'malipopay') {
         throw new Error('Malipo haya yanadhibitiwa na mtoa huduma. Hali yake itasasishwa kupitia uthibitisho wa PayIn.');
       }
+
       if (provider !== 'manual') {
         throw new Error('Muamala huu si ombi la malipo ya mkono.');
       }
@@ -945,6 +947,14 @@ export default function Admin() {
       fetchAll();
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kukataa malipo.');
+    }
+  }
+
+  async function showPaymentProof(path: string) {
+    try {
+      setPaymentProofPreview(await createPaymentProofSignedUrl(path, 600));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Imeshindikana kufungua risiti ya malipo.');
     }
   }
 
@@ -1482,6 +1492,15 @@ export default function Admin() {
         {/* ── TRANSACTIONS ── */}
         {tab === 'transactions' && (
           <div className="space-y-3 mt-2">
+            {paymentProofPreview && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4" onClick={() => setPaymentProofPreview('')}>
+              <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#120d18] p-3" onClick={event => event.stopPropagation()}>
+                <div className="mb-3 flex items-center justify-between">
+                  <p className="text-sm font-bold text-white">Risiti ya malipo</p>
+                  <button onClick={() => setPaymentProofPreview('')} aria-label="Funga risiti" className="rounded-full bg-white/10 p-2 text-white"><X className="h-4 w-4" /></button>
+                </div>
+                <img src={paymentProofPreview} alt="Risiti ya malipo" className="max-h-[75dvh] w-full rounded-xl object-contain" />
+              </div>
+            </div>}
             <div className="flex gap-2 overflow-x-auto pb-1">
               {(['pending', 'all', 'approved', 'rejected'] as const).map(f => (
                 <button key={f} onClick={() => setTxFilter(f)} className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold ${txFilter === f ? 'gradient-pink text-white' : 'bg-[#1a0a1a] text-gray-400'}`}>
@@ -1510,6 +1529,7 @@ export default function Admin() {
                     </span>
                   </div>
                 </div>
+                {tx.proof_path && <button onClick={() => void showPaymentProof(tx.proof_path!)} className="mb-3 w-full rounded-xl border border-pink-400/20 bg-pink-400/[.06] py-2.5 text-xs font-bold text-pink-200">Tazama picha ya risiti</button>}
                 {tx.status === 'pending' && ((tx as any).payment_provider === 'payin' || (tx as any).payment_provider === 'malipopay') ? (
                   <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] p-3 text-xs text-sky-200">Malipo haya yanathibitishwa na PayIn. Mfumo utasasisha hali baada ya kupokea uthibitisho rasmi.</div>
                 ) : tx.status === 'pending' && (tx as any).payment_provider === 'manual' ? (
