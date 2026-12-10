@@ -43,9 +43,9 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
     if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
     if (!proof) return toast.error('Pakia screenshot ya muamala.');
     if (paymentMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName)) return toast.error('Taarifa za akaunti ya benki hazijakamilika. Wasiliana na Admin.');
-    if (paymentMethod === 'mobile' && (!mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika. Wasiliana na Admin.');
+    if (paymentMethod === 'mobile' && (!mobileNetwork || !mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika. Wasiliana na Admin.');
     if (!Number.isFinite(amount) || amount <= 0) return toast.error('Kiasi cha malipo si sahihi.');
-    if (!/^image\//.test(proof.type)) return toast.error('Pakia picha ya screenshot ya muamala.');
+    if (!/^image\/(jpeg|png|webp)$/i.test(proof.type)) return toast.error('Pakia picha ya screenshot ya muamala.');
     if (proof.size > 8 * 1024 * 1024) return toast.error('Picha isizidi 8MB.');
 
     setUploading(true);
@@ -211,7 +211,7 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
             </div> : <div className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-xl p-8 cursor-pointer hover:border-primary transition-colors">
               <Upload className="w-10 h-10 text-primary mb-2" /><span className="text-gray-400 font-semibold">Bonyeza Kupakia Screenshot</span>
             </div>}
-            <input id="manual-payment-proof" type="file" accept="image/*" className="hidden" onChange={e => {
+            <input id="manual-payment-proof" type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => {
               const file = e.target.files?.[0];
               if (!file) return;
               setProof(file);
