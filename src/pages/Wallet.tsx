@@ -28,8 +28,9 @@ function LiveWithdrawModal({ profile, liveBalance, settings, onClose, onSuccess 
     if (profile?.wallet_password && password !== profile.wallet_password) return toast.error('Password ya wallet si sahihi!');
     setLoading(true);
     try {
-      const { error: balanceError } = await supabase.from('user_profiles').update({ live_balance: liveBalance - requested }).eq('id', user!.id).eq('live_balance', liveBalance);
+      const { data: balanceUpdate, error: balanceError } = await supabase.from('user_profiles').update({ live_balance: liveBalance - requested }).eq('id', user!.id).eq('live_balance', liveBalance).select('id').maybeSingle();
       if (balanceError) throw balanceError;
+      if (!balanceUpdate) throw new Error('Salio limebadilika. Onyesha upya Wallet ujaribu tena.');
       const { data: request, error: requestError } = await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, status: 'pending' }).select('id').single();
       if (requestError) {
         await supabase.from('user_profiles').update({ live_balance: liveBalance }).eq('id', user!.id);
@@ -214,8 +215,9 @@ function GiftWithdrawForm({ giftBalance, profile, onClose, onSuccess }: { giftBa
     if (profile?.wallet_password && password !== profile.wallet_password) return toast.error('Password ya wallet si sahihi!');
     setLoading(true);
     try {
-      const { error: balanceError } = await supabase.from('user_profiles').update({ gift_balance: giftBalance - requested }).eq('id', user!.id).eq('gift_balance', giftBalance);
+      const { data: balanceUpdate, error: balanceError } = await supabase.from('user_profiles').update({ gift_balance: giftBalance - requested }).eq('id', user!.id).eq('gift_balance', giftBalance).select('id').maybeSingle();
       if (balanceError) throw balanceError;
+      if (!balanceUpdate) throw new Error('Salio limebadilika. Onyesha upya Wallet ujaribu tena.');
       const { data: request, error: requestError } = await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, status: 'pending' }).select('id').single();
       if (requestError) {
         await supabase.from('user_profiles').update({ gift_balance: giftBalance }).eq('id', user!.id);
@@ -275,8 +277,9 @@ function WithdrawalModal({ profile, settings, onClose, onSuccess }: { profile: a
     if (profile?.wallet_password && password !== profile.wallet_password) return toast.error('Password ya wallet si sahihi!');
     setLoading(true);
     try {
-      const { error: balanceError } = await supabase.from('user_profiles').update({ balance: balance - requested }).eq('id', user!.id).eq('balance', balance);
+      const { data: balanceUpdate, error: balanceError } = await supabase.from('user_profiles').update({ balance: balance - requested }).eq('id', user!.id).eq('balance', balance).select('id').maybeSingle();
       if (balanceError) throw balanceError;
+      if (!balanceUpdate) throw new Error('Salio limebadilika. Onyesha upya Wallet ujaribu tena.');
       const { error: requestError } = await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, status: 'pending' });
       if (requestError) {
         await supabase.from('user_profiles').update({ balance }).eq('id', user!.id);
