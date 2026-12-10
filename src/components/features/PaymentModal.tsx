@@ -31,9 +31,9 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
   const [senderProvider, setSenderProvider] = useState('');
   const [senderReference, setSenderReference] = useState('');
 
-  const mobileNetwork = settings.payment_mobile_network || settings.payment_network || 'TIGOPESA';
-  const mobileNumber = settings.payment_mobile_number || settings.payment_number || '+255655299602';
-  const mobileName = settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI';
+  const mobileNetwork = settings.payment_mobile_network || settings.payment_network || '';
+  const mobileNumber = settings.payment_mobile_number || settings.payment_number || '';
+  const mobileName = settings.payment_mobile_name || settings.payment_name || '';
   const bankName = settings.payment_bank_name || '';
   const bankAccount = settings.payment_bank_account || '';
   const bankAccountName = settings.payment_bank_account_name || '';
@@ -143,14 +143,32 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
         </div>
 
         {step === 'form' && <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setPaymentMethod('mobile')} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
+            <button type="button" onClick={() => setPaymentMethod('bank')} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
+          </div>
           <div className="gradient-card rounded-xl p-4 space-y-2">
-            <p className="text-primary font-bold">Tuma pesa kwenye namba hii:</p>
-            <div className="flex justify-between gap-3"><span className="text-gray-400">Mtandao</span><strong className="text-white">{network}</strong></div>
-            <div className="flex justify-between gap-3"><span className="text-gray-400">Namba</span><strong className="text-white">{number}</strong></div>
-            <div className="flex justify-between gap-3"><span className="text-gray-400">Jina</span><strong className="text-white">{receiverName}</strong></div>
+            <p className="text-primary font-bold">{paymentMethod === 'mobile' ? 'Tuma pesa kwa Mobile Money:' : 'Tuma pesa kwenye akaunti ya benki:'}</p>
+            {paymentMethod === 'mobile' ? <>
+              {mobileNetwork && <div className="flex justify-between gap-3"><span className="text-gray-400">Mtandao</span><strong className="text-white">{mobileNetwork}</strong></div>}
+              {mobileNumber && <div className="flex justify-between gap-3"><span className="text-gray-400">Namba</span><strong className="text-white">{mobileNumber}</strong></div>}
+              {mobileName && <div className="flex justify-between gap-3"><span className="text-gray-400">Jina</span><strong className="text-white">{mobileName}</strong></div>}
+              {(!mobileNetwork || !mobileNumber || !mobileName) && <p className="text-amber-300 text-xs">Taarifa za Mobile Money hazijawekwa na Admin bado.</p>}
+            </> : <>
+              {bankName && <div className="flex justify-between gap-3"><span className="text-gray-400">Benki</span><strong className="text-white">{bankName}</strong></div>}
+              {bankAccount && <div className="flex justify-between gap-3"><span className="text-gray-400">Akaunti</span><strong className="text-white">{bankAccount}</strong></div>}
+              {bankAccountName && <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la Akaunti</span><strong className="text-white">{bankAccountName}</strong></div>}
+              {bankBranch && <div className="flex justify-between gap-3"><span className="text-gray-400">Tawi</span><strong className="text-white">{bankBranch}</strong></div>}
+              {(!bankName || !bankAccount || !bankAccountName) && <p className="text-amber-300 text-xs">Taarifa za benki hazijawekwa na Admin bado.</p>}
+            </>}
             {settings.payment_instructions && <p className="text-gray-300 text-xs pt-2">{settings.payment_instructions}</p>}
           </div>
-          <p className="text-gray-300 text-sm">Baada ya kutuma kiasi kilichoonyeshwa hapo juu, pakia screenshot ya muamala. Admin ataikagua na kuongeza salio au kufungua huduma.</p>
+          <p className="text-gray-300 text-sm">Baada ya kutuma kiasi kilichoonyeshwa hapo juu, pakia screenshot ya muamala. Admin ataikagua na kuthibitisha malipo.</p>
+          <div className="space-y-3">
+            <label className="block"><span className="text-gray-300 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Jina la mtumaji" className="input-field mt-1" /></label>
+            {paymentMethod === 'mobile' && <label className="block"><span className="text-gray-300 text-xs font-semibold">Mtandao uliotumia (kama tofauti)</span><input value={senderProvider} onChange={e => setSenderProvider(e.target.value)} placeholder={mobileNetwork || 'Mtandao'} className="input-field mt-1" /></label>}
+            <label className="block"><span className="text-gray-300 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={senderReference} onChange={e => setSenderReference(e.target.value)} placeholder="Namba ya muamala" className="input-field mt-1" /></label>
+          </div>
           <label className="block">
             <span className="text-gray-300 text-sm font-semibold block mb-2">Screenshot ya Muamala</span>
             {preview ? <div className="relative rounded-xl overflow-hidden border border-primary/40 cursor-pointer" onClick={() => document.getElementById('manual-payment-proof')?.click()}>
