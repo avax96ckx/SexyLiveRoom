@@ -29,6 +29,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const [senderReference, setSenderReference] = useState('');
   const [paymentId, setPaymentId] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
+  const [pollError, setPollError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [poll, setPoll] = useState(0);
 
@@ -69,6 +70,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
 
   async function submitRequest() {
     if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
+    if (!Number.isFinite(amount) || amount < 100) return toast.error('Weka kiasi sahihi. Kiasi cha chini ni TZS 100.');
     if (!receiverNumber || !receiverName || !receiverLabel) return toast.error('Taarifa za kupokea malipo hazijakamilika. Wasiliana na Admin.');
     setSubmitting(true);
     try {
@@ -106,24 +108,35 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
-      const { data, error } = await supabase.from('transactions').select('status,admin_note').eq('id', paymentId).eq('user_id', user.id).maybeSingle();
-      if (cancelled) return;
-      if (!error && data?.status === 'approved') {
-        setStage('approved');
-        await refreshProfile?.();
-        onSuccess?.();
-        return;
+      try {
+        const { data, error } = await supabase.from('transactions').select('status,admin_note').eq('id', paymentId).eq('user_id', user.id).maybeSingle();
+        if (cancelled) return;
+        if (error) {
+          setPollError('Imeshindikana kuangalia hali ya ombi kwa sasa. Mfumo utajaribu tena.');
+        } else if (data?.status === 'approved') {
+          setPollError('');
+          setStage('approved');
+          try { await refreshProfile?.(); } catch (refreshError) { console.error('[PaymentFlow] Profile refresh failed after approval:', refreshError); }
+          onSuccess?.();
+          return;
+        } else if (data?.status === 'rejected') {
+          setPollError('');
+          setRejectionReason(data.admin_note || '');
+          setStage('rejected');
+          return;
+        } else {
+          setPollError('');
+        }
+      } catch (error) {
+        if (cancelled) return;
+        console.error('[PaymentFlow] Payment status check failed:', error);
+        setPollError('Muunganisho umesumbua wakati wa kuangalia hali ya ombi. Mfumo utajaribu tena.');
       }
-      if (!error && data?.status === 'rejected') {
-        setRejectionReason(data.admin_note || '');
-        setStage('rejected');
-        return;
-      }
-      timer = setTimeout(check, 5000);
+      if (!cancelled) timer = setTimeout(check, 5000);
     };
     void check();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [stage, paymentId, user?.id, poll]);
+  }, [stage, paymentId, user?.id, poll, refreshProfile, onSuccess]);
 
   const shell = 'mx-auto w-full max-w-xl overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50';
   const primary = 'flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
@@ -171,7 +184,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           </div>
           <button disabled={submitting} onClick={() => void submitRequest()} className={primary}>{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Inatuma ombi...</> : 'Nimelipa Tayari'}</button><button onClick={() => setStage('sender')} className="w-full text-xs font-bold text-slate-400">← Rudi taarifa za mtumaji</button>
         </>}
-        {stage === 'waiting' && <div className="py-8 text-center"><Clock3 className="mx-auto h-14 w-14 animate-pulse text-amber-300" /><h2 className="mt-4 text-xl font-black">Ombi lako limetumwa!</h2><p className="mt-2 text-sm leading-6 text-slate-300">Tafadhali subiri uthibitisho kutoka kwa Admin. Salio au huduma itawezeshwa baada ya Admin kukagua taarifa zako.</p><p className="mt-3 text-[11px] text-slate-500">Namba ya ombi: {paymentId}</p><button onClick={() => setPoll(v => v + 1)} className="mt-5 rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-slate-300">Angalia hali tena</button></div>}
+        {stage === 'waiting' && <div className="py-8 text-center"><Clock3 className="mx-auto h-14 w-14 animate-pulse text-amber-300" /><h2 className="mt-4 text-xl font-black">Ombi lako limetumwa!</h2><p className="mt-2 text-sm leading-6 text-slate-300">Tafadhali subiri uthibitisho kutoka kwa Admin. Salio au huduma itawezeshwa baada ya Admin kukagua taarifa zako.</p><p className="mt-3 text-[11px] text-slate-500">Namba ya ombi: {paymentId}</p>{pollError && <p role="status" className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs leading-5 text-amber-200">{pollError}</p>}<button onClick={() => { setPollError(''); setPoll(v => v + 1); }} className="mt-5 rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-slate-300">Angalia hali tena</button></div>}
         {stage === 'approved' && <div className="py-8 text-center"><CheckCircle2 className="mx-auto h-16 w-16 text-emerald-300" /><h2 className="mt-4 text-xl font-black">Hongera! Malipo yamekubaliwa</h2><p className="mt-2 text-sm leading-6 text-slate-300">{type === 'deposit' ? 'Salio lako limeongezwa kikamilifu.' : 'Huduma uliyochagua imefunguliwa kikamilifu.'}</p><button onClick={() => { void refreshProfile?.(); onSuccess?.(); onClose(); }} className={primary + ' mt-6'}>Endelea</button></div>}
         {stage === 'rejected' && <div className="py-8 text-center"><AlertCircle className="mx-auto h-16 w-16 text-rose-300" /><h2 className="mt-4 text-xl font-black">Ombi limekataliwa</h2><p className="mt-2 text-sm leading-6 text-slate-300">Samahani, ombi lako la malipo limekataliwa. Tafadhali wasiliana na Admin kwa msaada zaidi.</p>{rejectionReason && <p className="mt-3 rounded-xl bg-rose-400/[.08] p-3 text-xs text-rose-100">Sababu: {rejectionReason}</p>}{contact}<button onClick={onClose} className="mt-5 w-full text-xs font-bold text-slate-400">Funga</button></div>}
       </div>
