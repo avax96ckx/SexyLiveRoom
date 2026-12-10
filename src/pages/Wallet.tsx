@@ -973,6 +973,10 @@ export default function Wallet() {
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [screenshotPreview, setScreenshotPreview] = useState('');
   const [amount, setAmount] = useState('');
+  const [depositMethod, setDepositMethod] = useState<'mobile' | 'bank'>('mobile');
+  const [depositSenderName, setDepositSenderName] = useState('');
+  const [depositSenderProvider, setDepositSenderProvider] = useState('');
+  const [depositSenderReference, setDepositSenderReference] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
   const [depositDone, setDepositDone] = useState(false);
@@ -1027,15 +1031,33 @@ export default function Wallet() {
 
 async function handleDeposit() {
     if (!screenshot) return toast.error('Pakia screenshot ya muamala');
-    if (!amount || parseFloat(amount) <= 0) return toast.error('Andika kiasi cha pesa');
-    if (!user) return;
+    if (!amount || !Number.isFinite(parseFloat(amount)) || parseFloat(amount) <= 0) return toast.error('Andika kiasi sahihi cha pesa');
+    if (!user) return toast.error('Ingia kwenye akaunti kwanza');
+    const mobileNumber = settings.payment_mobile_number || settings.payment_number || '+255655299602';
+    const mobileName = settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI';
+    if (depositMethod === 'mobile' && (!mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika');
+    if (depositMethod === 'bank' && (!settings.payment_bank_name || !settings.payment_bank_account || !settings.payment_bank_account_name)) return toast.error('Taarifa za benki hazijakamilika. Wasiliana na Admin.');
+    if (!/^image\\//.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
     setUploading(true); setUploadPct(0);
     try {
       const { uploadFile } = await import('@/lib/supabase');
       const ext = screenshot.name.split('.').pop() || 'jpg';
       const screenshotUrl = await uploadFile('transactions', `screenshots/${user.id}/${Date.now()}.${ext}`, screenshot, (pct) => setUploadPct(pct));
-      await supabase.from('transactions').insert({ user_id: user.id, amount: parseFloat(amount), type: 'deposit', status: 'pending', screenshot_url: screenshotUrl, description: `Weka pesa - TZS ${parseFloat(amount).toLocaleString()}` });
-      await supabase.from('notifications').insert({ title: '💰 Ombi Jipya la Malipo', user_id: null, message: `${profile?.username} ameomba kuweka TZS ${parseFloat(amount).toLocaleString()}`, type: 'payment_request' });
+      const { error: transactionError } = await supabase.from('transactions').insert({
+        user_id: user.id,
+        amount: parseFloat(amount),
+        type: 'deposit',
+        status: 'pending',
+        screenshot_url: screenshotUrl,
+        payment_method: depositMethod,
+        sender_provider: depositMethod === 'mobile' ? (depositSenderProvider || settings.payment_mobile_network || settings.payment_network || 'Mobile Money') : settings.payment_bank_name,
+        sender_name: depositSenderName.trim() || null,
+        sender_reference: depositSenderReference.trim() || null,
+        description: `Weka pesa - TZS ${parseFloat(amount).toLocaleString()} - ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`,
+      });
+      if (transactionError) throw transactionError;
+      const { error: notificationError } = await supabase.from('notifications').insert({ title: '💰 Ombi Jipya la Malipo', user_id: null, message: `${profile?.username} ameomba kuweka TZS ${parseFloat(amount).toLocaleString()} kupitia ${depositMethod === 'bank' ? 'Bank' : 'Mobile Money'}`, type: 'payment_request' });
+      if (notificationError) console.warn('Payment notification failed:', notificationError.message);
       setDepositDone(true);
       toast.success('Ombi limetumwa! Admin atakagua hivi karibuni.');
     } catch { toast.error('Hitilafu ya kupakia. Angalia muunganisho wako.'); }
@@ -1170,17 +1192,29 @@ async function handleDeposit() {
                 <CheckCircle className="w-20 h-20 text-green-400 mx-auto mb-4" />
                 <h3 className="text-white font-bold text-2xl mb-2">Ombi Limetumwa!</h3>
                 <p className="text-gray-400 mb-6">Admin atakagua na kuthibitisha salio lako hivi karibuni.</p>
-                <button onClick={() => { setDepositDone(false); setScreenshot(null); setScreenshotPreview(''); setAmount(''); fetchData(); }} className="btn-primary w-full">Tuma Ombi Lingine</button>
+                <button onClick={() => { setDepositDone(false); setScreenshot(null); setScreenshotPreview(''); setAmount(''); setDepositSenderName(''); setDepositSenderProvider(''); setDepositSenderReference(''); setDepositMethod('mobile'); fetchData(); }} className="btn-primary w-full">Tuma Ombi Lingine</button>
               </div>
             ) : (
               <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setDepositMethod('mobile')} className={`rounded-xl border p-3 text-sm font-bold ${depositMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
+                  <button type="button" onClick={() => setDepositMethod('bank')} className={`rounded-xl border p-3 text-sm font-bold ${depositMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
+                </div>
                 <div className="gradient-card rounded-2xl p-4">
-                  <p className="text-primary font-bold mb-3">Tuma pesa kwenye:</p>
+                  <p className="text-primary font-bold mb-3">{depositMethod === 'mobile' ? 'Tuma pesa kwa Mobile Money:' : 'Tuma pesa kwenye akaunti ya benki:'}</p>
                   <div className="space-y-2 text-sm">
-                    {[['Mtandao', settings.payment_network || 'TIGOPESA'], ['Namba', settings.payment_number || '+255655299602'], ['Jina', settings.payment_name || 'MONICA MGAJI']].map(([k, v]) => (
-                      <div key={k} className="flex justify-between items-center"><span className="text-gray-400">{k}</span><span className="text-white font-bold">{v}</span></div>
-                    ))}
+                    {(depositMethod === 'mobile'
+                      ? [['Mtandao', settings.payment_mobile_network || settings.payment_network || 'TIGOPESA'], ['Namba', settings.payment_mobile_number || settings.payment_number || '+255655299602'], ['Jina', settings.payment_mobile_name || settings.payment_name || 'MONICA MGAJI']]
+                      : [['Benki', settings.payment_bank_name || ''], ['Akaunti', settings.payment_bank_account || ''], ['Jina la Akaunti', settings.payment_bank_account_name || ''], ['Tawi', settings.payment_bank_branch || '']].filter(([, value]) => Boolean(value))
+                    ).map(([k, v]) => <div key={k} className="flex justify-between items-center gap-3"><span className="text-gray-400">{k}</span><span className="text-white font-bold text-right break-all">{v}</span></div>)}
+                    {depositMethod === 'bank' && (!settings.payment_bank_name || !settings.payment_bank_account || !settings.payment_bank_account_name) && <p className="text-amber-300 text-xs">Taarifa za benki bado hazijawekwa na Admin. Tafadhali wasiliana na msaada.</p>}
+                    {settings.payment_instructions && <p className="text-gray-300 text-xs pt-2">{settings.payment_instructions}</p>}
                   </div>
+                </div>
+                <div className="space-y-3">
+                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={depositSenderName} onChange={e => setDepositSenderName(e.target.value)} placeholder="Jina la mtumaji" className="input-field mt-1" /></label>
+                  {depositMethod === 'mobile' && <label className="block"><span className="text-gray-400 text-xs font-semibold">Mtandao uliotumia (kama tofauti)</span><input value={depositSenderProvider} onChange={e => setDepositSenderProvider(e.target.value)} placeholder={settings.payment_mobile_network || settings.payment_network || 'Mtandao'} className="input-field mt-1" /></label>}
+                  <label className="block"><span className="text-gray-400 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={depositSenderReference} onChange={e => setDepositSenderReference(e.target.value)} placeholder="Namba ya muamala" className="input-field mt-1" /></label>
                 </div>
                 <div>
                   <label className="text-gray-400 text-sm font-semibold mb-1 block">Kiasi cha Pesa</label>
