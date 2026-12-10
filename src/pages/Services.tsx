@@ -235,7 +235,7 @@ export default function Services() {
       void supabase.from('transactions').insert({ user_id: user.id, amount: 0, type: 'admin_service', status: 'approved', plan_name: svc.name, description: 'Huduma ya bure kwa mpangilio wa Admin', payment_provider: 'admin_free' });
       void supabase.from('notifications').insert({ user_id: user.id, title: 'Huduma ya bure imefunguliwa', message: `${svc.name} inapatikana bure kwa sasa.`, type: 'service_unlocked' });
       const link = (svc.action_link || '').trim();
-      if (link) window.open(/^https?:\\/\\//i.test(link) ? link : 'https://' + link, '_blank', 'noopener,noreferrer');
+      if (link) window.open((link.startsWith('http://') || link.startsWith('https://')) ? link : 'https://' + link, '_blank', 'noopener,noreferrer');
       toast.success('Huduma hii inapatikana bure kwa mpangilio wa Admin.');
       return;
     }
