@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
+import AdSlot from '@/components/features/AdSlot';
 import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
@@ -611,6 +612,11 @@ export default function MalayaSection() {
   // - Business: must pay like regular users
   // - Paid post + other users: deduct balance
   function handleViewContact(post: ContentPost) {
+    const accessMode = settings.feature_mode_malaya || 'payment';
+    if (accessMode === 'free' || accessMode === 'ads') {
+      setRevealedContacts(prev => new Set([...prev, post.id]));
+      return;
+    }
     // Free post - anyone can see
     if (post.is_free || !post.price || post.price <= 0) {
       setRevealedContacts(prev => new Set([...prev, post.id]));
@@ -626,6 +632,7 @@ export default function MalayaSection() {
         setGiftMalayaChoiceModal(post);
         return;
       }
+      if (settings.payments_enabled === 'false') { toast.error('Malipo yamesitishwa kwa sasa.'); return; }
       // Business & regular: show balance deduction modal
       setBalanceModal(post);
     });
@@ -706,6 +713,7 @@ export default function MalayaSection() {
 
   return (
     <div className="min-h-screen bg-background pb-4">
+      <AdSlot placement="malaya" />
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate('/', { replace: true })} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">💋 MALAYA</h1>
