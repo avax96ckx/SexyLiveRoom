@@ -660,23 +660,32 @@ export default function Admin() {
   async function fetchAll() {
     const [{ data: m }, { data: t }, { data: s }, { data: v }, { data: sv }, { data: vc }, { data: wr }] = await Promise.all([
       supabase.from('user_profiles').select('*').order('created_at', { ascending: false }),
-      supabase.from('transactions').select('*, user:user_id(username,phone,email)').order('created_at', { ascending: false }).limit(200),
+      supabase.from('transactions').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('app_settings').select('*'),
       supabase.from('vip_plans').select('*').order('display_order'),
       supabase.from('services').select('*').order('display_order').order('created_at', { ascending: false }),
       supabase.from('video_categories').select('*').order('display_order'),
-      supabase.from('withdrawal_requests').select('*, user:user_id(username,phone,email)').order('created_at', { ascending: false }).limit(50),
+      supabase.from('withdrawal_requests').select('*').order('created_at', { ascending: false }).limit(50),
     ]);
     setMembers((m || []) as UserProfile[]);
+    // transactions.user_id references auth.users, not user_profiles; enrich rows by ID
+    // instead of requesting a PostgREST relationship that does not exist.
+    const profilesById: Record<string, any> = {};
+    (m || []).forEach((member: any) => { profilesById[member.id] = member; });
     const transactionsWithProofs = await Promise.all((t || []).map(async (tx: any) => {
-      if (!tx.screenshot_url && tx.proof_path) {
-        const { data } = await supabase.storage.from('payment-proofs').createSignedUrl(tx.proof_path, 3600);
-        return { ...tx, screenshot_url: data?.signedUrl || null };
+      const owner = profilesById[tx.user_id];
+      const withOwner = { ...tx, user: owner ? { username: owner.username, phone: owner.phone, email: owner.email } : null };
+      if (!withOwner.screenshot_url && withOwner.proof_path) {
+        const { data } = await supabase.storage.from('payment-proofs').createSignedUrl(withOwner.proof_path, 3600);
+        return { ...withOwner, screenshot_url: data?.signedUrl || null };
       }
-      return tx;
+      return withOwner;
     }));
     setTransactions(transactionsWithProofs as Transaction[]);
-    setWithdrawalRequests(wr || []);
+    setWithdrawalRequests((wr || []).map((request: any) => {
+      const owner = profilesById[request.user_id];
+      return { ...request, user: owner ? { username: owner.username, phone: owner.phone, email: owner.email } : null };
+    }));
     const sm: AppSettings = {}; s?.forEach((r: any) => { sm[r.key] = r.value; });
     setSettings(sm);
     if (!editSettingsInitialized.current) { setEditSettings({ payment_mobile_network: sm.payment_mobile_network || sm.payment_network || '', payment_mobile_number: sm.payment_mobile_number || sm.payment_number || '', payment_mobile_name: sm.payment_mobile_name || sm.payment_name || '', payment_mobile_networks: sm.payment_mobile_networks || 'Vodacom M-Pesa,Tigo Pesa,Airtel Money,Halopesa', payment_bank_name: sm.payment_bank_name || 'NMB Bank', payment_bank_account: sm.payment_bank_account || '22450004636', payment_bank_account_name: sm.payment_bank_account_name || 'IVANY LAURENTI RICHARD', payment_bank_options: sm.payment_bank_options || 'NMB,CRDB,NBC,Absa,Stanbic,Equity,Exim,DTB', ...sm }); editSettingsInitialized.current = true; }
