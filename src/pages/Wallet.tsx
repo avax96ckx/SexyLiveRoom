@@ -28,9 +28,19 @@ function LiveWithdrawModal({ profile, liveBalance, settings, onClose, onSuccess 
     if (profile?.wallet_password && password !== profile.wallet_password) return toast.error('Password ya wallet si sahihi!');
     setLoading(true);
     try {
-      await supabase.from('user_profiles').update({ live_balance: liveBalance - requested }).eq('id', user!.id);
-      await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, wallet_password: password, status: 'pending' });
-      await supabase.from('transactions').insert({ user_id: user!.id, amount: requested, type: 'withdrawal', status: 'pending', description: `Toa Pesa ya Live → ${network} ${phone}` });
+      const { error: balanceError } = await supabase.from('user_profiles').update({ live_balance: liveBalance - requested }).eq('id', user!.id).eq('live_balance', liveBalance);
+      if (balanceError) throw balanceError;
+      const { data: request, error: requestError } = await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, status: 'pending' }).select('id').single();
+      if (requestError) {
+        await supabase.from('user_profiles').update({ live_balance: liveBalance }).eq('id', user!.id);
+        throw requestError;
+      }
+      const { error: txError } = await supabase.from('transactions').insert({ user_id: user!.id, amount: requested, type: 'withdrawal', status: 'pending', description: `Toa Pesa ya Live → ${network} ${phone}` });
+      if (txError) {
+        await supabase.from('withdrawal_requests').delete().eq('id', request.id);
+        await supabase.from('user_profiles').update({ live_balance: liveBalance }).eq('id', user!.id);
+        throw txError;
+      }
       if (refreshProfile) await refreshProfile();
       toast.success('✅ Ombi la kutoa pesa ya Live limetumwa!');
       onSuccess();
@@ -204,9 +214,19 @@ function GiftWithdrawForm({ giftBalance, profile, onClose, onSuccess }: { giftBa
     if (profile?.wallet_password && password !== profile.wallet_password) return toast.error('Password ya wallet si sahihi!');
     setLoading(true);
     try {
-      await supabase.from('user_profiles').update({ gift_balance: giftBalance - requested }).eq('id', user!.id);
-      await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, wallet_password: password, status: 'pending' });
-      await supabase.from('transactions').insert({ user_id: user!.id, amount: requested, type: 'withdrawal', status: 'pending', description: `Toa Pesa za Zawadi → ${network} ${phone}` });
+      const { error: balanceError } = await supabase.from('user_profiles').update({ gift_balance: giftBalance - requested }).eq('id', user!.id).eq('gift_balance', giftBalance);
+      if (balanceError) throw balanceError;
+      const { data: request, error: requestError } = await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, status: 'pending' }).select('id').single();
+      if (requestError) {
+        await supabase.from('user_profiles').update({ gift_balance: giftBalance }).eq('id', user!.id);
+        throw requestError;
+      }
+      const { error: txError } = await supabase.from('transactions').insert({ user_id: user!.id, amount: requested, type: 'withdrawal', status: 'pending', description: `Toa Pesa za Zawadi → ${network} ${phone}` });
+      if (txError) {
+        await supabase.from('withdrawal_requests').delete().eq('id', request.id);
+        await supabase.from('user_profiles').update({ gift_balance: giftBalance }).eq('id', user!.id);
+        throw txError;
+      }
       await supabase.from('notifications').insert({ title: '💸 Ombi Jipya la Kutoa Pesa (Zawadi)', message: `${profile?.username} ametaka kutoa TZS ${requested.toLocaleString()} kutoka Zawadi kwa ${network} ${phone}`, type: 'withdrawal_request', user_id: null });
       if (refreshProfile) await refreshProfile();
       toast.success('✅ Ombi la kutoa pesa za zawadi limetumwa!');
@@ -255,8 +275,13 @@ function WithdrawalModal({ profile, settings, onClose, onSuccess }: { profile: a
     if (profile?.wallet_password && password !== profile.wallet_password) return toast.error('Password ya wallet si sahihi!');
     setLoading(true);
     try {
-      await supabase.from('user_profiles').update({ balance: balance - requested }).eq('id', user!.id);
-      await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, wallet_password: password, status: 'pending' });
+      const { error: balanceError } = await supabase.from('user_profiles').update({ balance: balance - requested }).eq('id', user!.id).eq('balance', balance);
+      if (balanceError) throw balanceError;
+      const { error: requestError } = await supabase.from('withdrawal_requests').insert({ user_id: user!.id, amount: requested, phone_number: phone, account_name: accountName, network, status: 'pending' });
+      if (requestError) {
+        await supabase.from('user_profiles').update({ balance }).eq('id', user!.id);
+        throw requestError;
+      }
       await supabase.from('notifications').insert({ title: '💸 Ombi Jipya la Kutoa Pesa', message: `${profile?.username} ametaka kutoa TZS ${requested.toLocaleString()} kwa ${network} ${phone}`, type: 'withdrawal_request', user_id: null });
       if (refreshProfile) await refreshProfile();
       toast.success('✅ Ombi limetumwa! Admin atakutumia pesa hivi karibuni.');
