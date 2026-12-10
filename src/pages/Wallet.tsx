@@ -2,9 +2,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadPaymentProof, createPaymentProofSignedUrl } from '@/lib/supabase';
+import { supabase, createPaymentProofSignedUrl } from '@/lib/supabase';
 import { AppSettings, Transaction } from '@/types';
-import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users, Copy } from 'lucide-react';
+import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
 import ManualDepositExperience from '@/components/features/ManualDepositExperience';
@@ -1008,16 +1008,6 @@ export default function Wallet() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [tab, setTab] = useState<'main' | 'deposit' | 'history' | 'gifts' | 'mauzo'>((searchParams.get('tab') as any) || 'main');
-  const [screenshot, setScreenshot] = useState<File | null>(null);
-  const [screenshotPreview, setScreenshotPreview] = useState('');
-  const [amount, setAmount] = useState('');
-  const [depositMethod, setDepositMethod] = useState<'mobile' | 'bank'>('mobile');
-  const [depositSenderName, setDepositSenderName] = useState('');
-  const [depositSenderProvider, setDepositSenderProvider] = useState('');
-  const [depositSenderReference, setDepositSenderReference] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [uploadPct, setUploadPct] = useState(0);
-  const [depositDone, setDepositDone] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(searchParams.get('withdraw') === '1');
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showSendGiftModal, setShowSendGiftModal] = useState(false);
@@ -1086,61 +1076,6 @@ export default function Wallet() {
     setTransactions(transactionsWithProofs as Transaction[]);
     const { data: w } = await supabase.from('withdrawal_requests').select('*').eq('user_id', user!.id).order('created_at', { ascending: false }).limit(10);
     setWithdrawals(w || []);
-  }
-
-async function handleDeposit() {
-    const requestedAmount = Number(amount);
-    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) return toast.error('Weka kiasi sahihi cha pesa');
-    if (!user) return toast.error('Ingia kwenye akaunti kwanza');
-    if (!screenshot) return toast.error('Piga picha au pakia uthibitisho wa muamala');
-    const mobileNumber = settings.payment_mobile_number || settings.payment_number || '';
-    const mobileName = settings.payment_mobile_name || settings.payment_name || '';
-    const bankName = settings.payment_bank_name || 'NMB Bank';
-    const bankAccount = settings.payment_bank_account || '22450004636';
-    const bankAccountName = settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD';
-    if (depositMethod === 'mobile' && (!(settings.payment_mobile_network || settings.payment_network) || !mobileNumber || !mobileName)) {
-      return toast.error('Admin bado hajaweka namba, jina na mtandao wa kupokea Mobile Money.');
-    }
-    if (depositMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName || !depositSenderProvider)) {
-      return toast.error('Chagua benki uliyotumia na hakikisha taarifa za benki zimekamilika.');
-    }
-    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) {
-      return toast.error('Tumia picha ya JPG, PNG, WEBP au HEIC isiyozidi 8MB');
-    }
-
-    setUploading(true);
-    setUploadPct(0);
-    try {
-      const proof = await uploadPaymentProof(user.id, screenshot, pct => setUploadPct(pct));
-      if (proof.bucket !== 'payment-proofs') throw new Error('Hifadhi salama ya uthibitisho haipatikani. Tafadhali jaribu tena baadaye.');
-      const provider = depositMethod === 'mobile'
-        ? (depositSenderProvider || settings.payment_mobile_network || settings.payment_network || 'Mobile Money')
-        : depositSenderProvider;
-      const description = depositMethod === 'bank'
-        ? `Weka salio TZS ${requestedAmount.toLocaleString()} • Bank: ${provider}`
-        : `Weka salio TZS ${requestedAmount.toLocaleString()} • Mobile Money: ${provider}`;
-
-      const { data: created, error: transactionError } = await supabase.rpc('create_manual_payment_request', {
-        p_amount: requestedAmount,
-        p_type: 'deposit',
-        p_plan_name: '',
-        p_description: description,
-        p_proof_path: proof.path,
-        p_payment_method: depositMethod === 'bank' ? 'bank' : 'mobile_money',
-        p_sender_provider: provider,
-        p_sender_name: depositSenderName.trim(),
-        p_sender_reference: depositSenderReference.trim(),
-      });
-      if (transactionError) throw transactionError;
-
-      setDepositDone(true);
-      toast.success('Uthibitisho umetumwa. Subiri Admin akague muamala wako.');
-    } catch (error: any) {
-      console.error('Manual deposit submission failed:', error);
-      toast.error(error?.message || 'Imeshindikana kutuma uthibitisho. Jaribu tena.');
-    } finally {
-      setUploading(false);
-    }
   }
 
   const typeLabel = (type: string) => {
