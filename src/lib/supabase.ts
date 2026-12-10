@@ -581,6 +581,23 @@ export async function uploadPaymentProof(
   }
 }
 
+export async function uploadLegacyPaymentProof(
+  userId: string,
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<{ bucket: string; path: string; publicUrl: string }> {
+  if (!userId) throw new Error("Akaunti haijatambuliwa. Ingia tena.");
+  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
+  const path = `screenshots/${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+  const { data, error } = await supabase.storage.from("transactions").upload(path, file, {
+    cacheControl: "3600", upsert: false, contentType: file.type || "image/jpeg",
+  });
+  if (error) throw error;
+  onProgress?.(100);
+  return { bucket: "transactions", path: data.path, publicUrl: supabase.storage.from("transactions").getPublicUrl(data.path).data.publicUrl };
+}
+
 // ─── File upload (public API) ─────────────────────────────────────────────────
 export async function uploadFile(
   bucket: string,
