@@ -48,6 +48,31 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase migration list --linked
 
+      - name: Repair missing remote migration history
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase migration repair --status reverted --remote \
+            20261208173005 \
+            20261208173022 \
+            20261208173120 \
+            20261208173145 \
+            20261208202830 \
+            20261208230833 \
+            20261209163234 \
+            20261209165244 \
+            20261210090657 \
+            20261210090940 \
+            20261210091213 \
+            20261210091333 \
+            20261210091655 \
+            20261210093021 \
+            20261210162648 \
+            20261210173016 \
+            20261210181408 \
+            20261210193929 \
+            20261210200801
+
       - name: Apply pending migrations to production
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
