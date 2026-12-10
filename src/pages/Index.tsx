@@ -30,6 +30,15 @@ export default function Index() {
   const location = useLocation();
   const { user, profile, requireAuth, showAuthModal, setShowAuthModal } = useAuth();
   const [settings, setSettings] = useState<AppSettings>({});
+  useEffect(() => {
+    const handleSettingsUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, string>>).detail;
+      if (detail) setSettings(prev => ({ ...prev, ...detail }));
+    };
+    window.addEventListener('app-settings-updated', handleSettingsUpdate);
+    return () => window.removeEventListener('app-settings-updated', handleSettingsUpdate);
+  }, []);
+
   const [homeCardsConfig, setHomeCardsConfig] = useState<any[]>([]);
   const [smallCardsConfig, setSmallCardsConfig] = useState<any[]>([]);
   const [boxes, setBoxes] = useState<Record<string, HomeBox[]>>({});
