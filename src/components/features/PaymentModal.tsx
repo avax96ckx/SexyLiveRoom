@@ -139,8 +139,8 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
 
         {step === 'form' && <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => { setPaymentMethod('mobile'); setSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'mobile' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>📱 Mobile Money</button>
-            <button type="button" onClick={() => { setPaymentMethod('bank'); setSenderProvider(''); }} className={`rounded-xl border p-3 text-sm font-bold ${paymentMethod === 'bank' ? 'border-primary bg-primary/15 text-white' : 'border-white/10 bg-white/5 text-gray-400'}`}>🏦 Bank</button>
+            <button type="button" onClick={() => { setPaymentMethod('mobile'); setSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${paymentMethod === 'mobile' ? 'border-pink-400/70 bg-pink-500/15 text-white shadow-lg shadow-pink-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>📱 Mobile Money</button>
+            <button type="button" onClick={() => { setPaymentMethod('bank'); setSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${paymentMethod === 'bank' ? 'border-violet-400/70 bg-violet-500/15 text-white shadow-lg shadow-violet-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>🏦 Bank</button>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-4 shadow-inner shadow-black/20"><div className="mb-3 flex items-center justify-between"><p className="text-sm font-extrabold text-white">{paymentMethod === 'mobile' ? 'Tuma kwa Mobile Money' : 'Tuma kwenda benki'}</p><span className="rounded-full bg-emerald-400/10 px-2 py-1 text-[10px] font-bold text-emerald-300">TAARIFA ZA MPOKEAJI</span></div><div className="space-y-2">
             
@@ -162,7 +162,7 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
           <div className="space-y-3">
             <label className="block"><span className="text-gray-300 text-xs font-semibold">Jina lililotumika kufanya malipo</span><input value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Jina la mtumaji" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
             <label className="block"><span className="text-gray-300 text-xs font-semibold">{paymentMethod === 'mobile' ? 'Chagua mtandao uliotumia' : 'Chagua benki uliyotumia'}</span>
-              <select value={senderProvider} onChange={e => setSenderProvider(e.target.value)} className="input-field mt-1">
+              <select value={senderProvider} onChange={e => setSenderProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10">
                 <option value="">-- Chagua {paymentMethod === 'mobile' ? 'mtandao' : 'benki'} --</option>
                 {(paymentMethod === 'mobile'
                   ? String(settings.payment_mobile_networks || 'Vodacom M-Pesa,Tigo Pesa,Airtel Money,Halopesa').split(',')
@@ -170,7 +170,7 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
                 ).map((item: string) => item.trim()).filter(Boolean).map((item: string) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
-            <label className="block"><span className="text-gray-300 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={senderReference} onChange={e => setSenderReference(e.target.value)} placeholder="Namba ya muamala" className="input-field mt-1" /></label>
+            <label className="block"><span className="text-gray-300 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={senderReference} onChange={e => setSenderReference(e.target.value)} placeholder="Namba ya muamala" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
           </div>
           <div className="space-y-2">
             <span className="text-gray-300 text-sm font-semibold block">Uthibitisho wa Muamala</span>
