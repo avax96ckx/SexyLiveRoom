@@ -15,10 +15,10 @@ const banks = ['NMB', 'CRDB', 'NBC', 'Absa', 'Stanbic', 'Equity', 'Exim', 'DTB']
 function instructions(route: BankRoute, sender: string, destination: string) {
   if (route === 'mobile_to_bank') {
     const code: Record<string, string[]> = {
-      'Vodacom M-Pesa': ['Piga *150*00# kwenye simu yako.', 'Chagua Huduma za Kifedha au Lipa kwa Benki.', 'Chagua kwenda Benki, kisha NMB.', 'Weka namba ya akaunti ya mpokeaji.', 'Weka kiasi sahihi na hakiki jina kabla ya kuthibitisha.'],
-      'Tigo Pesa': ['Piga *150*01#.', 'Chagua huduma za kifedha / benki.', 'Chagua NMB au huduma ya kutuma kwenda benki.', 'Weka namba ya akaunti na kiasi.', 'Hakiki jina la mpokeaji kisha thibitisha.'],
-      'Airtel Money': ['Piga *150*60#.', 'Chagua huduma za benki / tuma kwenda benki.', 'Chagua ${destination}.', 'Weka akaunti, kiasi na PIN yako baada ya kuhakiki taarifa.'],
-      'Halopesa': ['Piga *150*88#.', 'Chagua huduma za kifedha / benki.', 'Chagua NMB kama ipo kwenye orodha.', 'Weka akaunti na kiasi, kisha hakiki kabla ya kuthibitisha.'],
+      'Vodacom M-Pesa': ['Piga *150*00# kwenye simu yako.', 'Chagua Huduma za Kifedha au Lipa kwa Benki.', `Chagua kwenda Benki, kisha ${destination}.`, 'Weka namba ya akaunti ya mpokeaji.', 'Weka kiasi sahihi na hakiki jina kabla ya kuthibitisha.'],
+      'Tigo Pesa': ['Piga *150*01#.', 'Chagua huduma za kifedha / benki.', `Chagua ${destination} au huduma ya kutuma kwenda benki.`, 'Weka namba ya akaunti na kiasi.', 'Hakiki jina la mpokeaji kisha thibitisha.'],
+      'Airtel Money': ['Piga *150*60#.', 'Chagua huduma za benki / tuma kwenda benki.', `Chagua ${destination}.`, 'Weka akaunti, kiasi na PIN yako baada ya kuhakiki taarifa.'],
+      'Halopesa': ['Piga *150*88#.', 'Chagua huduma za kifedha / benki.', `Chagua ${destination} kama ipo kwenye orodha.`, 'Weka akaunti na kiasi, kisha hakiki kabla ya kuthibitisha.'],
     };
     return code[sender] || ['Fungua menyu ya USSD ya mtandao wako.', 'Chagua huduma ya kutuma pesa kwenda benki.', 'Chagua benki lengwa na weka namba ya akaunti.', 'Weka kiasi, hakiki jina la mpokeaji na uthibitishe.'];
   }
