@@ -681,7 +681,7 @@ export async function uploadPaymentProof(
   onProgress?: (pct: number) => void,
 ): Promise<{ bucket: string; path: string; publicUrl: string | null }> {
   if (!userId) throw new Error("Akaunti haijatambuliwa. Ingia tena.");
-  if (!/^image\\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) {
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) {
     throw new Error("Aina ya picha haikubaliki. Tumia JPG, PNG, WEBP au HEIC.");
   }
   if (file.size > 8 * 1024 * 1024) throw new Error("Picha ya uthibitisho isizidi 8MB.");
