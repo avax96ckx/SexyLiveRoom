@@ -937,6 +937,8 @@ export default function Admin() {
   }
 
   async function rejectTx(tx: Transaction) {
+    const reason = window.prompt('Weka sababu ya kukataa malipo (hiari):', 'Uthibitisho wa malipo haujakubalika. Wasiliana na Admin.');
+    if (reason === null) return;
     try {
       const provider = String((tx as any).payment_provider || '');
       if (provider === 'payin' || provider === 'malipopay') {
@@ -947,7 +949,7 @@ export default function Admin() {
       }
       const { error } = await supabase.rpc('reject_manual_payment', {
         p_transaction_id: tx.id,
-        p_admin_note: 'Uthibitisho haujakubaliwa. Wasiliana na Admin.',
+        p_admin_note: reason.trim() || null,
       });
       if (error) throw error;
       toast.success('Ombi limekataliwa.');

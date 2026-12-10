@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadPaymentProof, createPaymentProofSignedUrl } from '@/lib/supabase';
 import { AppSettings, Transaction } from '@/types';
-import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users } from 'lucide-react';
+import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
 
@@ -990,6 +990,15 @@ function MauzaoTab({ userId }: { userId: string }) {
   );
 }
 
+async function copyPaymentDetail(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(label + ' imenakiliwa!');
+  } catch {
+    toast.error('Imeshindikana kunakili. Tafadhali nakili mwenyewe.');
+  }
+}
+
 export default function Wallet() {
   const navigate = useNavigate();
   const { user, profile, refreshProfile } = useAuth();
@@ -1042,9 +1051,18 @@ export default function Wallet() {
     };
     window.addEventListener('app-settings-updated', handleSettingsUpdate);
     window.addEventListener('storage', handleStorage);
+    const settingsChannel = supabase.channel('wallet-payment-settings')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, payload => {
+        const row = (payload.new || payload.old) as { key?: string; value?: string };
+        if (row?.key) {
+          if (payload.eventType === 'DELETE') setSettings(prev => { const next = { ...prev }; delete next[row.key!]; return next; });
+          else if (row.value !== undefined) setSettings(prev => ({ ...prev, [row.key!]: row.value! }));
+        }
+      }).subscribe();
     return () => {
       window.removeEventListener('app-settings-updated', handleSettingsUpdate);
       window.removeEventListener('storage', handleStorage);
+      void supabase.removeChannel(settingsChannel);
     };
   }, []);
 
@@ -1257,6 +1275,10 @@ async function handleDeposit() {
             ) : (
               <div className="space-y-5">
                 <div className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#21132d] to-[#100b18] p-4 shadow-xl shadow-black/20"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-pink-300">Wallet top up</p><h2 className="mt-1 text-xl font-black text-white">Ongeza salio lako</h2><p className="mt-1 text-xs leading-5 text-gray-400">Chagua njia ya malipo, tuma pesa kwenye taarifa zilizo hapa chini na ambatisha risiti.</p></div>
+                <div className="rounded-2xl border border-pink-400/20 bg-pink-500/[0.06] p-4">
+                  <label className="mb-1 block text-sm font-semibold text-gray-200">Kiasi unachotaka kuongeza</label>
+                  <div className="relative"><input type="number" min="1" step="1" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Weka kiasi cha TZS" className="input-field pr-16 text-xl font-bold" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-gray-400">TZS</span></div>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <button type="button" onClick={() => { setDepositMethod('mobile'); setDepositSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${depositMethod === 'mobile' ? 'border-pink-400/70 bg-pink-500/15 text-white shadow-lg shadow-pink-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>📱 Mobile Money</button>
                   <button type="button" onClick={() => { setDepositMethod('bank'); setDepositSenderProvider(''); }} className={`rounded-2xl border p-4 text-sm font-extrabold transition-all ${depositMethod === 'bank' ? 'border-violet-400/70 bg-violet-500/15 text-white shadow-lg shadow-violet-950/30' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:bg-white/[0.07]'}`}>🏦 Bank</button>
@@ -1267,13 +1289,13 @@ async function handleDeposit() {
                     {depositMethod === 'mobile' ? (
                       <>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Mtandao wa kupokea</span><strong className="text-white text-right">{settings.payment_mobile_network || settings.payment_network || 'Admin hajaweka'}</strong></div>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Namba ya kutuma</span><strong className="text-pink-300 text-right text-lg">{settings.payment_mobile_number || settings.payment_number || 'Admin hajaweka'}</strong></div>
+                        <div className="flex items-center justify-between gap-3"><div><span className="block text-gray-400">Namba ya kutuma</span><strong className="text-pink-300 text-lg">{settings.payment_mobile_number || settings.payment_number || 'Admin hajaweka'}</strong></div><button type="button" onClick={() => void copyPaymentDetail(settings.payment_mobile_number || settings.payment_number || '', 'Namba')} disabled={!(settings.payment_mobile_number || settings.payment_number)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"><Copy className="h-3.5 w-3.5" /> Nakili</button></div>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la mpokeaji</span><strong className="text-white text-right">{settings.payment_mobile_name || settings.payment_name || 'Admin hajaweka'}</strong></div>
                       </>
                     ) : (
                       <>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Benki ya kupokea</span><strong className="text-white text-right">{settings.payment_bank_name || 'NMB Bank'}</strong></div>
-                        <div className="flex justify-between gap-3"><span className="text-gray-400">Namba ya akaunti</span><strong className="text-pink-300 text-right text-lg">{settings.payment_bank_account || '22450004636'}</strong></div>
+                        <div className="flex items-center justify-between gap-3"><div><span className="block text-gray-400">Namba ya akaunti</span><strong className="text-pink-300 text-lg">{settings.payment_bank_account || '22450004636'}</strong></div><button type="button" onClick={() => void copyPaymentDetail(settings.payment_bank_account || '22450004636', 'Namba ya akaunti')} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-bold text-white"><Copy className="h-3.5 w-3.5" /> Nakili</button></div>
                         <div className="flex justify-between gap-3"><span className="text-gray-400">Jina la akaunti</span><strong className="text-white text-right">{settings.payment_bank_account_name || 'IVANY LAURENTI RICHARD'}</strong></div>
                         {(settings.payment_bank_branch) && <div className="flex justify-between gap-3"><span className="text-gray-400">Tawi</span><strong className="text-white text-right">{settings.payment_bank_branch}</strong></div>}
                       </>
@@ -1295,10 +1317,6 @@ async function handleDeposit() {
                     </select>
                   </label>
                   <label className="block"><span className="text-gray-400 text-xs font-semibold">Transaction ID / Reference (hiari)</span><input value={depositSenderReference} onChange={e => setDepositSenderReference(e.target.value)} placeholder="Namba ya muamala" className="mt-1 w-full rounded-xl border border-white/10 bg-[#090710] px-3.5 py-3 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-pink-400/60 focus:ring-2 focus:ring-pink-500/10" /></label>
-                </div>
-                <div>
-                  <label className="text-gray-400 text-sm font-semibold mb-1 block">Kiasi cha Pesa</label>
-                  <div className="relative"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Weka kiasi" className="input-field text-xl font-bold pr-16" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
                 </div>
                 <div className="space-y-2">
                   <label className="text-gray-400 text-sm font-semibold block">Uthibitisho wa Muamala</label>
