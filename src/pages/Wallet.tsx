@@ -1052,7 +1052,14 @@ export default function Wallet() {
     const { data: s } = await supabase.from('app_settings').select('*');
     const m: AppSettings = {}; s?.forEach((r: any) => { m[r.key] = r.value; }); setSettings(m);
     const { data: t } = await supabase.from('transactions').select('*').eq('user_id', user!.id).order('created_at', { ascending: false }).limit(40);
-    setTransactions((t || []) as Transaction[]);
+    const transactionsWithProofs = await Promise.all((t || []).map(async (tx: any) => {
+      if (!tx.screenshot_url && tx.proof_path) {
+        const { data } = await supabase.storage.from('payment-proofs').createSignedUrl(tx.proof_path, 3600);
+        return { ...tx, screenshot_url: data?.signedUrl || null };
+      }
+      return tx;
+    }));
+    setTransactions(transactionsWithProofs as Transaction[]);
     const { data: w } = await supabase.from('withdrawal_requests').select('*').eq('user_id', user!.id).order('created_at', { ascending: false }).limit(10);
     setWithdrawals(w || []);
   }
@@ -1063,9 +1070,9 @@ async function handleDeposit() {
     if (!user) return toast.error('Ingia kwenye akaunti kwanza');
     const mobileNumber = settings.payment_mobile_number || settings.payment_number || '';
     const mobileName = settings.payment_mobile_name || settings.payment_name || '';
-    if (depositMethod === 'mobile' && (!mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika');
+    if (depositMethod === 'mobile' && (!(settings.payment_mobile_network || settings.payment_network) || !mobileNumber || !mobileName)) return toast.error('Taarifa za Mobile Money hazijakamilika');
     if (depositMethod === 'bank' && (!settings.payment_bank_name || !settings.payment_bank_account || !settings.payment_bank_account_name)) return toast.error('Taarifa za benki hazijakamilika. Wasiliana na Admin.');
-    if (!/^image\//.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
+    if (!/^image\/(jpeg|png|webp)$/i.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
     setUploading(true); setUploadPct(0);
     try {
       const { uploadFile } = await import('@/lib/supabase');
@@ -1284,7 +1291,7 @@ async function handleDeposit() {
                       <Upload className="w-10 h-10 text-primary mb-2" /><span className="text-gray-400 font-semibold">Bonyeza Kupakia Screenshot</span>
                     </label>
                   )}
-                  <input id="ss-input" type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
+                  <input id="ss-input" type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
                 </div>
                 {uploading && <UploadProgress progress={uploadPct} fileSize={screenshot?.size} fileName={screenshot?.name} />}
                 <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0} className="btn-primary w-full disabled:opacity-50 flex items-center justify-center gap-2">
