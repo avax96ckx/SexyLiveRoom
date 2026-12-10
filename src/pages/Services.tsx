@@ -173,6 +173,15 @@ export default function Services() {
   const navigate = useNavigate();
   const { user, profile, requireAuth, refreshProfile } = useAuth();
   const [settings, setSettings] = useState<AppSettings>({});
+  useEffect(() => {
+    const handleSettingsUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, string>>).detail;
+      if (detail) setSettings(prev => ({ ...prev, ...detail }));
+    };
+    window.addEventListener('app-settings-updated', handleSettingsUpdate);
+    return () => window.removeEventListener('app-settings-updated', handleSettingsUpdate);
+  }, []);
+
   const [vipPlans, setVipPlans] = useState<VipPlan[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [tab, setTab] = useState<'main' | 'vip' | 'business' | 'bluetick' | 'admin_service'>('main');
