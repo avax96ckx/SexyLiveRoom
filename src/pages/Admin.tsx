@@ -1999,7 +1999,7 @@ export default function Admin() {
                 { key: 'tiksexy', label: '🎵 TikSexy', detail: 'Feed na video za TikSexy' },
                 { key: 'services', label: '💎 Huduma / VIP', detail: 'Huduma za ziada na packages' },
               ].map(feature => {
-                const value = editSettings[`feature_mode_${feature.key}`] || 'payment';
+                const value = editSettings[`feature_mode_${feature.key}`] || (feature.key === 'tiksexy' ? 'free' : 'payment');
                 return <div key={feature.key} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                   <div className="mb-2"><p className="text-white font-semibold text-sm">{feature.label}</p><p className="text-gray-500 text-[11px]">{feature.detail}</p></div>
                   <div className="grid grid-cols-3 gap-1.5">
