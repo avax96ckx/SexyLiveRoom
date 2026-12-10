@@ -183,12 +183,8 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
               <button type="button" onClick={() => document.getElementById('manual-payment-proof')?.click()} className="rounded-xl border border-pink-500/30 bg-pink-500/10 p-3 text-sm font-bold text-pink-200"><Upload className="mx-auto mb-1 h-5 w-5" />Pakia picha</button>
               <button type="button" onClick={() => document.getElementById('manual-payment-camera')?.click()} className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 text-sm font-bold text-violet-200">📷 Piga picha</button>
             </div>
-            <input id="manual-payment-proof" type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => {
-              const file = e.target.files?.[0]; if (!file) return; setProof(file); setPreview(URL.createObjectURL(file));
-            }} />
-            <input id="manual-payment-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => {
-              const file = e.target.files?.[0]; if (!file) return; setProof(file); setPreview(URL.createObjectURL(file));
-            }} />
+            <input id="manual-payment-proof" type="file" accept="image/*" className="hidden" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Chagua faili la picha tu.'); setProof(f); setPreview(URL.createObjectURL(f)); }} />
+            <input id="manual-payment-camera" type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (!f) return; if (!f.type.startsWith('image/')) return toast.error('Chagua faili la picha tu.'); setProof(f); setPreview(URL.createObjectURL(f)); }} />
           </div>
           {uploading && <div className="rounded-xl bg-white/5 p-3">
             <div className="flex justify-between text-xs mb-2"><span className="text-gray-300">Inapakia screenshot...</span><span className="text-primary font-bold">{Math.round(uploadPct)}%</span></div>
