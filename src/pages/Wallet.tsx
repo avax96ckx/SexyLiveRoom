@@ -1075,7 +1075,7 @@ async function handleDeposit() {
     if (!/^image\/(jpeg|png|webp)$/i.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) return toast.error('Tumia screenshot ya picha isiyozidi 8MB');
     setUploading(true); setUploadPct(0);
     try {
-      const { uploadPaymentProof } = await import('@/lib/supabase');
+      const { uploadPaymentProof, uploadLegacyPaymentProof } = await import('@/lib/supabase');
       const ext = screenshot.name.split('.').pop() || 'jpg';
       const uploadedProof = await uploadPaymentProof(user.id, screenshot, pct => setUploadPct(pct));
       const proofPath = uploadedProof.path;
@@ -1101,7 +1101,10 @@ async function handleDeposit() {
       }
 
       if (!submitted) {
-        const screenshotUrl = uploadedProof.publicUrl || supabase.storage.from('transactions').getPublicUrl(proofPath).data.publicUrl;
+        const legacyProof = uploadedProof.bucket === 'transactions'
+          ? uploadedProof
+          : await uploadLegacyPaymentProof(user.id, screenshot, pct => setUploadPct(pct));
+        const screenshotUrl = legacyProof.publicUrl;
         const { error: transactionError } = await supabase.from('transactions').insert({
           user_id: user.id,
           amount: parseFloat(amount),
