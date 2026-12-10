@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Building2, CheckCircle2, Copy, Smartphone, X, ShieldCheck, Clock3, AlertCircle, MessageCircle, Inbox, Loader2 } from 'lucide-react';
+import { ArrowRight, Building2, Camera, CheckCircle2, Copy, ImageIcon, Smartphone, X, ShieldCheck, Clock3, AlertCircle, MessageCircle, Inbox, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { supabase, uploadPaymentProof } from '@/lib/supabase';
 import { AppSettings } from '@/types';
 
 type Props = { settings: AppSettings; type: string; amount?: number; planName?: string; onClose: () => void; onSuccess?: () => void };
@@ -21,6 +21,8 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const { user, refreshProfile } = useAuth();
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>(fixedAmount ? 'method' : 'amount');
   const [amountInput, setAmountInput] = useState(fixedAmount ? String(fixedAmount) : '');
   const amount = fixedAmount || Number(amountInput);
@@ -29,11 +31,17 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const [senderName, setSenderName] = useState('');
   const [senderAccount, setSenderAccount] = useState('');
   const [senderReference, setSenderReference] = useState('');
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreview, setProofPreview] = useState('');
   const [paymentId, setPaymentId] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [pollError, setPollError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [poll, setPoll] = useState(0);
+
+  useEffect(() => () => {
+    if (proofPreview) URL.revokeObjectURL(proofPreview);
+  }, [proofPreview]);
 
   const mobileNetwork = String(settings.payment_mobile_network || settings.payment_network || '');
   const mobileNumber = String(settings.payment_mobile_number || settings.payment_number || '');
@@ -70,12 +78,38 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     setStage('pay');
   }
 
+  function selectProof(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) {
+      toast.error('Chagua picha ya JPG, PNG, WEBP au HEIC.');
+      event.currentTarget.value = '';
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Picha ya uthibitisho isizidi 8MB.');
+      event.currentTarget.value = '';
+      return;
+    }
+    setProofFile(file);
+    setProofPreview(URL.createObjectURL(file));
+  }
+
+  function removeProof() {
+    setProofFile(null);
+    setProofPreview('');
+    if (galleryInputRef.current) galleryInputRef.current.value = '';
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+  }
+
   async function submitRequest() {
     if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
     if (!Number.isFinite(amount) || amount < 100) return toast.error('Weka kiasi sahihi. Kiasi cha chini ni TZS 100.');
     if (!receiverNumber || !receiverName || !receiverLabel) return toast.error('Taarifa za kupokea malipo hazijakamilika. Wasiliana na Admin.');
+    if (!proofFile) return toast.error('Pakia picha ya risiti ya malipo kwanza.');
     setSubmitting(true);
     try {
+      const proof = await uploadPaymentProof(user.id, proofFile);
       const description = (planName ? planName + ' • ' : '') +
         (type === 'deposit' ? 'Kuongeza salio' : 'Malipo ya huduma') +
         ' • ' + (method === 'bank' ? 'Bank Transfer' : 'Mobile Money') +
@@ -90,7 +124,8 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
         p_payment_method: method === 'bank' ? 'bank' : 'mobile_money',
         p_sender_provider: senderProvider,
         p_sender_name: senderName.trim(),
-        p_sender_reference: senderReference.trim()
+        p_sender_reference: senderReference.trim(),
+        p_proof_path: proof.path
       });
       if (error) throw error;
       if (!data) throw new Error('Ombi halikuhifadhiwa. Jaribu tena.');
@@ -187,6 +222,8 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           <button onClick={continueSender} className={primary}>Lipa Sasa <ArrowRight className="h-4 w-4" /></button><button onClick={() => setStage('method')} className="w-full text-xs font-bold text-slate-400">← Rudi kuchagua njia</button>
         </>}
         {stage === 'pay' && <><h2 className="text-lg font-black">Maelekezo ya kutuma pesa</h2><p className="text-xs leading-5 text-slate-400">Tafadhali tuma kiasi kilichoonyeshwa kwenda kwenye taarifa hizi.</p>
+          <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="hidden" onChange={selectProof} />
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={selectProof} />
           <div className="space-y-3 rounded-2xl border border-pink-400/20 bg-gradient-to-br from-pink-500/[.08] to-violet-500/[.06] p-4">
             <div className="flex items-center justify-between gap-3"><span className="text-xs text-slate-400">{method === 'mobile' ? 'Mtandao wa kupokea' : 'Benki ya kupokea'}</span><b className="text-sm text-white">{receiverLabel}</b></div>
             <div className="flex items-center justify-between gap-3"><div className="min-w-0"><span className="block text-[11px] text-slate-400">{method === 'mobile' ? 'Namba ya malipo' : 'Namba ya akaunti ya kupokea'}</span><strong className="mt-1 block whitespace-nowrap text-xl font-black tracking-wide text-pink-300 sm:text-2xl">{receiverNumber}</strong></div><button onClick={() => void copy(receiverNumber)} className="shrink-0 rounded-xl border border-pink-300/20 bg-pink-400/10 px-3 py-2 text-xs font-black text-pink-200"><Copy className="inline h-4 w-4" /> Copy</button></div>
@@ -195,7 +232,18 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
             <div className="rounded-xl bg-black/20 p-3 text-sm leading-6 text-slate-200">Tafadhali tuma kiasi cha <strong className="whitespace-nowrap text-pink-300">{money(amount)}</strong> kwenda kwenye {method === 'mobile' ? 'namba' : 'akaunti'} hii, kisha bonyeza kitufe hapa chini.</div>
             {settings.payment_instructions && <p className="text-xs leading-5 text-slate-300">{settings.payment_instructions}</p>}
           </div>
-          <button disabled={submitting} onClick={() => void submitRequest()} className={primary}>{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Inatuma ombi...</> : 'Nimelipa Tayari'}</button><button onClick={() => setStage('sender')} className="w-full text-xs font-bold text-slate-400">← Rudi taarifa za mtumaji</button>
+          <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-4">
+            <div><h3 className="text-sm font-bold text-white">Risiti ya malipo <span className="text-rose-300">*</span></h3><p className="mt-1 text-xs leading-5 text-slate-400">Pakia picha ya uthibitisho kutoka gallery au piga picha ya risiti. JPG, PNG, WEBP au HEIC; hadi 8MB.</p></div>
+            <div className="grid grid-cols-2 gap-3">
+              <button type="button" onClick={() => galleryInputRef.current?.click()} className="flex items-center justify-center gap-2 rounded-xl border border-pink-300/20 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-100"><ImageIcon className="h-4 w-4" /> Chagua picha</button>
+              <button type="button" onClick={() => cameraInputRef.current?.click()} className="flex items-center justify-center gap-2 rounded-xl border border-violet-300/20 bg-violet-400/10 px-3 py-3 text-xs font-bold text-violet-100"><Camera className="h-4 w-4" /> Piga picha</button>
+            </div>
+            {proofPreview && <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black/30">
+              <img src={proofPreview} alt="Muonekano wa risiti ya malipo" className="max-h-64 w-full object-contain" />
+              <button type="button" onClick={removeProof} aria-label="Ondoa risiti" className="absolute right-2 top-2 rounded-full bg-black/70 p-2 text-white"><X className="h-4 w-4" /></button>
+            </div>}
+          </div>
+          <button disabled={submitting || !proofFile} onClick={() => void submitRequest()} className={primary}>{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Inatuma ombi...</> : 'Nimelipa Tayari'}</button><button onClick={() => setStage('sender')} className="w-full text-xs font-bold text-slate-400">← Rudi taarifa za mtumaji</button>
         </>}
         {stage === 'waiting' && <div className="py-8 text-center"><Clock3 className="mx-auto h-14 w-14 animate-pulse text-amber-300" /><h2 className="mt-4 text-xl font-black">Ombi lako limetumwa!</h2><p className="mt-2 text-sm leading-6 text-slate-300">Tafadhali subiri uthibitisho kutoka kwa Admin. Salio au huduma itawezeshwa baada ya Admin kukagua taarifa zako.</p><p className="mt-3 text-[11px] text-slate-500">Namba ya ombi: {paymentId}</p>{pollError && <p role="status" className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs leading-5 text-amber-200">{pollError}</p>}<button onClick={() => { setPollError(''); setPoll(v => v + 1); }} className="mt-5 rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-slate-300">Angalia hali tena</button></div>}
         {stage === 'approved' && <div className="py-8 text-center"><CheckCircle2 className="mx-auto h-16 w-16 text-emerald-300" /><h2 className="mt-4 text-xl font-black">Hongera! Malipo yamekubaliwa</h2><p className="mt-2 text-sm leading-6 text-slate-300">{type === 'deposit' ? 'Salio lako limeongezwa kikamilifu.' : 'Huduma uliyochagua imefunguliwa kikamilifu.'}</p><button onClick={() => { void refreshProfile?.(); onSuccess?.(); onClose(); }} className={primary + ' mt-6'}>Endelea</button></div>}

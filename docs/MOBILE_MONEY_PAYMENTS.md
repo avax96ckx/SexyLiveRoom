@@ -6,12 +6,15 @@ This project has two separate payment paths. Do not mix their webhook or approva
 
 This is the current user-facing flow for bank transfers and manual Mobile Money transfers.
 
-- The user selects Bank or Mobile Money, sees the recipient details, chooses the bank/network used to send, and attaches a receipt from Gallery or Camera.
-- The proof is uploaded to the private `payment-proofs` bucket under the authenticated user's folder.
+- The user selects Bank or Mobile Money, sees the recipient details, enters the sender account, name, provider, and optional transaction reference, then uploads a receipt image.
 - `create_manual_payment_request` creates a pending transaction. The client must not insert a payment transaction directly.
-- Admin reviews the signed proof image and approves/rejects through `approve_manual_payment` or `reject_manual_payment`.
+- Admin reviews the sender details and receipt, then approves/rejects through `approve_manual_payment` or `reject_manual_payment`.
 - Approval locks the transaction row and applies the balance/service change in the same database transaction. Repeated approval cannot credit twice.
-- The proof bucket allows JPG, PNG, WEBP, HEIC and HEIF images up to 8 MB. The bucket is private; do not make it public.
+- Receipts use the private `payment-proofs` bucket and support JPG, PNG, WEBP, HEIC and HEIF up to 8 MB.
+
+### Applying database migrations
+
+The browser app does not apply SQL migrations automatically. Apply repository migrations to the linked Supabase project before deploying the matching app version. To fix `Could not find the function public.create_manual_payment_request(...) in the schema cache` and enable receipt uploads, apply `supabase/migrations/20261210230000_manual_payment_receipt_upload.sql` in the Supabase SQL Editor, or link the project and run `supabase db push`. The migration recreates the RPC with the receipt path, validates that the private image belongs to the signed-in user, grants execution to authenticated users, removes stale overloads, and reloads PostgREST's schema cache.
 
 ### Admin recipient setup
 

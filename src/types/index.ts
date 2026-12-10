@@ -72,6 +72,7 @@ export interface Transaction {
   type: string;
   status: string;
   screenshot_url?: string;
+  proof_path?: string;
   description?: string;
   admin_note?: string;
   plan_name?: string;
