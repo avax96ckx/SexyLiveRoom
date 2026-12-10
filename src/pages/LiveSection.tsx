@@ -8,6 +8,7 @@ import { ArrowLeft, Plus, Phone, X, Upload, Share2, Trash2, Radio, Edit3, Bookma
 import { toast } from 'sonner';
 import PaymentModal from '@/components/features/PaymentModal';
 import UploadProgress from '@/components/features/UploadProgress';
+import AdSlot from '@/components/features/AdSlot';
 import { PlanPickerModal } from '@/pages/Services';
 
 // ─── Online/Offline indicator badge ─────────────────────────────────────────
@@ -284,8 +285,10 @@ export default function LiveSection() {
         }
       };
 
-      if (unlockedLive.has(opt.id) || isVip) { openContact(); return; }
+      const accessMode = settings.feature_mode_live || 'payment';
+      if (unlockedLive.has(opt.id) || isVip || accessMode === 'free' || accessMode === 'ads') { openContact(); return; }
       if (price <= 0) { openContact(); return; }
+      if (settings.payments_enabled === 'false') { toast.error('Malipo yamesitishwa kwa sasa.'); return; }
 
       // Check gift live credits
       const giftLiveCredits = user ? parseInt(localStorage.getItem(`gift_live_credits_${user.id}`) || '0') : 0;
@@ -302,6 +305,7 @@ export default function LiveSection() {
 
   return (
     <div className="min-h-screen bg-background">
+      <AdSlot placement="live" />
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate(-1)} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">🔴 LIVE</h1>
