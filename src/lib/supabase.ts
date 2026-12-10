@@ -673,6 +673,33 @@ async function _xhrUpload(
   return result.data.publicUrl;
 }
 
+// Compress payment receipts before upload to reduce mobile-camera failures.
+// HEIC/HEIF and unsupported browser decoders safely fall back to the original file.
+async function compressPaymentProof(file: File): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || typeof createImageBitmap !== 'function') return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxDimension = 1800;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) { bitmap.close(); return file; }
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'payment-proof';
+    return new File([blob], baseName + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified });
+  } catch (error) {
+    console.warn('[PaymentProof] Image compression skipped; uploading original.', error);
+    return file;
+  }
+}
+
 // Payment screenshots use the same proven upload pipeline as ordinary images/videos.
 // Keep the bucket private; only the stored object path is returned for admin review.
 export async function uploadPaymentProof(
@@ -692,9 +719,12 @@ export async function uploadPaymentProof(
 
   // Reuse uploadFile() so payment proofs follow exactly the same Storage host,
   // auth headers, transport fallback, and upload tracking as normal media.
-  await uploadFile("payment-proofs", path, file, onProgress);
+  const uploadImage = await compressPaymentProof(file);
+  if (uploadImage.size > 8 * 1024 * 1024) throw new Error('Picha ya uthibitisho bado ni kubwa kuliko 8MB baada ya compression. Chagua picha ndogo zaidi.');
+  const uploadPath = uploadImage === file ? path : path.replace(/\.[^.]+$/, '.jpg');
+  await uploadFile('payment-proofs', uploadPath, uploadImage, onProgress);
 
-  return { bucket: "payment-proofs", path, publicUrl: null };
+  return { bucket: "payment-proofs", path: uploadPath, publicUrl: null };
 }
 
 export async function uploadLegacyPaymentProof(
