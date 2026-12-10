@@ -4,9 +4,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { AppSettings, Transaction } from '@/types';
-import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users, Smartphone } from 'lucide-react';
+import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import PaymentModal from '@/components/features/PaymentModal';
+import UploadProgress from '@/components/features/UploadProgress';
 
 // ── Live Balance Modals ────────────────────────────────────────────────────────
 
@@ -970,8 +970,12 @@ export default function Wallet() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [tab, setTab] = useState<'main' | 'deposit' | 'history' | 'gifts' | 'mauzo'>((searchParams.get('tab') as any) || 'main');
-  const [showDepositPayment, setShowDepositPayment] = useState(false);
+  const [screenshot, setScreenshot] = useState<File | null>(null);
+  const [screenshotPreview, setScreenshotPreview] = useState('');
   const [amount, setAmount] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [depositDone, setDepositDone] = useState(false);
   const [showWithdrawModal, setShowWithdrawModal] = useState(searchParams.get('withdraw') === '1');
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [showSendGiftModal, setShowSendGiftModal] = useState(false);
@@ -1021,13 +1025,21 @@ export default function Wallet() {
     setWithdrawals(w || []);
   }
 
-  function handleDeposit() {
-    const requested = Number(amount);
-    if (!Number.isSafeInteger(requested) || requested < 1000 || requested > 5000000) {
-      return toast.error('Weka kiasi kizima kati ya TZS 1,000 na TZS 5,000,000.');
-    }
-    if (!user) return toast.error('Ingia kwenye akaunti kwanza.');
-    setShowDepositPayment(true);
+async function handleDeposit() {
+    if (!screenshot) return toast.error('Pakia screenshot ya muamala');
+    if (!amount || parseFloat(amount) <= 0) return toast.error('Andika kiasi cha pesa');
+    if (!user) return;
+    setUploading(true); setUploadPct(0);
+    try {
+      const { uploadFile } = await import('@/lib/supabase');
+      const ext = screenshot.name.split('.').pop() || 'jpg';
+      const screenshotUrl = await uploadFile('transactions', `screenshots/${user.id}/${Date.now()}.${ext}`, screenshot, (pct) => setUploadPct(pct));
+      await supabase.from('transactions').insert({ user_id: user.id, amount: parseFloat(amount), type: 'deposit', status: 'pending', screenshot_url: screenshotUrl, description: `Weka pesa - TZS ${parseFloat(amount).toLocaleString()}` });
+      await supabase.from('notifications').insert({ title: '💰 Ombi Jipya la Malipo', user_id: null, message: `${profile?.username} ameomba kuweka TZS ${parseFloat(amount).toLocaleString()}`, type: 'payment_request' });
+      setDepositDone(true);
+      toast.success('Ombi limetumwa! Admin atakagua hivi karibuni.');
+    } catch { toast.error('Hitilafu ya kupakia. Angalia muunganisho wako.'); }
+    finally { setUploading(false); }
   }
 
   const typeLabel = (type: string) => {
@@ -1153,20 +1165,47 @@ export default function Wallet() {
         {tab === 'deposit' && (
           <div className="px-4 py-2">
             <button onClick={() => setTab('main')} className="text-primary text-sm mb-4 flex items-center gap-1"><ArrowLeft className="w-4 h-4" /> Rudi</button>
-            <div className="space-y-4">
-              <div className="gradient-card rounded-2xl p-4">
-                <p className="text-primary font-bold mb-2">Weka salio kwa Mobile Money</p>
-                <p className="text-gray-300 text-sm">Chagua kiasi, weka namba yako ya simu, kisha thibitisha ombi la malipo kwenye USSD ya mtandao wako. Salio litaongezwa baada ya uthibitisho rasmi wa malipo.</p>
-                <p className="text-gray-500 text-xs mt-2">Kiasi: TZS 1,000 hadi TZS 5,000,000. PIN yako itaingizwa kwenye menyu ya mtandao wa simu, si ndani ya tovuti.</p>
+            {depositDone ? (
+              <div className="text-center py-10">
+                <CheckCircle className="w-20 h-20 text-green-400 mx-auto mb-4" />
+                <h3 className="text-white font-bold text-2xl mb-2">Ombi Limetumwa!</h3>
+                <p className="text-gray-400 mb-6">Admin atakagua na kuthibitisha salio lako hivi karibuni.</p>
+                <button onClick={() => { setDepositDone(false); setScreenshot(null); setScreenshotPreview(''); setAmount(''); fetchData(); }} className="btn-primary w-full">Tuma Ombi Lingine</button>
               </div>
-              <div>
-                <label className="text-gray-400 text-sm font-semibold mb-1 block">Kiasi cha kuweka (TZS)</label>
-                <input type="number" min="1000" max="5000000" step="1" inputMode="numeric" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Mfano 10000" className="input-field text-xl font-bold" />
+            ) : (
+              <div className="space-y-4">
+                <div className="gradient-card rounded-2xl p-4">
+                  <p className="text-primary font-bold mb-3">Tuma pesa kwenye:</p>
+                  <div className="space-y-2 text-sm">
+                    {[['Mtandao', settings.payment_network || 'TIGOPESA'], ['Namba', settings.payment_number || '+255655299602'], ['Jina', settings.payment_name || 'MONICA MGAJI']].map(([k, v]) => (
+                      <div key={k} className="flex justify-between items-center"><span className="text-gray-400">{k}</span><span className="text-white font-bold">{v}</span></div>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-gray-400 text-sm font-semibold mb-1 block">Kiasi cha Pesa</label>
+                  <div className="relative"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Weka kiasi" className="input-field text-xl font-bold pr-16" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
+                </div>
+                <div>
+                  <label className="text-gray-400 text-sm font-semibold mb-1 block">Screenshot ya Muamala</label>
+                  {screenshotPreview ? (
+                    <div className="relative rounded-xl overflow-hidden border border-primary/40 cursor-pointer" onClick={() => document.getElementById('ss-input')?.click()}>
+                      <img src={screenshotPreview} alt="" className="w-full max-h-52 object-cover" />
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"><p className="text-white font-bold bg-black/60 px-4 py-2 rounded-xl">Bonyeza kubadilisha</p></div>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-xl p-8 cursor-pointer hover:border-primary transition-colors" htmlFor="ss-input">
+                      <Upload className="w-10 h-10 text-primary mb-2" /><span className="text-gray-400 font-semibold">Bonyeza Kupakia Screenshot</span>
+                    </label>
+                  )}
+                  <input id="ss-input" type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
+                </div>
+                {uploading && <UploadProgress progress={uploadPct} fileSize={screenshot?.size} fileName={screenshot?.name} />}
+                <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0} className="btn-primary w-full disabled:opacity-50 flex items-center justify-center gap-2">
+                  <Upload className="w-5 h-5" />{uploading ? `Inapakia ${Math.round(uploadPct)}%...` : 'Tuma Ombi la Malipo'}
+                </button>
               </div>
-              <button onClick={handleDeposit} disabled={!Number.isSafeInteger(Number(amount)) || Number(amount) < 1000 || Number(amount) > 5000000} className="btn-primary w-full disabled:opacity-50 flex items-center justify-center gap-2">
-                <Smartphone className="w-5 h-5" /> Endelea Kulipa kwa Simu
-              </button>
-            </div>
+            )}
           </div>
         )}
 
@@ -1220,21 +1259,6 @@ export default function Wallet() {
         <div className="h-20" />
       </div>
 
-      {showDepositPayment && (
-        <PaymentModal
-          amount={Number(amount)}
-          planName="Weka Salio la Akaunti"
-          type="deposit"
-          settings={settings}
-          onClose={() => setShowDepositPayment(false)}
-          onSuccess={() => {
-            setShowDepositPayment(false);
-            setAmount('');
-            void fetchData();
-            void refreshProfile();
-          }}
-        />
-      )}
       {showGiftWithdrawModal && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-end justify-center" onClick={() => setShowGiftWithdrawModal(false)}>
           <div className="w-full max-w-md bg-[#0d0d0d] border border-[#3d0b3d] rounded-t-3xl p-6 max-h-[90vh] overflow-y-auto slide-up" onClick={e => e.stopPropagation()}>
