@@ -883,45 +883,20 @@ export default function Admin() {
 
   async function approveTx(tx: Transaction) {
     try {
-      if ((tx as any).proof_path || (tx as any).payment_provider === 'manual') {
-        const { error } = await supabase.rpc('approve_manual_payment', {
-          p_transaction_id: tx.id,
-          p_admin_note: null,
-        });
-        if (error) throw error;
-      } else {
-        try {
-          const { error } = await supabase.rpc('approve_transaction', { tx_id: tx.id });
-          if (error) throw error;
-        } catch (legacyError) {
-          // Compatibility for older transactions created before manual proof review.
-          const { data: statusUpdate, error: statusError } = await supabase.from('transactions').update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
-          if (statusError) throw statusError;
-          if (!statusUpdate) throw new Error('Muamala tayari umeshashughulikiwa au haupo pending.');
-          if (tx.type === 'deposit') {
-            const { data: prof, error: profileError } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single();
-            if (profileError) throw profileError;
-            const { error } = await supabase.from('user_profiles').update({ balance: (prof?.balance || 0) + tx.amount }).eq('id', tx.user_id);
-            if (error) throw error;
-          }
-          if (tx.type === 'vip') {
-            const plan = vipPlans.find(p => p.name === tx.plan_name);
-            const exp = new Date(); exp.setDate(exp.getDate() + (plan?.duration_days || 30));
-            const { error } = await supabase.from('user_profiles').update({ is_vip: true, vip_plan: tx.plan_name, vip_expires_at: exp.toISOString(), blue_tick: 'gold' }).eq('id', tx.user_id);
-            if (error) throw error;
-          }
-          if (tx.type === 'business') {
-            const { error } = await supabase.from('user_profiles').update({ is_business: true, blue_tick: 'blue' }).eq('id', tx.user_id);
-            if (error) throw error;
-          }
-          if (tx.type === 'blue_tick') {
-            const { error } = await supabase.from('user_profiles').update({ blue_tick: 'blue' }).eq('id', tx.user_id);
-            if (error) throw error;
-          }
-          await supabase.from('notifications').insert({ user_id: tx.user_id, title: '✅ Malipo Yamekubaliwa!', message: tx.type === 'deposit' ? `TZS ${tx.amount.toLocaleString()} imeongezwa!` : 'Huduma yako imefunguliwa!', type: 'payment_approved' });
-        }
+      const provider = String((tx as any).payment_provider || '');
+      if (provider === 'payin' || provider === 'malipopay') {
+        throw new Error('Malipo haya yanathibitishwa na mtoa huduma moja kwa moja. Subiri uthibitisho wa webhook/PayIn; usiyaidhinishe kwa mkono.');
       }
-      toast.success('✅ Imekubaliwa!');
+      if (!(tx as any).proof_path || provider !== 'manual') {
+        throw new Error('Muamala huu hauna uthibitisho salama wa malipo ya mkono. Omba mtumiaji awasilishe malipo upya.');
+      }
+      const { data, error } = await supabase.rpc('approve_manual_payment', {
+        p_transaction_id: tx.id,
+        p_admin_note: null,
+      });
+      if (error) throw error;
+      if (!data?.ok) throw new Error('Malipo hayajaidhinishwa. Kagua taarifa za muamala.');
+      toast.success(data.already_processed ? 'Muamala ulikuwa umeshathibitishwa.' : 'Malipo yamekubaliwa na salio/huduma imesasishwa.');
       fetchAll();
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.');
@@ -930,31 +905,23 @@ export default function Admin() {
 
   async function rejectTx(tx: Transaction) {
     try {
-      if ((tx as any).proof_path || (tx as any).payment_provider === 'manual') {
-        const { error } = await supabase.rpc('reject_manual_payment', {
-          p_transaction_id: tx.id,
-          p_admin_note: 'Uthibitisho haujakubaliwa. Wasiliana na Admin.',
-        });
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('transactions').update({ status: 'rejected' }).eq('id', tx.id).eq('status', 'pending');
-        if (error) throw error;
-        await supabase.from('notifications').insert({ user_id: tx.user_id, title: '❌ Malipo Yamekataliwa', message: 'Ombi lako limekataliwa. Wasiliana nasi kwa msaada.', type: 'payment_rejected' });
+      const provider = String((tx as any).payment_provider || '');
+      if (provider === 'payin' || provider === 'malipopay') {
+        throw new Error('Malipo haya yanadhibitiwa na mtoa huduma. Hali yake itasasishwa kupitia uthibitisho wa PayIn.');
       }
-      toast.success('Imekataliwa!');
+      if (!(tx as any).proof_path || provider !== 'manual') {
+        throw new Error('Muamala huu hauko kwenye foleni salama ya ukaguzi wa malipo ya mkono.');
+      }
+      const { error } = await supabase.rpc('reject_manual_payment', {
+        p_transaction_id: tx.id,
+        p_admin_note: 'Uthibitisho haujakubaliwa. Wasiliana na Admin.',
+      });
+      if (error) throw error;
+      toast.success('Ombi limekataliwa.');
       fetchAll();
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kukataa malipo.');
     }
-  }
-
-  async function sendNotification() {
-    if (!notifTitle || !notifMsg) return toast.error('Jaza kichwa na ujumbe');
-    if (notifTarget === 'one') {
-      if (!selectedMemberId) return toast.error('Chagua member');
-      await supabase.from('notifications').insert({ title: notifTitle, message: notifMsg, type: 'system', link: notifLink || null, user_id: selectedMemberId });
-    } else { await supabase.from('notifications').insert({ title: notifTitle, message: notifMsg, type: 'system', link: notifLink || null, user_id: null }); }
-    toast.success('Arifa imetumwa!'); setNotifTitle(''); setNotifMsg(''); setNotifLink('');
   }
 
   async function saveSettings() {
