@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadFile } from '@/lib/supabase';
+import { supabase, uploadFile, createPaymentProofSignedUrl } from '@/lib/supabase';
 import { UserProfile, Transaction, AppSettings, VipPlan, Service, ContentPost, VideoCategory, LiveOption } from '@/types';
 import { ArrowLeft, Edit3, Trash2, Check, X, Bell, Upload, Play, Plus, Settings, Users, DollarSign, Package, Palette, Image, Video, ArrowUp, ArrowDown, RefreshCw, Volume2, Radio, ArrowDownCircle, Download, StopCircle, UploadCloud, PauseCircle, PlayCircle, Save, Lock } from 'lucide-react';
 import { globalUploadTracker } from '@/lib/supabase';
@@ -676,8 +676,13 @@ export default function Admin() {
       const owner = profilesById[tx.user_id];
       const withOwner = { ...tx, user: owner ? { username: owner.username, phone: owner.phone, email: owner.email } : null };
       if (!withOwner.screenshot_url && withOwner.proof_path) {
-        const { data } = await supabase.storage.from('payment-proofs').createSignedUrl(withOwner.proof_path, 3600);
-        return { ...withOwner, screenshot_url: data?.signedUrl || null };
+        try {
+          const signedUrl = await createPaymentProofSignedUrl(withOwner.proof_path, 3600);
+          return { ...withOwner, screenshot_url: signedUrl, proof_error: null };
+        } catch (proofError: any) {
+          console.error('[Admin] Could not load payment proof for transaction:', withOwner.id, proofError);
+          return { ...withOwner, screenshot_url: null, proof_error: proofError?.message || 'Picha ya uthibitisho haikupatikana.' };
+        }
       }
       return withOwner;
     }));
@@ -1494,6 +1499,11 @@ export default function Admin() {
                     </span>
                   </div>
                 </div>
+                {(tx as any).proof_error && !tx.screenshot_url && (
+                  <p className="mb-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-xs text-amber-200">
+                    Picha ya uthibitisho haijaweza kupakiwa: {(tx as any).proof_error}
+                  </p>
+                )}
                 {tx.screenshot_url && (
                   <button onClick={() => {
                     const overlay = document.createElement('div'); overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.95);display:flex;align-items:center;justify-content:center;'; overlay.onclick = () => document.body.removeChild(overlay);
