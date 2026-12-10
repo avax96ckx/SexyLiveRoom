@@ -653,7 +653,6 @@ export default function Admin() {
     else if (tab === 'savecodes') { fetchSaveCodes(); }
     else if (tab === 'xcodes') { fetchXCodes(); }
     else if (tab === 'tikposts') { fetchTikPosts(); }
-    else if (tab === 'tikposts') { fetchTikPosts(); }
     else if (tab === 'adminservices') { fetchAdminServices2(); }
   }, [tab]);
 
