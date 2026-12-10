@@ -23,10 +23,8 @@ function BalancePayModal({ service, userBalance, onClose, onSuccess }: {
     if (!user || !canAfford) return;
     setPaying(true);
     try {
-      const { error: balErr } = await supabase.from('user_profiles').update({ balance: userBalance - service.price }).eq('id', user.id);
-      if (balErr) throw balErr;
-      await supabase.from('transactions').insert({ user_id: user.id, amount: service.price, type: 'admin_service', status: 'approved', plan_name: service.name, description: `Huduma: ${service.name}` });
-      await supabase.from('notifications').insert({ user_id: user.id, title: '✅ Huduma Imelipwa!', message: `Umefanikiwa kulipa TZS ${service.price.toLocaleString()} kwa ${service.name}.`, type: 'payment_approved' });
+      const { error: paymentError } = await supabase.rpc('purchase_admin_service_with_wallet', { p_service_id: service.id });
+      if (paymentError) throw paymentError;
       toast.success(`✅ Umelipa TZS ${service.price.toLocaleString()} kwa ${service.name}!`);
       onSuccess(); onClose();
     } catch (err: any) { toast.error('Hitilafu ya malipo: ' + err.message); }
