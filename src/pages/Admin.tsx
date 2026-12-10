@@ -1496,13 +1496,17 @@ export default function Admin() {
                     <p className="text-primary text-xs text-center py-1">Bonyeza kuona kubwa 🔍</p>
                   </button>
                 )}
-                {tx.status === 'pending' && (
+                {tx.status === 'pending' && ((tx as any).payment_provider === 'payin' || (tx as any).payment_provider === 'malipopay') ? (
+                  <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] p-3 text-xs text-sky-200">Malipo haya yanathibitishwa na PayIn. Mfumo utasasisha hali baada ya kupokea uthibitisho rasmi.</div>
+                ) : tx.status === 'pending' && (tx as any).payment_provider === 'manual' && (tx as any).proof_path ? (
                   <div className="flex gap-2">
-                    <button onClick={() => approveTx(tx)} className="flex-1 bg-green-600 text-white font-bold py-2.5 rounded-xl text-sm">✓ Kubali</button>
-                    <button onClick={() => rejectTx(tx)} className="flex-1 bg-red-600 text-white font-bold py-2.5 rounded-xl text-sm">✗ Kataa</button>
-                    <button onClick={() => navigate(`/chat/${tx.user_id}`)} className="px-3 bg-[#1a0a1a] text-primary font-bold py-2.5 rounded-xl text-sm">💬</button>
+                    <button onClick={() => approveTx(tx)} className="flex-1 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-500">✓ Kubali</button>
+                    <button onClick={() => rejectTx(tx)} className="flex-1 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white transition hover:bg-rose-500">✗ Kataa</button>
+                    <button onClick={() => navigate(`/chat/${tx.user_id}`)} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-pink-200">💬</button>
                   </div>
-                )}
+                ) : tx.status === 'pending' ? (
+                  <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3 text-xs text-amber-200">Ombi hili halina uthibitisho salama. Omba mtumiaji atume ombi jipya kupitia mfumo wa malipo.</div>
+                ) : null}
               </div>
             ))}
           </div>
