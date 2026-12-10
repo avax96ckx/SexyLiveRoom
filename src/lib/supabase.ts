@@ -696,25 +696,28 @@ export async function uploadPaymentProof(
   const accessToken = sessionData.session?.access_token;
   if (!accessToken) throw new Error("Ingia tena kabla ya kupakia picha ya malipo.");
 
-  // Resolve Storage from the authenticated session issuer, not VITE_SUPABASE_URL.
-  // In this deployment the private payment bucket belongs to SEXY LIVE ROOM.
+  // Supabase access-token JWTs commonly use iss: "supabase" and carry
+  // the actual project ref in the separate "ref" claim.
   let authProjectRef = "";
   try {
     const payload = accessToken.split(".")[1];
     if (!payload) throw new Error("Token ya akaunti si JWT halali.");
     const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
     const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
-    const issuer = typeof claims.iss === "string" ? claims.iss : "";
-    const issuerHost = new URL(issuer).hostname;
-    authProjectRef = issuerHost.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || "";
+    if (typeof claims.ref === "string") {
+      authProjectRef = claims.ref;
+    } else if (typeof claims.iss === "string" && /^https?:\/\//i.test(claims.iss)) {
+      const issuerHost = new URL(claims.iss).hostname;
+      authProjectRef = issuerHost.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || "";
+    }
   } catch {
-    throw new Error("Imeshindwa kutambua Supabase project ya session. Toka kwenye akaunti kisha ingia tena.");
+    throw new Error("Imeshindwa kusoma utambulisho wa session. Toka kwenye akaunti kisha ingia tena.");
   }
-  if (!authProjectRef) {
-    throw new Error("Session ya akaunti haitoki kwenye Supabase project inayotambulika. Hakiki Vercel environment variables.");
+  if (!authProjectRef || !/^[a-z0-9-]+$/i.test(authProjectRef)) {
+    throw new Error("Session haijabeba project ref inayotambulika. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Vercel.");
   }
   if (authProjectRef !== "yvqxffvlzrtrqcdsgkfj") {
-    throw new Error("Akaunti imeunganishwa na Supabase project tofauti (" + authProjectRef + "). Mfumo wa picha za malipo unahitaji project ya SEXY LIVE ROOM. Rekebisha VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Vercel kisha redeploy.");
+    throw new Error("Akaunti imeunganishwa na Supabase project tofauti (" + authProjectRef + "). Mfumo wa picha za malipo unahitaji project ya SEXY LIVE ROOM. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Vercel kisha redeploy.");
   }
 
   const storageHost = "https://" + authProjectRef + ".supabase.co";
