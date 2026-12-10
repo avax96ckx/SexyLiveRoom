@@ -471,7 +471,72 @@ async function _xhrUpload(
     try { localStorage.setItem(fingerprint, createdUrl); } catch {}
     return createdUrl;
   };
-  if (!uploadUrl) uploadUrl = await createTusSession();
+  // Compatibility fallback: some browser/network combinations block the TUS
+  // session-creation fetch (CORS/preflight), although the normal Storage upload
+  // endpoint remains reachable. Keep TUS as the primary large-file transport.
+  const uploadDirectFallback = async (): Promise<string> => {
+    const storageBase = supabaseUrl.replace(/\\/$/, "");
+    const objectPath = [bucket, ...path.split("/")].map(encodeURIComponent).join("/");
+    const storageUrl = storageBase + "/storage/v1/object/" + objectPath;
+    const directResult = await new Promise<{ ok: boolean; message?: string }>((resolve) => {
+      const xhr = new XMLHttpRequest();
+      globalUploadTracker.xhrMap.set(sessionId, xhr);
+      xhr.open("POST", storageUrl);
+      xhr.setRequestHeader("Authorization", "Bearer " + accessToken);
+      xhr.setRequestHeader("apikey", supabaseAnonKey);
+      xhr.setRequestHeader("Content-Type", contentType);
+      xhr.setRequestHeader("x-upsert", "true");
+      xhr.setRequestHeader("Cache-Control", "3600");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          const pct = Math.round((event.loaded / event.total) * 100);
+          onProgress(pct);
+          globalUploadTracker.updateProgress(sessionId, pct, event.loaded);
+        }
+      };
+      xhr.onload = () => {
+        globalUploadTracker.xhrMap.delete(sessionId);
+        resolve(xhr.status >= 200 && xhr.status < 300
+          ? { ok: true }
+          : { ok: false, message: "HTTP " + xhr.status + ": " + (xhr.responseText || xhr.statusText) });
+      };
+      xhr.onerror = () => {
+        globalUploadTracker.xhrMap.delete(sessionId);
+        resolve({ ok: false, message: "Browser imeshindwa kufikia endpoint ya kawaida ya Storage." });
+      };
+      xhr.onabort = () => {
+        globalUploadTracker.xhrMap.delete(sessionId);
+        resolve({ ok: false, message: "Upload cancelled." });
+      };
+      xhr.send(file);
+    });
+
+    if (!directResult.ok) {
+      // Last compatibility path uses the official Supabase SDK transport.
+      const { error } = await supabase.storage.from(bucket).upload(path, file, {
+        cacheControl: "3600", upsert: true, contentType,
+      });
+      if (error) throw new Error("TUS na direct upload zimeshindwa. " + directResult.message + " SDK: " + error.message);
+    }
+
+    const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(path);
+    onProgress(100);
+    globalUploadTracker.updateProgress(sessionId, 100, file.size);
+    globalUploadTracker.complete(sessionId, urlData.publicUrl);
+    return urlData.publicUrl;
+  };
+
+  if (!uploadUrl) {
+    try {
+      uploadUrl = await createTusSession();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.startsWith("Browser imeshindwa kuifikia Supabase Storage")) throw error;
+      console.warn("[Upload] TUS session creation failed; using standard Storage upload fallback.", error);
+      try { localStorage.removeItem(fingerprint); } catch {}
+      return uploadDirectFallback();
+    }
+  }
 
   const getOffset = async (): Promise<number> => {
     const response = await fetch(uploadUrl!, {
