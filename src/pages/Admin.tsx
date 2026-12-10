@@ -895,8 +895,9 @@ export default function Admin() {
           if (error) throw error;
         } catch (legacyError) {
           // Compatibility for older transactions created before manual proof review.
-          const { error: statusError } = await supabase.from('transactions').update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending');
+          const { data: statusUpdate, error: statusError } = await supabase.from('transactions').update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
           if (statusError) throw statusError;
+          if (!statusUpdate) throw new Error('Muamala tayari umeshashughulikiwa au haupo pending.');
           if (tx.type === 'deposit') {
             const { data: prof, error: profileError } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single();
             if (profileError) throw profileError;
