@@ -1499,7 +1499,7 @@ export default function Admin() {
               ))}
             </div>
             {filteredTx.map(tx => (
-              <div key={tx.id} className={`content-box p-4 ${tx.status === 'pending' ? 'border-yellow-500/40' : tx.status === 'approved' ? 'border-green-500/30' : 'border-red-500/20'}`}>
+              <div key={tx.id} className={`rounded-2xl border p-4 shadow-xl shadow-black/20 ${tx.status === 'pending' ? 'border-amber-400/30 bg-gradient-to-br from-[#211b13] to-[#100d0b]' : tx.status === 'approved' ? 'border-emerald-400/20 bg-gradient-to-br from-[#102019] to-[#0b100d]' : 'border-rose-400/20 bg-gradient-to-br from-[#241317] to-[#100b0d]'}`}>
                 <div className="flex justify-between items-start mb-2">
                   <div className="flex-1">
                     <p className="text-white font-semibold text-sm">{(tx as any).user?.username || 'User'}</p>
