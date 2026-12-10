@@ -1307,19 +1307,20 @@ async function handleDeposit() {
                   <label className="text-gray-400 text-sm font-semibold mb-1 block">Kiasi cha Pesa</label>
                   <div className="relative"><input type="number" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Weka kiasi" className="input-field text-xl font-bold pr-16" /><span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm">TZS</span></div>
                 </div>
-                <div>
-                  <label className="text-gray-400 text-sm font-semibold mb-1 block">Screenshot ya Muamala</label>
-                  {screenshotPreview ? (
-                    <div className="relative rounded-xl overflow-hidden border border-primary/40 cursor-pointer" onClick={() => document.getElementById('ss-input')?.click()}>
-                      <img src={screenshotPreview} alt="" className="w-full max-h-52 object-cover" />
-                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"><p className="text-white font-bold bg-black/60 px-4 py-2 rounded-xl">Bonyeza kubadilisha</p></div>
+                <div className="space-y-2">
+                  <label className="text-gray-400 text-sm font-semibold block">Uthibitisho wa Muamala</label>
+                  {screenshotPreview && (
+                    <div className="relative rounded-xl overflow-hidden border border-primary/40">
+                      <img src={screenshotPreview} alt="Picha ya uthibitisho wa muamala" className="w-full max-h-52 object-contain bg-black/30" />
+                      <button type="button" onClick={() => { setScreenshot(null); setScreenshotPreview(''); }} className="absolute top-2 right-2 rounded-full bg-black/75 px-3 py-1 text-xs font-bold text-white">Ondoa picha ✕</button>
                     </div>
-                  ) : (
-                    <label className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-xl p-8 cursor-pointer hover:border-primary transition-colors" htmlFor="ss-input">
-                      <Upload className="w-10 h-10 text-primary mb-2" /><span className="text-gray-400 font-semibold">Piga picha au chagua Screenshot ya muamala</span>
-                    </label>
                   )}
-                  <input id="ss-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => document.getElementById('ss-input')?.click()} className="rounded-xl border border-pink-500/30 bg-pink-500/10 p-3 text-sm font-bold text-pink-200"><Upload className="mx-auto mb-1 h-5 w-5" />Pakia picha</button>
+                    <button type="button" onClick={() => document.getElementById('ss-camera')?.click()} className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3 text-sm font-bold text-violet-200">📷 Piga picha</button>
+                  </div>
+                  <input id="ss-input" type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
+                  <input id="ss-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (!f) return; setScreenshot(f); setScreenshotPreview(URL.createObjectURL(f)); }} />
                 </div>
                 {uploading && <UploadProgress progress={uploadPct} fileSize={screenshot?.size} fileName={screenshot?.name} />}
                 <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0 || !depositSenderProvider} className="btn-primary w-full disabled:opacity-50 flex items-center justify-center gap-2">
