@@ -548,6 +548,39 @@ async function _xhrUpload(
   return result.data.publicUrl;
 }
 
+// Payment screenshots are small files: use the Storage SDK directly instead
+// of the resumable/TUS uploader. If the newer private bucket has not yet been
+// provisioned on a legacy backend, fall back to the established transactions bucket.
+export async function uploadPaymentProof(
+  userId: string,
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<{ bucket: string; path: string; publicUrl: string | null }> {
+  if (!userId) throw new Error("Akaunti haijatambuliwa. Ingia tena.");
+  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+  const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
+  const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+  const contentType = file.type || "image/jpeg";
+  const upload = async (bucket: string) => {
+    const { data, error } = await supabase.storage.from(bucket).upload(path, file, {
+      cacheControl: "3600", upsert: false, contentType,
+    });
+    if (error) throw error;
+    onProgress?.(100);
+    const publicUrl = bucket === "transactions"
+      ? supabase.storage.from(bucket).getPublicUrl(data.path).data.publicUrl
+      : null;
+    return { bucket, path: data.path, publicUrl };
+  };
+  try {
+    return await upload("payment-proofs");
+  } catch (error: any) {
+    const message = String(error?.message || "");
+    if (!/bucket not found|not found.*bucket|does not exist.*bucket/i.test(message)) throw error;
+    return await upload("transactions");
+  }
+}
+
 // ─── File upload (public API) ─────────────────────────────────────────────────
 export async function uploadFile(
   bucket: string,
