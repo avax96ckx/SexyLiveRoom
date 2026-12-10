@@ -236,14 +236,9 @@ export default function AdminServices() {
     if (!user || !profile) return;
     const price = svc.price || 0;
     if ((profile.balance || 0) < price) { toast.error('Salio halitooshi. Ongeza pesa kwenye Wallet.'); navigate('/wallet'); return; }
-    const { error } = await supabase.from('user_profiles').update({ balance: (profile.balance || 0) - price }).eq('id', user.id);
-    if (error) { toast.error('Hitilafu ya malipo'); return; }
-    await supabase.from('transactions').insert({ user_id: user.id, amount: price, type: 'admin_service', status: 'approved', plan_name: svc.name, description: `Huduma: ${svc.name}` });
-    // Notify admin
-    const { data: adminProf } = await supabase.from('user_profiles').select('id').eq('is_admin', true).limit(1).single();
-    if (adminProf) {
-      await supabase.from('notifications').insert({ user_id: (adminProf as any).id, title: '💰 Huduma Imelipwa!', message: `${profile.username} amelipa TZS ${price.toLocaleString()} kwa huduma: ${svc.name}`, type: 'payment_request' });
-    }
+    const { data: paymentResult, error } = await supabase.rpc('purchase_admin_service_with_wallet', { p_service_id: svc.id });
+    if (error) { toast.error(error.message || 'Hitilafu ya malipo'); return; }
+    if (!paymentResult?.ok) { toast.error('Malipo hayajakamilika. Jaribu tena.'); return; }
     if ((window as any).__authRefreshProfile) (window as any).__authRefreshProfile();
     setPaidSvcIds(prev => new Set([...prev, svc.id]));
     setPayModal(null);
