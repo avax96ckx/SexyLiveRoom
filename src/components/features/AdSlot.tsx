@@ -14,11 +14,17 @@ export default function AdSlot({ placement, className = '' }: { placement: AdPla
 
   useEffect(() => {
     if (!enabled || !client || !slot || !/^ca-pub-\d+$/.test(client)) { setReady(false); return; }
+    setReady(false);
     const scriptId = 'google-adsense-script';
     let script = document.getElementById(scriptId) as HTMLScriptElement | null;
+    if (script && script.dataset.publisherClient !== client) {
+      script.remove();
+      script = null;
+    }
     if (!script) {
       script = document.createElement('script');
       script.id = scriptId;
+      script.dataset.publisherClient = client;
       script.async = true;
       script.crossOrigin = 'anonymous';
       script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`;
