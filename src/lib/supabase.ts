@@ -673,79 +673,27 @@ async function _xhrUpload(
   return result.data.publicUrl;
 }
 
-// Payment screenshots use the private bucket and owner-scoped object path.
-// Never fall back to a public legacy bucket: the review RPC requires this exact bucket.
+// Payment screenshots use the same proven upload pipeline as ordinary images/videos.
+// Keep the bucket private; only the stored object path is returned for admin review.
 export async function uploadPaymentProof(
   userId: string,
   file: File,
   onProgress?: (pct: number) => void,
 ): Promise<{ bucket: string; path: string; publicUrl: string | null }> {
   if (!userId) throw new Error("Akaunti haijatambuliwa. Ingia tena.");
-  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) {
+  if (!/^image\\/(jpeg|png|webp|heic|heif)$/i.test(file.type)) {
     throw new Error("Aina ya picha haikubaliki. Tumia JPG, PNG, WEBP au HEIC.");
   }
   if (file.size > 8 * 1024 * 1024) throw new Error("Picha ya uthibitisho isizidi 8MB.");
+
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
-  // Use the official Supabase SDK against the real project Storage host.
-  // The main app client may use an OnSpace proxy URL, which can return
-  // "bucket not found" even though the bucket exists in the linked Supabase project.
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError) throw new Error("Imeshindikana kuthibitisha akaunti: " + sessionError.message);
-  const accessToken = sessionData.session?.access_token;
-  if (!accessToken) throw new Error("Ingia tena kabla ya kupakia picha ya malipo.");
 
-  // Supabase access-token JWTs commonly use iss: "supabase" and carry
-  // the actual project ref in the separate "ref" claim.
-  let authProjectRef = "";
-  try {
-    const payload = accessToken.split(".")[1];
-    if (!payload) throw new Error("Token ya akaunti si JWT halali.");
-    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=")));
-    if (typeof claims.ref === "string") {
-      authProjectRef = claims.ref;
-    } else if (typeof claims.iss === "string" && /^https?:\/\//i.test(claims.iss)) {
-      const issuerHost = new URL(claims.iss).hostname;
-      authProjectRef = issuerHost.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || "";
-    }
-  } catch {
-    throw new Error("Imeshindwa kusoma utambulisho wa session. Toka kwenye akaunti kisha ingia tena.");
-  }
-  if (!authProjectRef || !/^[a-z0-9-]+$/i.test(authProjectRef)) {
-    throw new Error("Session haijabeba project ref inayotambulika. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Vercel.");
-  }
-  if (authProjectRef !== "yvqxffvlzrtrqcdsgkfj") {
-    throw new Error("Akaunti imeunganishwa na Supabase project tofauti (" + authProjectRef + "). Mfumo wa picha za malipo unahitaji project ya SEXY LIVE ROOM. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Vercel kisha redeploy.");
-  }
+  // Reuse uploadFile() so payment proofs follow exactly the same Storage host,
+  // auth headers, transport fallback, and upload tracking as normal media.
+  await uploadFile("payment-proofs", path, file, onProgress);
 
-  const storageHost = "https://" + authProjectRef + ".supabase.co";
-  const storageClient = createClient(
-    storageHost,
-    supabaseAnonKey,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { Authorization: "Bearer " + accessToken } },
-    },
-  );
-  try {
-    const { error } = await storageClient.storage
-      .from("payment-proofs")
-      .upload(path, file, {
-        upsert: true,
-        contentType: file.type || "application/octet-stream",
-        cacheControl: "3600",
-      });
-    if (error) throw error;
-  } catch (uploadError) {
-    const detail = uploadError instanceof Error ? uploadError.message : String(uploadError);
-    if (/failed to fetch|networkerror|fetch failed/i.test(detail)) {
-      throw new Error("Imeshindikana kufikia Supabase Storage (" + new URL(storageHost).host + "). Hakiki Vercel: VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY lazima ziwe za project yvqxffvlzrtrqcdsgkfj, kisha redeploy. Maelezo: " + detail);
-    }
-    throw new Error("Imeshindikana kupakia picha ya malipo: " + detail);
-  }
-  onProgress?.(100);
   return { bucket: "payment-proofs", path, publicUrl: null };
 }
 
