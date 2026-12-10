@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { supabase, uploadPaymentProof } from '@/lib/supabase';
 import { AppSettings, Transaction } from '@/types';
 import { ArrowLeft, Upload, Play, BookOpen, Send, CheckCircle, ArrowDownCircle, X, Gift, ArrowRightLeft, Users } from 'lucide-react';
 import { toast } from 'sonner';
@@ -1080,15 +1080,15 @@ async function handleDeposit() {
     if (depositMethod === 'bank' && (!bankName || !bankAccount || !bankAccountName || !depositSenderProvider)) {
       return toast.error('Chagua benki uliyotumia na hakikisha taarifa za benki zimekamilika.');
     }
-    if (!/^image\/(jpeg|png|webp)$/i.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) {
-      return toast.error('Tumia picha ya JPG, PNG au WEBP isiyozidi 8MB');
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(screenshot.type) || screenshot.size > 8 * 1024 * 1024) {
+      return toast.error('Tumia picha ya JPG, PNG, WEBP au HEIC isiyozidi 8MB');
     }
 
     setUploading(true);
     setUploadPct(0);
     try {
-      const { uploadLegacyPaymentProof } = await import('@/lib/supabase');
-      const proof = await uploadLegacyPaymentProof(user.id, screenshot, pct => setUploadPct(pct));
+      const proof = await uploadPaymentProof(user.id, screenshot, pct => setUploadPct(pct));
+      if (proof.bucket !== 'payment-proofs') throw new Error('Hifadhi salama ya uthibitisho haipatikani. Tafadhali jaribu tena baadaye.');
       const provider = depositMethod === 'mobile'
         ? (depositSenderProvider || settings.payment_mobile_network || settings.payment_network || 'Mobile Money')
         : depositSenderProvider;
@@ -1096,31 +1096,18 @@ async function handleDeposit() {
         ? `Weka salio TZS ${requestedAmount.toLocaleString()} • Bank: ${provider}`
         : `Weka salio TZS ${requestedAmount.toLocaleString()} • Mobile Money: ${provider}`;
 
-      const { data: created, error: transactionError } = await supabase
-        .from('transactions')
-        .insert({
-          user_id: user.id,
-          amount: requestedAmount,
-          type: 'deposit',
-          status: 'pending',
-          screenshot_url: proof.publicUrl,
-          payment_method: depositMethod === 'bank' ? 'bank' : 'mobile_money',
-          sender_provider: provider,
-          sender_name: depositSenderName.trim() || null,
-          sender_reference: depositSenderReference.trim() || null,
-          description,
-        })
-        .select('id')
-        .single();
-      if (transactionError) throw transactionError;
-
-      const { error: notificationError } = await supabase.from('notifications').insert({
-        title: '💰 Ombi Jipya la Kuongeza Salio',
-        user_id: null,
-        message: `${profile?.username || 'Mtumiaji'} ameomba kuongeza TZS ${requestedAmount.toLocaleString()} kupitia ${provider}. Ombi #${created.id}`,
-        type: 'payment_request',
+      const { data: created, error: transactionError } = await supabase.rpc('create_manual_payment_request', {
+        p_amount: requestedAmount,
+        p_type: 'deposit',
+        p_plan_name: '',
+        p_description: description,
+        p_proof_path: proof.path,
+        p_payment_method: depositMethod === 'bank' ? 'bank' : 'mobile_money',
+        p_sender_provider: provider,
+        p_sender_name: depositSenderName.trim(),
+        p_sender_reference: depositSenderReference.trim(),
       });
-      if (notificationError) console.warn('Payment notification failed:', notificationError.message);
+      if (transactionError) throw transactionError;
 
       setDepositDone(true);
       toast.success('Uthibitisho umetumwa. Subiri Admin akague muamala wako.');
