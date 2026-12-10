@@ -658,7 +658,7 @@ export default function Admin() {
   }, [tab]);
 
   async function fetchAll() {
-    const [{ data: m }, { data: t }, { data: s }, { data: v }, { data: sv }, { data: vc }, { data: wr }] = await Promise.all([
+    const [membersResult, transactionsResult, settingsResult, vipResult, servicesResult, categoriesResult, withdrawalsResult] = await Promise.all([
       supabase.from('user_profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('transactions').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('app_settings').select('*'),
@@ -667,7 +667,26 @@ export default function Admin() {
       supabase.from('video_categories').select('*').order('display_order'),
       supabase.from('withdrawal_requests').select('*').order('created_at', { ascending: false }).limit(50),
     ]);
-    setMembers((m || []) as UserProfile[]);
+    const m = membersResult.data || [];
+    const t = transactionsResult.data || [];
+    const s = settingsResult.data || [];
+    const v = vipResult.data || [];
+    const sv = servicesResult.data || [];
+    const vc = categoriesResult.data || [];
+    const wr = withdrawalsResult.data || [];
+
+    // Do not silently render an empty Admin payment queue when a query failed.
+    if (membersResult.error) console.error('[Admin] Could not load user profiles:', membersResult.error);
+    if (transactionsResult.error) {
+      console.error('[Admin] Could not load transactions:', transactionsResult.error);
+      toast.error('Imeshindikana kupakia maombi ya malipo: ' + transactionsResult.error.message);
+    }
+    if (settingsResult.error) {
+      console.error('[Admin] Could not load payment settings:', settingsResult.error);
+      toast.error('Imeshindikana kupakia mipangilio ya malipo: ' + settingsResult.error.message);
+    }
+    if (withdrawalsResult.error) console.error('[Admin] Could not load withdrawal requests:', withdrawalsResult.error);
+    setMembers(m as UserProfile[]);
     // transactions.user_id references auth.users, not user_profiles; enrich rows by ID
     // instead of requesting a PostgREST relationship that does not exist.
     const profilesById: Record<string, any> = {};
