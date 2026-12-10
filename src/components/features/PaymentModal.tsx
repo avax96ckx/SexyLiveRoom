@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, Copy, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +21,8 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
   const [senderName, setSenderName] = useState('');
   const [senderReference, setSenderReference] = useState('');
   const [proof, setProof] = useState<File | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>('choose');
   const [paymentId, setPaymentId] = useState('');
   const [message, setMessage] = useState('');
@@ -164,12 +166,26 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
             <p className="text-white font-semibold text-sm">Baada ya kutuma pesa, tuma uthibitisho:</p>
             <input value={senderName} onChange={e => setSenderName(e.target.value)} placeholder="Jina lililoonekana kwenye muamala (hiari)" className="input-field" />
             <input value={senderReference} onChange={e => setSenderReference(e.target.value)} placeholder="Namba ya muamala / Transaction ID (hiari)" className="input-field" />
-            <label className="block rounded-xl border border-dashed border-primary/40 bg-white/5 p-4 text-center cursor-pointer">
-              <Upload className="w-6 h-6 text-primary mx-auto mb-2" />
-              <span className="text-white text-sm font-semibold block">{proof ? proof.name : 'Pakia picha ya risiti / screenshot'}</span>
-              <span className="text-gray-500 text-xs">JPG, PNG au WEBP • hadi 8MB</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="hidden" onChange={e => setProof(e.target.files?.[0] || null)} />
-            </label>
+            <div className="space-y-3">
+              <p className="text-white text-sm font-semibold">Chagua namna ya kuweka screenshot / risiti</p>
+              <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => setProof(e.target.files?.[0] || null)} />
+              <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => setProof(e.target.files?.[0] || null)} />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button type="button" onClick={() => galleryInputRef.current?.click()} className="rounded-xl border border-primary/40 bg-primary/10 p-4 flex items-center gap-3 text-left hover:bg-primary/20 transition-colors">
+                  <span className="w-11 h-11 rounded-xl bg-primary/20 flex items-center justify-center"><Upload className="w-5 h-5 text-primary" /></span>
+                  <span><strong className="block text-white text-sm">Chagua kutoka Gallery</strong><small className="text-gray-400">Screenshot au picha iliyopo kwenye simu</small></span>
+                </button>
+                <button type="button" onClick={() => cameraInputRef.current?.click()} className="rounded-xl border border-white/15 bg-white/5 p-4 flex items-center gap-3 text-left hover:bg-white/10 transition-colors">
+                  <span className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center"><Smartphone className="w-5 h-5 text-white" /></span>
+                  <span><strong className="block text-white text-sm">Piga picha kwa Camera</strong><small className="text-gray-400">Piga picha mpya ya risiti</small></span>
+                </button>
+              </div>
+              {proof && <div className="rounded-xl border border-green-500/30 bg-green-500/10 p-3 flex items-center justify-between gap-3">
+                <span className="text-green-200 text-sm truncate">Imechaguliwa: {proof.name}</span>
+                <button type="button" onClick={() => { setProof(null); if (galleryInputRef.current) galleryInputRef.current.value = ''; if (cameraInputRef.current) cameraInputRef.current.value = ''; }} className="text-red-300 text-xs shrink-0">Ondoa</button>
+              </div>}
+              <span className="text-gray-500 text-xs block text-center">JPG, PNG au WEBP • hadi 8MB</span>
+            </div>
             <button onClick={submitProof} disabled={submitting || !proof || !receiverReady} className="btn-primary w-full disabled:opacity-50">
               {submitting ? <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Inatuma...</span> : '✓ Tayari Nimetuma Pesa — Thibitisha'}
             </button>
