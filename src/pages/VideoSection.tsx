@@ -398,6 +398,15 @@ export default function VideoSection() {
   const [selectedCat, setSelectedCat] = useState<VideoCategory | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [settings, setSettings] = useState<any>({});
+  useEffect(() => {
+    const handleSettingsUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, string>>).detail;
+      if (detail) setSettings(prev => ({ ...prev, ...detail }));
+    };
+    window.addEventListener('app-settings-updated', handleSettingsUpdate);
+    return () => window.removeEventListener('app-settings-updated', handleSettingsUpdate);
+  }, []);
+
   const [uploadData, setUploadData] = useState({ title: '', section: '', price: '0', is_free: true, show_in_tiksexy: true });
   const [files, setFiles] = useState<File[]>([]);
   const [thumbnail, setThumbnail] = useState<File | null>(null);
