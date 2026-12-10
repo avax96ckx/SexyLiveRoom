@@ -683,9 +683,23 @@ export async function uploadPaymentProof(
   const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const safeExt = /^[a-z0-9]+$/.test(ext) ? ext : "jpg";
   const path = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
-  // Payment screenshots are small files: use the official Supabase SDK
-  // directly, just like the simple upload flow. No TUS, XHR fallback or queue.
-  const { error } = await supabase.storage
+  // Use the official Supabase SDK against the real project Storage host.
+  // The main app client may use an OnSpace proxy URL, which can return
+  // "bucket not found" even though the bucket exists in the linked Supabase project.
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw new Error("Imeshindikana kuthibitisha akaunti: " + sessionError.message);
+  const accessToken = sessionData.session?.access_token;
+  if (!accessToken) throw new Error("Ingia tena kabla ya kupakia picha ya malipo.");
+
+  const storageClient = createClient(
+    "https://" + getSupabaseProjectRef() + ".supabase.co",
+    supabaseAnonKey,
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: "Bearer " + accessToken } },
+    },
+  );
+  const { error } = await storageClient.storage
     .from("payment-proofs")
     .upload(path, file, {
       upsert: true,
