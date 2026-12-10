@@ -1323,7 +1323,7 @@ async function handleDeposit() {
                 </div>
                 {uploading && <UploadProgress progress={uploadPct} fileSize={screenshot?.size} fileName={screenshot?.name} />}
                 <button onClick={handleDeposit} disabled={uploading || !screenshot || !amount || parseFloat(amount) <= 0 || !depositSenderProvider} className="btn-primary w-full disabled:opacity-50 flex items-center justify-center gap-2">
-                  <Upload className="w-5 h-5" />{uploading ? `Inapakia ${Math.round(uploadPct)}%...` : 'Tuma Ombi la Malipo'}
+                  <Upload className="w-5 h-5" />{uploading ? `Inapakia ${Math.round(uploadPct)}%...` : 'Tayari Nimetuma Pesa • Thibitisha'}
                 </button>
               </div>
             )}
