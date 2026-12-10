@@ -679,7 +679,7 @@ export default function Admin() {
     setWithdrawalRequests(wr || []);
     const sm: AppSettings = {}; s?.forEach((r: any) => { sm[r.key] = r.value; });
     setSettings(sm);
-    if (!editSettingsInitialized.current) { setEditSettings({ payment_mobile_network: sm.payment_mobile_network || sm.payment_network || '', payment_mobile_number: sm.payment_mobile_number || sm.payment_number || '', payment_mobile_name: sm.payment_mobile_name || sm.payment_name || '', payment_bank_name: sm.payment_bank_name || '', payment_bank_account: sm.payment_bank_account || '', payment_bank_account_name: sm.payment_bank_account_name || '', ...sm }); editSettingsInitialized.current = true; }
+    if (!editSettingsInitialized.current) { setEditSettings({ payment_mobile_network: sm.payment_mobile_network || sm.payment_network || '', payment_mobile_number: sm.payment_mobile_number || sm.payment_number || '', payment_mobile_name: sm.payment_mobile_name || sm.payment_name || '', payment_mobile_networks: sm.payment_mobile_networks || 'Vodacom M-Pesa,Tigo Pesa,Airtel Money,Halopesa', payment_bank_name: sm.payment_bank_name || 'NMB Bank', payment_bank_account: sm.payment_bank_account || '22450004636', payment_bank_account_name: sm.payment_bank_account_name || 'IVANY LAURENTI RICHARD', payment_bank_options: sm.payment_bank_options || 'NMB,CRDB,NBC,Absa,Stanbic,Equity,Exim,DTB', ...sm }); editSettingsInitialized.current = true; }
     else if (!userIsEditing.current) {
       setEditSettings(prev => {
         const merged = { ...sm };
