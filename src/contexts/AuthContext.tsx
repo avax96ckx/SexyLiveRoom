@@ -108,18 +108,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
-  async function refreshProfile() {
+  const refreshProfile = useCallback(async () => {
     if (user) {
       const p = await fetchAndSetProfile(user.id, user);
       return p;
     }
-  }
+  }, [user, fetchAndSetProfile]);
 
   // Expose refreshProfile globally so other pages can trigger balance refresh
   useEffect(() => {
     (window as any).__authRefreshProfile = refreshProfile;
     return () => { delete (window as any).__authRefreshProfile; };
-  }, [user, fetchAndSetProfile]);
+  }, [refreshProfile]);
 
   function login(u: User, p: UserProfile) {
     console.log('AuthContext login:', u.email);

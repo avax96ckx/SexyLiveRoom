@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Building2, CheckCircle2, Copy, Smartphone, X, ShieldCheck, Clock3, AlertCircle, MessageCircle, Inbox, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
@@ -19,6 +19,8 @@ const optionsFrom = (value: unknown, fallback: string[]) => {
 
 export default function PaymentFlow({ settings, type, amount: fixedAmount, planName = '', onClose, onSuccess }: Props) {
   const { user, refreshProfile } = useAuth();
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
   const [stage, setStage] = useState<Stage>(fixedAmount ? 'method' : 'amount');
   const [amountInput, setAmountInput] = useState(fixedAmount ? String(fixedAmount) : '');
   const amount = fixedAmount || Number(amountInput);
@@ -117,7 +119,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           setPollError('');
           setStage('approved');
           try { await refreshProfile?.(); } catch (refreshError) { console.error('[PaymentFlow] Profile refresh failed after approval:', refreshError); }
-          onSuccess?.();
+          onSuccessRef.current?.();
           return;
         } else if (data?.status === 'rejected') {
           setPollError('');
@@ -136,7 +138,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     };
     void check();
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [stage, paymentId, user?.id, poll, refreshProfile, onSuccess]);
+  }, [stage, paymentId, user?.id, poll, refreshProfile]);
 
   const shell = 'mx-auto w-full max-w-xl overflow-hidden rounded-[28px] border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50';
   const primary = 'flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-600 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-950/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
