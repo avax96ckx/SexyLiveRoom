@@ -764,7 +764,7 @@ export default function TikSexy() {
       )}
 
       {/* Content */}
-      {((activeTab === 'home' && (settings.feature_mode_tiksexy || 'free') === 'ads') || activeTab === 'live') && !showGoLive && <AdSlot placement="tiksexy" />}
+      {activeTab !== 'upload' && (settings.feature_mode_tiksexy || 'free') === 'ads' && !showGoLive && <AdSlot placement="tiksexy" />}
       <div className={`${isFullscreen && !showGoLive ? 'flex-1 relative' : 'flex-1 flex flex-col'}`}
         style={isFullscreen && !showGoLive ? { display: 'flex', flexDirection: 'column' } : {}}>
         {renderContent()}
