@@ -1,6 +1,8 @@
 -- Manual payments without screenshot uploads: payer details are recorded and reviewed by Admin.
 alter table public.transactions add column if not exists sender_account text;
 
+drop function if exists public.create_manual_payment_request(numeric,text,text,text,text,text,text,text,text);
+
 create or replace function public.create_manual_payment_request(
  p_amount numeric,
  p_type text,
@@ -127,3 +129,5 @@ end;
 $$;
 revoke all on function public.reject_manual_payment(uuid,text) from public,anon;
 grant execute on function public.reject_manual_payment(uuid,text) to authenticated;
+
+notify pgrst, 'reload schema';
