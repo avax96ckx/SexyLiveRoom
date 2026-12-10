@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadFile, createPaymentProofSignedUrl } from '@/lib/supabase';
+import { supabase, uploadFile} from '@/lib/supabase';
 import { UserProfile, Transaction, AppSettings, VipPlan, Service, ContentPost, VideoCategory, LiveOption } from '@/types';
 import { ArrowLeft, Edit3, Trash2, Check, X, Bell, Upload, Play, Plus, Settings, Users, DollarSign, Package, Palette, Image, Video, ArrowUp, ArrowDown, RefreshCw, Volume2, Radio, ArrowDownCircle, Download, StopCircle, UploadCloud, PauseCircle, PlayCircle, Save, Lock } from 'lucide-react';
 import { globalUploadTracker } from '@/lib/supabase';
@@ -691,21 +691,11 @@ export default function Admin() {
     // instead of requesting a PostgREST relationship that does not exist.
     const profilesById: Record<string, any> = {};
     (m || []).forEach((member: any) => { profilesById[member.id] = member; });
-    const transactionsWithProofs = await Promise.all((t || []).map(async (tx: any) => {
+    const transactionsWithOwners = (t || []).map((tx: any) => {
       const owner = profilesById[tx.user_id];
-      const withOwner = { ...tx, user: owner ? { username: owner.username, phone: owner.phone, email: owner.email } : null };
-      if (!withOwner.screenshot_url && withOwner.proof_path) {
-        try {
-          const signedUrl = await createPaymentProofSignedUrl(withOwner.proof_path, 3600);
-          return { ...withOwner, screenshot_url: signedUrl, proof_error: null };
-        } catch (proofError: any) {
-          console.error('[Admin] Could not load payment proof for transaction:', withOwner.id, proofError);
-          return { ...withOwner, screenshot_url: null, proof_error: proofError?.message || 'Picha ya uthibitisho haikupatikana.' };
-        }
-      }
-      return withOwner;
-    }));
-    setTransactions(transactionsWithProofs as Transaction[]);
+      return { ...tx, user: owner ? { username: owner.username, phone: owner.phone, email: owner.email } : null };
+    });
+    setTransactions(transactionsWithOwners as Transaction[]);
     setWithdrawalRequests((wr || []).map((request: any) => {
       const owner = profilesById[request.user_id];
       return { ...request, user: owner ? { username: owner.username, phone: owner.phone, email: owner.email } : null };
@@ -920,7 +910,7 @@ export default function Admin() {
       if (provider === 'payin' || provider === 'malipopay') {
         throw new Error('Malipo haya yanathibitishwa na mtoa huduma moja kwa moja. Subiri uthibitisho wa webhook/PayIn; usiyaidhinishe kwa mkono.');
       }
-      if (!(tx as any).proof_path || provider !== 'manual') {
+      if (provider !== 'manual') {
         throw new Error('Muamala huu hauna uthibitisho salama wa malipo ya mkono. Omba mtumiaji awasilishe malipo upya.');
       }
       const { data, error } = await supabase.rpc('approve_manual_payment', {
@@ -944,7 +934,7 @@ export default function Admin() {
       if (provider === 'payin' || provider === 'malipopay') {
         throw new Error('Malipo haya yanadhibitiwa na mtoa huduma. Hali yake itasasishwa kupitia uthibitisho wa PayIn.');
       }
-      if (!(tx as any).proof_path || provider !== 'manual') {
+      if (provider !== 'manual') {
         throw new Error('Muamala huu hauko kwenye foleni salama ya ukaguzi wa malipo ya mkono.');
       }
       const { error } = await supabase.rpc('reject_manual_payment', {
@@ -1510,6 +1500,7 @@ export default function Admin() {
                     {tx.description && <p className="text-yellow-400/80 text-xs mt-0.5 break-words whitespace-normal">📝 {tx.description}</p>}
                     {(tx as any).payment_method && <p className="text-cyan-300 text-xs mt-1">Njia: {(tx as any).payment_method === 'bank' ? 'Bank' : 'Mobile Money'} • {(tx as any).sender_provider || ''}</p>}
                     {(tx as any).sender_name && <p className="text-gray-300 text-xs">Jina la mtumaji: {(tx as any).sender_name}</p>}
+                    {(tx as any).sender_account && <p className="text-gray-300 text-xs">Namba ya mtumaji: <span className="font-bold text-pink-300">{(tx as any).sender_account}</span></p>}
                     {(tx as any).sender_reference && <p className="text-gray-300 text-xs">Transaction ID: {(tx as any).sender_reference}</p>}
                     {(tx as any).admin_note && <p className="text-red-300 text-xs">Maelezo: {(tx as any).admin_note}</p>}
                   </div>
@@ -1520,25 +1511,9 @@ export default function Admin() {
                     </span>
                   </div>
                 </div>
-                {(tx as any).proof_error && !tx.screenshot_url && (
-                  <p className="mb-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2 text-xs text-amber-200">
-                    Picha ya uthibitisho haijaweza kupakiwa: {(tx as any).proof_error}
-                  </p>
-                )}
-                {tx.screenshot_url && (
-                  <button onClick={() => {
-                    const overlay = document.createElement('div'); overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.95);display:flex;align-items:center;justify-content:center;'; overlay.onclick = () => document.body.removeChild(overlay);
-                    const img = document.createElement('img'); img.src = tx.screenshot_url!; img.style.cssText = 'max-width:95%;max-height:85vh;object-fit:contain;border-radius:12px;';
-                    const closeBtn = document.createElement('button'); closeBtn.textContent = '✕ Funga'; closeBtn.style.cssText = 'position:absolute;top:16px;right:16px;color:white;background:rgba(0,0,0,0.7);border:none;font-size:16px;padding:8px 16px;border-radius:12px;cursor:pointer;z-index:1;'; closeBtn.onclick = (e) => { e.stopPropagation(); document.body.removeChild(overlay); };
-                    overlay.appendChild(img); overlay.appendChild(closeBtn); document.body.appendChild(overlay);
-                  }} className="mb-2 w-full rounded-xl overflow-hidden border border-primary/20">
-                    <img src={tx.screenshot_url} alt="" className="w-full object-cover max-h-40" />
-                    <p className="text-primary text-xs text-center py-1">Bonyeza kuona kubwa 🔍</p>
-                  </button>
-                )}
                 {tx.status === 'pending' && ((tx as any).payment_provider === 'payin' || (tx as any).payment_provider === 'malipopay') ? (
                   <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] p-3 text-xs text-sky-200">Malipo haya yanathibitishwa na PayIn. Mfumo utasasisha hali baada ya kupokea uthibitisho rasmi.</div>
-                ) : tx.status === 'pending' && (tx as any).payment_provider === 'manual' && (tx as any).proof_path ? (
+                ) : tx.status === 'pending' && (tx as any).payment_provider === 'manual' ? (
                   <div className="flex gap-2">
                     <button onClick={() => approveTx(tx)} className="flex-1 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-500">✓ Kubali</button>
                     <button onClick={() => rejectTx(tx)} className="flex-1 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white transition hover:bg-rose-500">✗ Kataa</button>
