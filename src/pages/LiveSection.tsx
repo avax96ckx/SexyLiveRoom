@@ -305,7 +305,7 @@ export default function LiveSection() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AdSlot placement="live" />
+      {(settings.feature_mode_live || 'payment') === 'ads' && <AdSlot placement="live" />}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate(-1)} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">🔴 LIVE</h1>
