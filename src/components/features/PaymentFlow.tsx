@@ -101,7 +101,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
       });
       if (error) throw error;
       if (!data) throw new Error('Ombi halikuhifadhiwa.');
-      setPaymentId(String(data)); setStage('waiting'); setPoll(v => v + 1);
+      setPaymentId(String(data)); setStage('waiting'); setPoll(v => v + 1);\n      if (type === 'deposit') onSuccess?.();
       toast.success('Ombi limetumwa kwa Admin kwa ukaguzi.');
     } catch (e: any) { toast.error(e?.message || 'Imeshindikana kutuma ombi.'); }
     finally { setUploading(false); }
@@ -126,7 +126,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const input = 'mt-2 w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-pink-400/70 focus:ring-2 focus:ring-pink-500/10';
   const contact = <div className="mt-5 grid grid-cols-2 gap-3">
     <a href={whatsapp ? 'https://wa.me/' + whatsapp : '#'} target="_blank" rel="noreferrer" onClick={e => { if (!whatsapp) { e.preventDefault(); toast.error('Admin hajaweka WhatsApp ya msaada.'); } }} className="flex items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-3 text-xs font-bold text-emerald-200"><MessageCircle className="h-4 w-4" /> WhatsApp</a>
-    <button onClick={() => { window.location.href = '/chat'; }} className="flex items-center justify-center gap-2 rounded-xl border border-pink-400/25 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-200"><Inbox className="h-4 w-4" /> Inbox ya Admin</button>
+    <button onClick={async () => { const { data } = await supabase.from('user_profiles').select('id').eq('is_admin', true).limit(1).maybeSingle(); window.location.href = data?.id ? '/chat/' + data.id : '/chat'; }} className="flex items-center justify-center gap-2 rounded-xl border border-pink-400/25 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-200"><Inbox className="h-4 w-4" /> Inbox ya Admin</button>
   </div>;
 
   return <div className="mx-auto max-w-2xl px-4 py-5 sm:py-8">
