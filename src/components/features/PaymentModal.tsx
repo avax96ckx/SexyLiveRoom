@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, CheckCircle, Smartphone, Building2, Loader2, AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, uploadFile } from '@/lib/supabase';
+import { supabase, uploadPaymentProof } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { AppSettings } from '@/types';
 
@@ -51,15 +51,15 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
     setUploading(true);
     setUploadPct(0);
     try {
-      const ext = proof.name.split('.').pop() || 'jpg';
-      const proofPath = `${user.id}/${Date.now()}.${ext}`;
+      const uploadedProof = await uploadPaymentProof(user.id, proof, pct => setUploadPct(pct));
+      const proofPath = uploadedProof.path;
       let requestId: string | null = null;
 
       // Supported manual-payment types use the private proof bucket and the
       // database function that validates the amount, method and proof ownership.
       if (type !== 'admin_service') {
         try {
-          await uploadFile('payment-proofs', proofPath, proof, pct => setUploadPct(pct));
+          if (uploadedProof.bucket !== 'payment-proofs') throw new Error('Private payment proof bucket is not configured on this backend.');
           const { data, error } = await supabase.rpc('create_manual_payment_request', {
             p_amount: amount,
             p_type: type,
@@ -78,20 +78,17 @@ export default function PaymentModal({ onClose, amount, planName, type, settings
             requestId = data as string;
           }
         } catch (manualError: any) {
-          const missingStorage = /bucket not found|no such bucket|not found/i.test(manualError?.message || '');
-          if (!missingStorage) throw manualError;
+          const legacyStorage = uploadedProof.bucket === 'transactions';
+          const missingRpc = /could not find the function|function .*create_manual_payment_request.* does not exist|schema cache/i.test(manualError?.message || '');
+          const missingBucket = /bucket not found|no such bucket|not found|not configured/i.test(manualError?.message || '');
+          if (!legacyStorage && !missingRpc && !missingBucket) throw manualError;
         }
       }
 
       if (!requestId) {
         // Compatibility path for legacy OnSpace environments and service
         // purchases, while keeping the same Mobile Money / Bank interface.
-        const screenshotUrl = await uploadFile(
-          'transactions',
-          `screenshots/${user.id}/${Date.now()}.${ext}`,
-          proof,
-          pct => setUploadPct(pct),
-        );
+        const screenshotUrl = uploadedProof.publicUrl || supabase.storage.from('transactions').getPublicUrl(proofPath).data.publicUrl;
         const { data: tx, error: txError } = await supabase.from('transactions').insert({
           user_id: user.id,
           amount,
