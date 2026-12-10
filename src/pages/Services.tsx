@@ -196,7 +196,11 @@ export default function Services() {
     if (!user) { navigate('/login'); return; }
     const mode = settings.feature_mode_services || 'payment';
     if (mode === 'free' || mode === 'ads') {
-      if (settings.payments_enabled === 'false' && mode === 'payment') { toast.error('Malipo yamesitishwa kwa sasa.'); return; }
+      if (plan.type === 'admin_service') {
+        const service = services.find(item => item.name === plan.name);
+        if (service) { handleServicePay(service); return; }
+        toast.error('Huduma haijapatikana.'); return;
+      }
       const { error } = await supabase.rpc('activate_free_plan', { p_plan_type: plan.type, p_plan_name: plan.name });
       if (error) { toast.error(error.message || 'Imeshindikana kufungua huduma bure.'); return; }
       await refreshProfile?.();
