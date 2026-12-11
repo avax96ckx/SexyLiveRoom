@@ -1,101 +1,42 @@
-name: Supabase migrations
+name: OnSpace database migration guard
 
+# Do not run Supabase CLI against the unrelated yvq... project.
+# OnSpace database migrations must be applied only with an explicit
+# OnSpace PostgreSQL connection string supplied as a GitHub Actions secret.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "supabase/migrations/**"
-      - "supabase/config.toml"
-      - ".github/workflows/supabase-migrations.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: supabase-production-migrations
-  cancel-in-progress: false
-
 jobs:
-  deploy-migrations:
-    name: Reconcile and apply database migrations
+  apply-onspace-migrations:
+    name: Apply migrations to OnSpace only
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify migration files exist
-        run: |
-          test -d supabase/migrations
-          test -n "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print -quit)"
-
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
-      - name: Link production Supabase project
+      - name: Require OnSpace database connection
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
         run: |
-          test -n "$SUPABASE_ACCESS_TOKEN" || (echo "::error::Missing GitHub secret SUPABASE_ACCESS_TOKEN" && exit 1)
-          test -n "$SUPABASE_DB_PASSWORD" || (echo "::error::Missing GitHub secret SUPABASE_DB_PASSWORD" && exit 1)
-          supabase link --project-ref yvqxffvlzrtrqcdsgkfj --password "$SUPABASE_DB_PASSWORD"
-
-      # These migrations were already applied manually to production. Their SQL
-      # effects were checked against the live schema before repairing history.
-      # Repair only inserts missing history rows; it does not execute migration SQL.
-      - name: Reconcile verified manually-applied migrations
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: |
-          set -euo pipefail
-          versions=(
-            20261209190000
-            20261210120000
-            20261210120100
-            20261210130000
-            20261210140000
-            20261210150000
-            20261210160000
-            20261210170000
-            20261210180000
-            20261210190000
-            20261210200000
-            20261210210000
-            20261210220000
-          )
-
-          for version in "${versions[@]}"; do
-            file="$(find supabase/migrations -maxdepth 1 -type f -name "${version}_*.sql" -print -quit)"
-            test -n "$file" || (echo "::error::Missing local migration file for $version" && exit 1)
-          done
-
-          status="$(supabase migration list --remote)"
-          printf '%s\n' "$status"
-
-          remote_versions="$(printf '%s\n' "$status" | awk -F'│' 'NF >= 3 { gsub(/[^0-9]/, "", $2); if (length($2) == 14) print $2 }')"
-          missing=()
-          for version in "${versions[@]}"; do
-            if ! printf '%s\n' "$remote_versions" | grep -qx "$version"; then
-              missing+=("$version")
-            fi
-          done
-
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "Marking already-applied migrations as applied in remote history: ${missing[*]}"
-            supabase migration repair "${missing[@]}" --status applied --yes --remote
-          else
-            echo "Verified migration history is already reconciled."
+          if [ -z "$ONSPACE_DATABASE_URL" ]; then
+            echo "::error::ONSPACE_DATABASE_URL is not configured. Refusing to target any other database."
+            exit 1
           fi
 
-      - name: Show reconciled migration status
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase migration list --remote
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
 
-      - name: Apply pending migrations to production
+      - name: Apply repository migrations to OnSpace
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase db push --remote --yes
+          ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          for file in supabase/migrations/*.sql; do
+            echo "Applying $file"
+            psql "$ONSPACE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$file"
+          done
