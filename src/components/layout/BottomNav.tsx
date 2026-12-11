@@ -205,17 +205,15 @@ export default function BottomNav() {
                 </div>
               ) : item.isSpecial ? (
                 <div className="flex flex-col items-center gap-0.5">
-                  <div style={{ position: 'relative', marginTop: -16, overflow: 'visible', zIndex: 1 }}>
-                    <div className={`w-12 h-12 rounded-full flex items-center justify-center transition-all ${isActive ? 'bg-primary pink-glow scale-110' : 'gradient-pink'}`}>
-                      <Icon />
-                    </div>
+                  <div className={`relative flex h-6 w-6 items-center justify-center ${isActive ? 'text-primary' : 'text-gray-500'}`}>
+                    <Icon />
                     {(item.badge || 0) > 0 && (
-                      <span style={{ position: 'absolute', top: -8, right: -8, background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 900, minWidth: 18, height: 18, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 3px', zIndex: 9999, border: '2px solid #000', lineHeight: 1, pointerEvents: 'none', boxShadow: '0 2px 8px rgba(0,0,0,0.9)' }}>
-                        {(item.badge || 0) > 99 ? '99+' : item.badge}
-                      </span>
+                      <span style={{ position: 'absolute', top: -7, right: -9, background: '#ef4444', color: '#fff', fontSize: 9, fontWeight: 900, minWidth: 17, height: 17, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 3px', zIndex: 9999, border: '1.5px solid #000', lineHeight: 1, pointerEvents: 'none', boxShadow: '0 2px 6px rgba(0,0,0,0.8)' }}>
+                      {(item.badge || 0) > 99 ? '99+' : item.badge}
+                    </span>
                     )}
                   </div>
-                  <span className={`text-[10px] font-bold mt-0.5 ${isActive ? 'text-primary' : 'text-gray-400'}`}>Room</span>
+                  <span className={`text-[10px] font-semibold ${isActive ? 'text-primary' : 'text-gray-500'}`}>Room</span>
                 </div>
               ) : (
                 <div className={`relative ${isActive ? 'text-primary' : 'text-gray-500'}`}>
