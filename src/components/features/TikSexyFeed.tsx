@@ -927,10 +927,48 @@ export function FeedItem({
         </div>
       )}
 
-      {/* Bottom info - username, title, contact details and ticker */}
-      {showOverlay && (
+      {/* MALAYA TikSexy: one bottom stack guarantees details are ABOVE phone/pay controls. */}
+      {isMalayaPost && isFromTiksexy && showOverlay && (
+        <div data-overlay="true" className="absolute left-3 right-[76px] bottom-2 z-20 flex flex-col gap-2"
+          onClick={e => e.stopPropagation()}>
+          <div className="relative w-full min-w-0">
+            <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
+              <span className="text-white font-black text-sm drop-shadow-md">@{post.uploader?.username || 'mtumiaji'}</span>
+              {post.uploader?.blue_tick && <BlueTick tickId={post.uploader.blue_tick} size={13} />}
+              {post.uploader?.is_admin && <span className="text-[9px] bg-primary/80 px-1 py-0.5 rounded-full text-white">Admin</span>}
+              {post.uploader?.is_business && !post.uploader?.is_admin && <span className="text-[9px] bg-blue-600/80 px-1 py-0.5 rounded-full text-white">Business</span>}
+            </button>
+            {post.title && <p className="text-white text-xs leading-snug line-clamp-2 drop-shadow-md mb-0.5">{post.title}</p>}
+            {(post as any).description && <p className="text-white/85 text-[11px] leading-snug line-clamp-2 drop-shadow-md mb-0.5">{(post as any).description}</p>}
+            {(post as any).location && <p className="text-white/75 text-[10px] leading-snug drop-shadow-md mb-0.5">📍 {(post as any).location}</p>}
+            <div className="flex items-center gap-1.5">
+              <div className="w-3.5 h-3.5 rounded-full gradient-pink flex items-center justify-center flex-shrink-0" style={{ animation: 'spin 3s linear infinite' }}>
+                <span className="text-[6px]">♪</span>
+              </div>
+              <span className="text-white text-[10px] drop-shadow-md">TIK-SEXY</span>
+              {isVideo && videoDuration > 0 && <span className="text-white/60 text-[10px] ml-1">{formatDur(videoDuration)}</span>}
+            </div>
+          </div>
+          <div className="relative w-full flex items-center gap-2 shrink-0">
+            {(malayaRevealed || isFreePost || isVipUser) ? (
+              <>
+                {(post as any).phone && <a href={`tel:${(post as any).phone}`} className="flex-1 min-w-0 truncate inline-flex items-center justify-center gap-1 rounded-lg bg-blue-600/90 px-2 py-2 text-white text-[11px] font-bold">📞 {(post as any).phone}</a>}
+                {(post as any).whatsapp && <a href={`https://wa.me/${String((post as any).whatsapp).replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="flex-1 min-w-0 truncate inline-flex items-center justify-center gap-1 rounded-lg bg-green-700/90 px-2 py-2 text-white text-[11px] font-bold">WhatsApp {(post as any).whatsapp}</a>}
+                {!(post as any).phone && !(post as any).whatsapp && <span className="text-white/70 text-[10px]">Hakuna namba iliyowekwa</span>}
+              </>
+            ) : (
+              <button onClick={handleMalayaReveal} className="w-full inline-flex items-center justify-center gap-1 rounded-lg bg-primary px-3 py-2.5 text-white text-[11px] font-black">
+                🔓 Fungua namba {Number((post as any).price || 0) > 0 ? `• Lipia TZS ${Number((post as any).price).toLocaleString()}` : ''}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom info for all other posts stays in its previous layout. */}
+      {showOverlay && !(isMalayaPost && isFromTiksexy) && (
         <div data-overlay="true" className="absolute left-3 right-[76px] z-10"
-          style={{ bottom: isMalayaPost && isFromTiksexy ? 58 : 8, paddingBottom: bottomInfoPadding }}
+          style={{ bottom: 8, paddingBottom: bottomInfoPadding }}
           onClick={e => e.stopPropagation()}>
           <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
             <span className="text-white font-black text-sm drop-shadow-md">@{post.uploader?.username || 'mtumiaji'}</span>
@@ -948,24 +986,6 @@ export function FeedItem({
             <span className="text-white text-[10px] drop-shadow-md">TIK-SEXY</span>
             {isVideo && videoDuration > 0 && <span className="text-white/60 text-[10px] ml-1">{formatDur(videoDuration)}</span>}
           </div>
-        </div>
-      )}
-
-      {/* MALAYA TikSexy contact/price controls: keep below the description, at the card edge. */}
-      {isMalayaPost && isFromTiksexy && showOverlay && (
-        <div data-overlay="true" className="absolute left-3 right-[76px] z-20 flex flex-wrap items-center gap-2"
-          style={{ bottom: 8 }} onClick={e => e.stopPropagation()}>
-          {(malayaRevealed || isFreePost || isVipUser) ? (
-            <>
-              {(post as any).phone && <a href={`tel:${(post as any).phone}`} className="inline-flex flex-1 min-w-0 items-center justify-center gap-1 rounded-lg bg-blue-600/90 px-2.5 py-2 text-white text-[11px] font-bold">📞 {(post as any).phone}</a>}
-              {(post as any).whatsapp && <a href={`https://wa.me/${String((post as any).whatsapp).replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="inline-flex flex-1 min-w-0 items-center justify-center gap-1 rounded-lg bg-green-700/90 px-2.5 py-2 text-white text-[11px] font-bold">WhatsApp {(post as any).whatsapp}</a>}
-              {!(post as any).phone && !(post as any).whatsapp && <span className="text-white/70 text-[10px]">Hakuna namba iliyowekwa</span>}
-            </>
-          ) : (
-            <button onClick={handleMalayaReveal} className="w-full inline-flex items-center justify-center gap-1 rounded-lg bg-primary px-3 py-2.5 text-white text-[11px] font-black">
-              🔓 Fungua namba {Number((post as any).price || 0) > 0 ? `• Lipia TZS ${Number((post as any).price).toLocaleString()}` : ''}
-            </button>
-          )}
         </div>
       )}
 
