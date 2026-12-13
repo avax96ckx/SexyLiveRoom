@@ -655,7 +655,6 @@ export function FeedItem({
 
   // Bottom info bottom padding: needs to clear the action button (44px) + gap (8px) + action_bottom (56px) = 108px
   // But only when there IS an action button for this post type
-  const hasActionButton = (isMalayaPost || isLivePost || isServicesPost || isLockedForUser) && !isFromTiksexy;
   // Keep the creator details close to the lower edge of the video, just above
   // the moving audio/title strip. Reserve extra room only for action buttons.
   const bottomInfoPadding = 10;
@@ -959,7 +958,7 @@ export function FeedItem({
         </button>
       )}
 
-            {/* Bottom info - username, title, ticker */}
+      {/* Bottom info - username, title, contact details and ticker */}
       {showOverlay && (
         <div data-overlay="true" className="absolute left-3 right-[76px] z-10"
           style={{ bottom: 0, paddingBottom: bottomInfoPadding }}
