@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import InAppBrowser from '@/components/features/InAppBrowser';
 import { supabase, uploadFile } from '@/lib/supabase';
 import { LiveOption, AppSettings } from '@/types';
 import { ArrowLeft, Plus, Phone, X, Upload, Share2, Trash2, Radio, Edit3, Bookmark, Wifi, WifiOff, Gift, EyeOff } from 'lucide-react';
@@ -69,6 +70,7 @@ export default function LiveSection() {
   const optRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [highlightOptId, setHighlightOptId] = useState<string | null>(null);
   const [options, setOptions] = useState<LiveOption[]>([]);
+  const [inAppBrowser, setInAppBrowser] = useState<{ url: string; title: string } | null>(null);
   const [settings, setSettings] = useState<AppSettings>({});
   useEffect(() => {
     const handleSettingsUpdate = (event: Event) => {
@@ -266,7 +268,7 @@ export default function LiveSection() {
     if (opt.link) {
       let link = opt.link.trim();
       if (!/^https?:\/\//i.test(link)) link = 'https://' + link;
-      window.open(link, '_blank', 'noopener,noreferrer');
+      setInAppBrowser({ url: link, title: opt.name || 'LIVE' });
     } else toast.info('Link haipatikani');
   }
 
@@ -274,7 +276,7 @@ export default function LiveSection() {
     if (opt.link) {
       let link = opt.link.trim();
       if (!/^https?:\/\//i.test(link)) link = 'https://' + link;
-      window.open(link, '_blank', 'noopener,noreferrer');
+      setInAppBrowser({ url: link, title: opt.name || 'LIVE' });
     } else {
       toast.info('Link haipatikani kwa sasa');
     }
@@ -701,6 +703,14 @@ export default function LiveSection() {
           uploaderName={giftLive.name}
           myProfile={profile}
           onClose={() => setGiftLive(null)}
+        />
+      )}
+
+      {inAppBrowser && (
+        <InAppBrowser
+          url={inAppBrowser.url}
+          title={inAppBrowser.title}
+          onClose={() => setInAppBrowser(null)}
         />
       )}
     </div>
