@@ -65,17 +65,6 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
     return () => window.removeEventListener('popstate', handler);
   }, [onClose]);
 
-  // Listen for messages from proxied page
-  useEffect(() => {
-    const handler = (e: MessageEvent) => {
-      if (e.data?.type === 'slr_open_external' && e.data.url) {
-        window.open(e.data.url, '_blank', 'noopener,noreferrer');
-      }
-    };
-    window.addEventListener('message', handler);
-    return () => window.removeEventListener('message', handler);
-  }, []);
-
   // Set loading timeout — proxy takes time for large sites
   useEffect(() => {
     setLoading(true);
