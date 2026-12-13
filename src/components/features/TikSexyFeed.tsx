@@ -658,7 +658,7 @@ export function FeedItem({
   const hasActionButton = (isMalayaPost || isLivePost || isServicesPost || isLockedForUser) && !isFromTiksexy;
   // Keep the creator details close to the lower edge of the video, just above
   // the moving audio/title strip. Reserve extra room only for action buttons.
-  const bottomInfoPadding = hasActionButton ? 108 : 12;
+  const bottomInfoPadding = hasActionButton ? 108 : 64;
 
   return (
     <div className="relative w-full h-full bg-black select-none"
@@ -971,33 +971,6 @@ export function FeedItem({
           {post.title && <p className="text-white text-xs leading-snug line-clamp-2 drop-shadow-md mb-0.5">{post.title}</p>}
           {(post as any).description && <p className="text-white/85 text-[11px] leading-snug line-clamp-2 drop-shadow-md mb-0.5">{(post as any).description}</p>}
           {(post as any).location && <p className="text-white/75 text-[10px] leading-snug drop-shadow-md mb-0.5">📍 {(post as any).location}</p>}
-          {isMalayaPost && (
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {(malayaRevealed || isFreePost || isVipUser) ? (
-                <>
-                  {(post as any).phone && (
-                    <a href={`tel:${(post as any).phone}`} onClick={e => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600/90 px-2 py-1 text-white text-[10px] font-bold">
-                      📞 {(post as any).phone}
-                    </a>
-                  )}
-                  {(post as any).whatsapp && (
-                    <a href={`https://wa.me/${String((post as any).whatsapp).replace(/\D/g, '')}`}
-                      target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 rounded-lg bg-green-700/90 px-2 py-1 text-white text-[10px] font-bold">
-                      WhatsApp {(post as any).whatsapp}
-                    </a>
-                  )}
-                  {!(post as any).phone && !(post as any).whatsapp && <span className="text-white/60 text-[10px]">Hakuna namba iliyowekwa</span>}
-                </>
-              ) : (
-                <button onClick={e => { e.stopPropagation(); handleMalayaReveal(); }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-white text-[10px] font-black">
-                  🔓 Fungua namba {((post as any).price || 0) > 0 ? `• TZS ${Number((post as any).price).toLocaleString()}` : ''}
-                </button>
-              )}
-            </div>
-          )}
           <div className="flex items-center gap-1.5">
             <div className="w-3.5 h-3.5 rounded-full gradient-pink flex items-center justify-center flex-shrink-0" style={{ animation: 'spin 3s linear infinite' }}>
               <span className="text-[6px]">♪</span>
