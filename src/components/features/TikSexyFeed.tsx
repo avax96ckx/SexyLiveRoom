@@ -982,7 +982,7 @@ export function FeedItem({
                     </a>
                   )}
                   {(post as any).whatsapp && (
-                    <a href={`https://wa.me/${String((post as any).whatsapp).replace(/\\D/g, '')}`}
+                    <a href={`https://wa.me/${String((post as any).whatsapp).replace(/\D/g, '')}`}
                       target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
                       className="inline-flex items-center gap-1 rounded-lg bg-green-700/90 px-2 py-1 text-white text-[10px] font-bold">
                       WhatsApp {(post as any).whatsapp}
