@@ -193,8 +193,25 @@ export default function VideoPlayer() {
 
   // ── Online/Offline ──
   useEffect(() => {
-    const on = () => setOffline(false);
-    const off = () => setOffline(true);
+    const on = () => {
+      setOffline(false);
+      const v = videoRef.current;
+      if (v && (v.error || error)) {
+        setError('');
+        setIsLoading(true);
+        setIsBuffering(true);
+        if (hlsRef.current) {
+          try { hlsRef.current.startLoad(); } catch {}
+        } else {
+          v.load();
+          v.play().catch(() => {
+            v.muted = true;
+            v.play().catch(() => {});
+          });
+        }
+      }
+    };
+    const off = () => { setOffline(true); setIsBuffering(true); };
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
@@ -258,14 +275,9 @@ export default function VideoPlayer() {
       });
     };
     v.addEventListener('canplay', tryPlay, { once: true });
-    const t = setTimeout(() => {
-      if (v && v.readyState < 3) {
-        setIsLoading(false);
-        showControlsRef.current = true;
-        setShowControls(true);
-      }
-    }, 12000);
-    return () => { clearTimeout(t); v.removeEventListener('canplay', tryPlay); };
+    // Keep the loading indicator active until the browser can actually play.
+    // A slow connection must not be mistaken for a completed load after a fixed timeout.
+    return () => { v.removeEventListener('canplay', tryPlay); };
   }, [url]);
 
   async function loadHls(src: string, v: HTMLVideoElement, resume: number) {
@@ -286,12 +298,47 @@ export default function VideoPlayer() {
         });
       }
       if (!Hls?.isSupported()) { v.src = src; return; }
-      const hls = new Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30 });
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        startLevel: -1,
+        startFragPrefetch: true,
+        abrEwmaDefaultEstimate: 450_000,
+        abrBandWidthFactor: 0.8,
+        abrBandWidthUpFactor: 0.7,
+        maxBufferLength: 12,
+        maxMaxBufferLength: 24,
+        backBufferLength: 20,
+        maxBufferSize: 30 * 1000 * 1000,
+        manifestLoadingMaxRetry: 4,
+        levelLoadingMaxRetry: 6,
+        fragLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 500,
+        fragLoadingMaxRetryTimeout: 8000,
+      });
       hlsRef.current = hls;
-      hls.loadSource(src); hls.attachMedia(v);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (resume > 3) v.currentTime = resume; });
+      hls.loadSource(src);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (resume > 3 && Number.isFinite(v.duration) && resume < v.duration - 5) v.currentTime = resume;
+      });
       hls.on(Hls.Events.ERROR, (_: any, data: any) => {
-        if (data.fatal) { setError('Imeshindwa kupakia stream.'); setIsLoading(false); }
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          setIsBuffering(true);
+          hls.startLoad();
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          setIsBuffering(true);
+          hls.recoverMediaError();
+          return;
+        }
+        setError('Imeshindwa kupakia stream. Bonyeza Jaribu Tena.');
+        setIsLoading(false);
+        setIsBuffering(false);
+        hls.destroy();
+        hlsRef.current = null;
       });
     } catch { v.src = src; }
   }
@@ -538,6 +585,14 @@ export default function VideoPlayer() {
     const nextVisible = !showControlsRef.current;
     showControlsRef.current = nextVisible;
     setShowControls(nextVisible);
+    if (!nextVisible) {
+      setShowPlaylist(false);
+      setShowSpeedMenu(false);
+      setShowVolumeSlider(false);
+      setShowBrightSlider(false);
+      setSeekHover(false);
+      setTapVisible(false);
+    }
 
     // If showing controls and video is playing, start auto-hide timer
     if (nextVisible && playingRef.current) {
@@ -591,9 +646,29 @@ export default function VideoPlayer() {
   }
 
   function retry() {
-    setError(''); setIsLoading(true);
-    const v = videoRef.current; if (!v) return;
-    v.load(); v.play().catch(() => {});
+    setError('');
+    setIsLoading(true);
+    setIsBuffering(true);
+    const v = videoRef.current;
+    if (!v) return;
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.startLoad();
+        hlsRef.current.recoverMediaError();
+        return;
+      } catch {
+        try { hlsRef.current.destroy(); } catch {}
+        hlsRef.current = null;
+      }
+    }
+    v.load();
+    v.play().catch(() => {
+      v.muted = true;
+      v.play().catch(() => {
+        setIsLoading(false);
+        setIsBuffering(false);
+      });
+    });
   }
 
   // CRITICAL: Only extend timer - NEVER force-show controls
@@ -627,7 +702,7 @@ export default function VideoPlayer() {
           ref={videoRef} key={url}
           className="absolute inset-0 w-full h-full"
           style={{ objectFit: 'contain', filter: `brightness(${brightness})`, zIndex: 2 }}
-          playsInline preload="auto"
+          playsInline preload="auto" disablePictureInPicture={false}
           poster={posterUrl || undefined} loop={loop}
           onTimeUpdate={onTimeUpdate} onLoadedMetadata={onLoadedMetadata}
           onWaiting={onWaiting} onStalled={onStalled} onPlaying={onPlaying}
@@ -647,7 +722,7 @@ export default function VideoPlayer() {
         </div>
       )}
 
-      <TapIndicator side={tapSide} visible={tapVisible} />
+      <TapIndicator side={tapSide} visible={tapVisible && showControls} />
 
       {/* Offline */}
       {offline && showControls && (
@@ -912,7 +987,7 @@ export default function VideoPlayer() {
       </div>
 
       {/* Playlist panel */}
-      {showPlaylist && videoUrls.length > 1 && (
+      {showControls && showPlaylist && videoUrls.length > 1 && (
         <div className="absolute right-0 top-0 bottom-0 w-64 bg-black/90 backdrop-blur-md z-20 flex flex-col"
           data-controls="true"
           onClick={e => e.stopPropagation()}>
