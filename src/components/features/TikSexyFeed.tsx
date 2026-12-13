@@ -902,7 +902,7 @@ export function FeedItem({
       {/* TikTok-style vertical action rail on the right; sound is the final icon. */}
       {showOverlay && (
         <div data-overlay="true" className="absolute right-2 z-20 flex flex-col items-center gap-3"
-          style={{ top: '18%', bottom: 62, justifyContent: 'flex-end' }}
+          style={{ top: '18%', bottom: 8, justifyContent: 'flex-end' }}
           onClick={e => e.stopPropagation()}>
           <div className="relative mb-1">
             <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} aria-label="Wasifu">
@@ -930,7 +930,7 @@ export function FeedItem({
       {/* Bottom info - username, title, contact details and ticker */}
       {showOverlay && (
         <div data-overlay="true" className="absolute left-3 right-[76px] z-10"
-          style={{ bottom: 54, paddingBottom: bottomInfoPadding }}
+          style={{ bottom: 8, paddingBottom: bottomInfoPadding }}
           onClick={e => e.stopPropagation()}>
           <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
             <span className="text-white font-black text-sm drop-shadow-md">@{post.uploader?.username || 'mtumiaji'}</span>
