@@ -55,12 +55,6 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
     catch { return false; }
   })();
 
-  // Stripchat closes/rejects ordinary website iframes. Navigate the current
-  // browser tab to the admin-configured URL instead of showing a broken iframe.
-  useEffect(() => {
-    if (isStripchat) window.location.assign(normalizedUrl);
-  }, [isStripchat, normalizedUrl]);
-
   // Prevent body scroll while browser is open
   useEffect(() => {
     document.body.style.overflow = 'hidden';
@@ -103,9 +97,7 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
     setIframeKey(k => k + 1);
   };
 
-  const openExternal = () => window.location.assign(normalizedUrl);
-
-  if (isStripchat) return null;
+  const openExternal = () => window.open(normalizedUrl, '_blank', 'noopener,noreferrer');
 
   return (
     <div className="fixed inset-0 z-[9999] flex flex-col" style={{ background: '#000' }}>
