@@ -658,7 +658,7 @@ export function FeedItem({
   const hasActionButton = (isMalayaPost || isLivePost || isServicesPost || isLockedForUser) && !isFromTiksexy;
   // Keep the creator details close to the lower edge of the video, just above
   // the moving audio/title strip. Reserve extra room only for action buttons.
-  const bottomInfoPadding = hasActionButton ? 108 : 64;
+  const bottomInfoPadding = 10;
 
   return (
     <div className="relative w-full h-full bg-black select-none"
@@ -902,8 +902,8 @@ export function FeedItem({
 
       {/* Right side actions */}
       {showOverlay && (
-        <div data-overlay="true" className="absolute right-2 flex flex-col items-center gap-3 z-10"
-          style={{ top: '38%', bottom: hasActionButton ? ACTION_BOTTOM + 52 : ACTION_BOTTOM }}
+        <div data-overlay="true" className="absolute right-2 flex flex-col items-center gap-2 z-10 overflow-y-auto scrollbar-hide"
+          style={{ top: '14%', bottom: 82, maxHeight: 'calc(86% - 82px)' }}
           onClick={e => e.stopPropagation()}>
           <div className="relative mb-1">
             <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)}>
@@ -948,16 +948,18 @@ export function FeedItem({
             <Download className="w-7 h-7 text-white" />
             <span className="text-white text-[10px] font-bold drop-shadow-md">Pakua</span>
           </button>
-          {isVideo && (
-            <button data-overlay="true" onClick={handleToggleMute} className="flex flex-col items-center gap-0.5" aria-label={muted ? 'Washa sauti' : 'Zima sauti'}>
-              {muted ? <VolumeX className="w-7 h-7 text-white" /> : <Volume2 className="w-7 h-7 text-white" />}
-              <span className="text-white text-[10px] font-bold drop-shadow-md">{muted ? 'Sauti OFF' : 'Sauti ON'}</span>
-            </button>
-          )}
         </div>
       )}
 
-      {/* Bottom info - username, title, ticker */}
+      {/* Sound stays pinned above the bottom navigation, separate from the stacked actions. */}
+      {showOverlay && isVideo && (
+        <button data-overlay="true" onClick={handleToggleMute} className="absolute right-2 bottom-2 z-20 flex flex-col items-center gap-0.5 rounded-xl bg-black/55 px-2 py-1.5" aria-label={muted ? 'Washa sauti' : 'Zima sauti'}>
+          {muted ? <VolumeX className="w-7 h-7 text-white" /> : <Volume2 className="w-7 h-7 text-white" />}
+          <span className="text-white text-[9px] font-bold drop-shadow-md">{muted ? 'Sauti OFF' : 'Sauti ON'}</span>
+        </button>
+      )}
+
+            {/* Bottom info - username, title, ticker */}
       {showOverlay && (
         <div data-overlay="true" className="absolute left-3 right-[76px] z-10"
           style={{ bottom: 0, paddingBottom: bottomInfoPadding }}
@@ -971,6 +973,21 @@ export function FeedItem({
           {post.title && <p className="text-white text-xs leading-snug line-clamp-2 drop-shadow-md mb-0.5">{post.title}</p>}
           {(post as any).description && <p className="text-white/85 text-[11px] leading-snug line-clamp-2 drop-shadow-md mb-0.5">{(post as any).description}</p>}
           {(post as any).location && <p className="text-white/75 text-[10px] leading-snug drop-shadow-md mb-0.5">📍 {(post as any).location}</p>}
+          {isMalayaPost && isFromTiksexy && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {(malayaRevealed || isFreePost || isVipUser) ? (
+                <>
+                  {(post as any).phone && <a href={`tel:${(post as any).phone}`} onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 rounded-lg bg-blue-600/90 px-2 py-1 text-white text-[10px] font-bold">📞 {(post as any).phone}</a>}
+                  {(post as any).whatsapp && <a href={`https://wa.me/${String((post as any).whatsapp).replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="inline-flex items-center gap-1 rounded-lg bg-green-700/90 px-2 py-1 text-white text-[10px] font-bold">WhatsApp {(post as any).whatsapp}</a>}
+                  {!(post as any).phone && !(post as any).whatsapp && <span className="text-white/60 text-[10px]">Hakuna namba iliyowekwa</span>}
+                </>
+              ) : (
+                <button onClick={e => { e.stopPropagation(); handleMalayaReveal(); }} className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-white text-[10px] font-black">
+                  🔓 Fungua namba {Number((post as any).price || 0) > 0 ? `• TZS ${Number((post as any).price).toLocaleString()}` : ''}
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex items-center gap-1.5">
             <div className="w-3.5 h-3.5 rounded-full gradient-pink flex items-center justify-center flex-shrink-0" style={{ animation: 'spin 3s linear infinite' }}>
               <span className="text-[6px]">♪</span>
