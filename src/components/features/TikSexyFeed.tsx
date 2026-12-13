@@ -932,7 +932,7 @@ export function FeedItem({
       {isMalayaPost && isFromTiksexy && showOverlay && (
         <>
           <div data-overlay="true" className="absolute left-3 right-[76px] z-20"
-            style={{ bottom: ACTION_BOTTOM + 112 }}
+            style={{ bottom: ACTION_BOTTOM + 56 }}
             onClick={e => e.stopPropagation()}>
             <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
               <span className="text-white font-black text-sm drop-shadow-md">@{post.uploader?.username || 'mtumiaji'}</span>
