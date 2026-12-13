@@ -241,12 +241,10 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
               referrerPolicy="no-referrer-when-downgrade"
               style={{
                 width: '100%',
-                // Extend beyond visible area to hide site's header (usually 50-80px)
-                height: isEmbed ? '100%' : 'calc(100% + 80px)',
+                height: '100%',
                 border: 'none',
                 display: 'block',
-                // Shift upward so site's top navbar is hidden under our bar
-                marginTop: isEmbed ? '0' : '-80px',
+                marginTop: '0',
                 background: '#000',
               }}
             />
