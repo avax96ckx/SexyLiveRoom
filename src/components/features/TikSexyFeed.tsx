@@ -657,7 +657,7 @@ export function FeedItem({
   // But only when there IS an action button for this post type
   // Keep the creator details close to the lower edge of the video, just above
   // the moving audio/title strip. Reserve extra room only for action buttons.
-  const bottomInfoPadding = 10;
+  const bottomInfoPadding = 8;
 
   return (
     <div className="relative w-full h-full bg-black select-none"
@@ -899,69 +899,34 @@ export function FeedItem({
         </div>
       )}
 
-      {/* Right side actions */}
+      {/* All action icons share one bottom toolbar, including the sound control. */}
       {showOverlay && (
-        <div data-overlay="true" className="absolute right-2 flex flex-col items-center gap-2 z-10 overflow-y-auto scrollbar-hide"
-          style={{ top: '14%', bottom: 82, maxHeight: 'calc(86% - 82px)' }}
+        <div data-overlay="true" className="absolute left-2 right-2 bottom-2 z-20 flex items-center justify-around gap-1"
           onClick={e => e.stopPropagation()}>
-          <div className="relative mb-1">
-            <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)}>
-              <div className="w-10 h-10 rounded-full border-2 border-white overflow-hidden">
-                {post.uploader?.avatar_url
-                  ? <img src={post.uploader.avatar_url} className="w-full h-full object-cover" alt="" />
-                  : <div className="w-full h-full gradient-pink flex items-center justify-center">
-                      <span className="text-white font-bold">{post.uploader?.username?.[0]?.toUpperCase() || '?'}</span>
-                    </div>}
-              </div>
-            </button>
-            {!isOwn && (
-              <button onClick={handleFollow}
-                className={`absolute -bottom-2 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full flex items-center justify-center border border-black ${following ? 'bg-gray-600' : 'gradient-pink'}`}>
-                {following ? <span className="text-white text-[9px] font-black">✓</span> : <Plus className="w-3 h-3 text-white" />}
-              </button>
-            )}
-          </div>
-          <button data-overlay="true" onClick={() => myProfile ? setShowGiftModal(true) : navigate('/login')} className="flex flex-col items-center gap-0.5">
-            <Gift className="w-7 h-7 text-orange-300" />
-            <span className="text-white text-[10px] font-bold drop-shadow-md">Zawadi</span>
+          <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} aria-label="Wasifu" className="flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full border border-white overflow-hidden">
+              {post.uploader?.avatar_url
+                ? <img src={post.uploader.avatar_url} className="w-full h-full object-cover" alt="" />
+                : <div className="w-full h-full gradient-pink flex items-center justify-center"><span className="text-white text-xs font-bold">{post.uploader?.username?.[0]?.toUpperCase() || '?'}</span></div>}
+            </div>
           </button>
-          <button data-overlay="true" onClick={handleLike} className="flex flex-col items-center gap-0.5">
-            <Heart className={`w-7 h-7 transition-all ${liked ? 'text-red-500 fill-red-500' : 'text-white'}`} />
-            <span className="text-white text-[10px] font-bold drop-shadow-md">{likeCount > 999 ? `${(likeCount / 1000).toFixed(1)}K` : likeCount}</span>
-          </button>
-          <button data-overlay="true" onClick={() => setShowComments(true)} className="flex flex-col items-center gap-0.5">
-            <MessageCircle className="w-7 h-7 text-white" />
-            <span className="text-white text-[10px] font-bold drop-shadow-md">{commentCount > 999 ? `${(commentCount/1000).toFixed(1)}K` : commentCount}</span>
-          </button>
-          <button data-overlay="true" onClick={handleSave} className="flex flex-col items-center gap-0.5">
-            <Bookmark className={`w-7 h-7 ${saved ? 'text-yellow-400 fill-yellow-400' : 'text-white'}`} />
-            <span className="text-white text-[10px] font-bold drop-shadow-md">Hifadhi</span>
-          </button>
-          <button data-overlay="true" onClick={() => {
-            handleShare();
-          }} className="flex flex-col items-center gap-0.5">
-            <Share2 className="w-7 h-7 text-white" />
-            <span className="text-white text-[10px] font-bold drop-shadow-md">Shiriki</span>
-          </button>
-          <button data-overlay="true" onClick={handleDownload} className="flex flex-col items-center gap-0.5">
-            <Download className="w-7 h-7 text-white" />
-            <span className="text-white text-[10px] font-bold drop-shadow-md">Pakua</span>
-          </button>
+          {!isOwn && <button onClick={handleFollow} aria-label={following ? 'Acha kufuatilia' : 'Fuata'} className={`w-8 h-8 flex items-center justify-center rounded-full ${following ? 'bg-gray-600' : 'gradient-pink'}`}>{following ? <span className="text-white text-xs">✓</span> : <Plus className="w-4 h-4 text-white" />}</button>}
+          <button onClick={() => myProfile ? setShowGiftModal(true) : navigate('/login')} aria-label="Zawadi" className="p-1"><Gift className="w-6 h-6 text-orange-300" /></button>
+          <button onClick={handleLike} aria-label="Like" className="p-1"><Heart className={`w-6 h-6 ${liked ? 'text-red-500 fill-red-500' : 'text-white'}`} /></button>
+          <button onClick={() => setShowComments(true)} aria-label="Maoni" className="p-1"><MessageCircle className="w-6 h-6 text-white" /></button>
+          <button onClick={handleSave} aria-label="Hifadhi" className="p-1"><Bookmark className={`w-6 h-6 ${saved ? 'text-yellow-400 fill-yellow-400' : 'text-white'}`} /></button>
+          <button onClick={handleShare} aria-label="Shiriki" className="p-1"><Share2 className="w-6 h-6 text-white" /></button>
+          <button onClick={handleDownload} aria-label="Pakua" className="p-1"><Download className="w-6 h-6 text-white" /></button>
+          {isVideo && <button onClick={handleToggleMute} aria-label={muted ? 'Washa sauti' : 'Zima sauti'} className="p-1 bg-transparent border-0 shadow-none">
+            {muted ? <VolumeX className="w-6 h-6 text-white" /> : <Volume2 className="w-6 h-6 text-white" />}
+          </button>}
         </div>
-      )}
-
-      {/* Sound stays pinned above the bottom navigation, separate from the stacked actions. */}
-      {showOverlay && isVideo && (
-        <button data-overlay="true" onClick={handleToggleMute} className="absolute right-2 bottom-2 z-20 flex flex-col items-center gap-0.5 rounded-xl bg-black/55 px-2 py-1.5" aria-label={muted ? 'Washa sauti' : 'Zima sauti'}>
-          {muted ? <VolumeX className="w-7 h-7 text-white" /> : <Volume2 className="w-7 h-7 text-white" />}
-          <span className="text-white text-[9px] font-bold drop-shadow-md">{muted ? 'Sauti OFF' : 'Sauti ON'}</span>
-        </button>
       )}
 
       {/* Bottom info - username, title, contact details and ticker */}
       {showOverlay && (
-        <div data-overlay="true" className="absolute left-3 right-[76px] z-10"
-          style={{ bottom: 0, paddingBottom: bottomInfoPadding }}
+        <div data-overlay="true" className="absolute left-3 right-3 z-10"
+          style={{ bottom: 54, paddingBottom: bottomInfoPadding }}
           onClick={e => e.stopPropagation()}>
           <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
             <span className="text-white font-black text-sm drop-shadow-md">@{post.uploader?.username || 'mtumiaji'}</span>
