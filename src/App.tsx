@@ -584,7 +584,9 @@ function IncomingCallOverlay() {
   useEffect(() => {
     if (!user || !profile) return;
     const checkIncomingCalls = async () => {
-      const since = new Date(Date.now() - 10000).toISOString();
+      // Do not spend bandwidth polling while the app is backgrounded/offline.
+      if (document.hidden || !navigator.onLine) return;
+      const since = new Date(Date.now() - 15000).toISOString();
       const { data } = await supabase.from('room_messages').select('*, user:user_id(username,avatar_url)').eq('media_type', 'signal').gte('created_at', since).order('created_at', { ascending: false }).limit(20);
       for (const msg of (data || [])) {
         if (msg.user_id === user.id) continue;
@@ -604,7 +606,9 @@ function IncomingCallOverlay() {
         } catch {}
       }
     };
-    const interval = setInterval(checkIncomingCalls, 2000);
+    // A 5-second foreground poll keeps incoming calls responsive while
+    // reducing constant database traffic on slower mobile connections.
+    const interval = setInterval(checkIncomingCalls, 5000);
     return () => clearInterval(interval);
   }, [user, profile]);
 
