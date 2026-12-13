@@ -1337,7 +1337,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
           return (
             <div key={post.id} className="tiksexy-feed-card absolute inset-0 transition-transform duration-300"
               style={{ transform: `translateY(${(idx - activeIdx) * 100}%)` }}>
-              <FeedItem post={post} isActive={idx === activeIdx} onNext={goNext} onPrev={goPrev}
+              <FeedItem post={post.type === "malaya" ? { ...post, source: "tiksexy" } : post} isActive={idx === activeIdx} onNext={goNext} onPrev={goPrev}
                 myProfile={profile} onOpenProfile={onOpenProfile} saveData={saveData} autoSwap={autoSwap} />
             </div>
           );
