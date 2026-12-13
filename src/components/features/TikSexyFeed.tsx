@@ -927,12 +927,13 @@ export function FeedItem({
         </div>
       )}
 
-      {/* MALAYA TikSexy: one bottom stack guarantees details are ABOVE phone/pay controls. */}
+      {/* MALAYA TikSexy: details and contact controls use separate fixed anchors.
+          Details sit higher; phone/pay controls sit directly below, above Home navigation. */}
       {isMalayaPost && isFromTiksexy && showOverlay && (
-        <div data-overlay="true" className="absolute left-3 right-[76px] z-20 flex flex-col gap-2"
-          style={{ bottom: ACTION_BOTTOM }}
-          onClick={e => e.stopPropagation()}>
-          <div className="relative w-full min-w-0">
+        <>
+          <div data-overlay="true" className="absolute left-3 right-[76px] z-20"
+            style={{ bottom: ACTION_BOTTOM + 112 }}
+            onClick={e => e.stopPropagation()}>
             <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
               <span className="text-white font-black text-sm drop-shadow-md">@{post.uploader?.username || 'mtumiaji'}</span>
               {post.uploader?.blue_tick && <BlueTick tickId={post.uploader.blue_tick} size={13} />}
@@ -950,7 +951,9 @@ export function FeedItem({
               {isVideo && videoDuration > 0 && <span className="text-white/60 text-[10px] ml-1">{formatDur(videoDuration)}</span>}
             </div>
           </div>
-          <div className="relative w-full flex items-center gap-2 shrink-0">
+          <div data-overlay="true" className="absolute left-3 right-[76px] z-20 flex items-center gap-2"
+            style={{ bottom: ACTION_BOTTOM }}
+            onClick={e => e.stopPropagation()}>
             {(malayaRevealed || isFreePost || isVipUser) ? (
               <>
                 {(post as any).phone && <a href={`tel:${(post as any).phone}`} className="flex-1 min-w-0 truncate inline-flex items-center justify-center gap-1 rounded-lg bg-blue-600/90 px-2 py-2 text-white text-[11px] font-bold">📞 {(post as any).phone}</a>}
@@ -963,7 +966,7 @@ export function FeedItem({
               </button>
             )}
           </div>
-        </div>
+        </>
       )}
 
       {/* Bottom info for all other posts stays in its previous layout. */}
