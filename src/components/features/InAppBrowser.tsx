@@ -50,11 +50,6 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
   // Load external pages directly. A provider may refuse iframe embedding;
   // in that case users can still open the same URL in their regular browser.
   const iframeSrc = embedUrl || normalizedUrl;
-  const isStripchat = (() => {
-    try { return new URL(normalizedUrl).hostname === 'stripchat.com' || new URL(normalizedUrl).hostname.endsWith('.stripchat.com'); }
-    catch { return false; }
-  })();
-
   // Prevent body scroll while browser is open
   useEffect(() => {
     document.body.style.overflow = 'hidden';
@@ -69,7 +64,7 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
     return () => window.removeEventListener('popstate', handler);
   }, [onClose]);
 
-  // Set loading timeout — proxy takes time for large sites
+  // Set a loading timeout for sites that refuse or stall iframe embedding
   useEffect(() => {
     setLoading(true);
     setBlocked(false);
@@ -194,7 +189,7 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
           </div>
         )}
 
-        {/* Embedding fallback: keep the page in place, but offer a normal browser hand-off. */}
+        {/* Embedding fallback: keep the app open and offer the URL in a separate browser tab. */}
         {blocked && !loading && (
           <div
             className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6"
