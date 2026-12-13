@@ -47,7 +47,6 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
 
   const normalizedUrl = normalizeUrl(url);
   const embedUrl = getEmbedUrl(normalizedUrl);
-  const isEmbed = embedUrl !== null;
   // Load external pages directly. A provider may refuse iframe embedding;
   // in that case users can still open the same URL in their regular browser.
   const iframeSrc = embedUrl || normalizedUrl;
