@@ -7,14 +7,6 @@ interface InAppBrowserProps {
   onClose: () => void;
 }
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-
-// Build proxy URL — anon key passed as query param since iframes can't set headers
-function getProxyUrl(url: string): string {
-  return `${SUPABASE_URL}/functions/v1/proxy-browser?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}&url=${encodeURIComponent(url)}`;
-}
-
 // Normalize URL — only add https:// if missing, no other validation
 function normalizeUrl(url: string): string {
   if (!url) return '';
@@ -56,8 +48,9 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
   const normalizedUrl = normalizeUrl(url);
   const embedUrl = getEmbedUrl(normalizedUrl);
   const isEmbed = embedUrl !== null;
-  // For non-embed URLs, always route through proxy
-  const iframeSrc = embedUrl || getProxyUrl(normalizedUrl);
+  // Load external pages directly. A provider may refuse iframe embedding;
+  // in that case users can still open the same URL in their regular browser.
+  const iframeSrc = embedUrl || normalizedUrl;
 
   // Prevent body scroll while browser is open
   useEffect(() => {
@@ -79,15 +72,6 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
       if (e.data?.type === 'slr_open_external' && e.data.url) {
         window.open(e.data.url, '_blank', 'noopener,noreferrer');
       }
-      // Fallback page asked to reload with a different URL (e.g. stripchat homepage)
-      if (e.data?.type === 'slr_reload_url' && e.data.url) {
-        const newSrc = getProxyUrl(normalizeUrl(e.data.url));
-        if (iframeRef.current) {
-          iframeRef.current.src = newSrc;
-          setLoading(true);
-          setBlocked(false);
-        }
-      }
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
@@ -98,15 +82,15 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
     setLoading(true);
     setBlocked(false);
     if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-    // 60s timeout — stripchat SPA takes time to hydrate
-    loadTimeoutRef.current = setTimeout(() => setLoading(false), 60000);
+    // Do not leave the user staring at a spinner indefinitely.
+    loadTimeoutRef.current = setTimeout(() => { setLoading(false); setBlocked(true); }, 15000);
     return () => { if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current); };
   }, [iframeKey, normalizedUrl]);
 
   const handleLoad = () => {
     if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     setLoading(false);
-    // Don't check content — let whatever the proxy returned show
+    setBlocked(false);
   };
 
   const handleError = () => {
@@ -218,7 +202,7 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
           </div>
         )}
 
-        {/* Blocked fallback */}
+        {/* Embedding fallback: keep the page in place, but offer a normal browser hand-off. */}
         {blocked && !loading && (
           <div
             className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6"
@@ -252,10 +236,9 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
               onLoad={handleLoad}
               onError={handleError}
               title={title || 'SEXY LIVE ROOM'}
-              allow="camera; microphone; autoplay; fullscreen; payment; geolocation; accelerometer; gyroscope; picture-in-picture; clipboard-write; encrypted-media; web-share"
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write; web-share"
               allowFullScreen
               referrerPolicy="no-referrer-when-downgrade"
-              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-pointer-lock allow-top-navigation-by-user-activation allow-downloads allow-modals allow-presentation allow-popups-to-escape-sandbox allow-orientation-lock"
               style={{
                 width: '100%',
                 // Extend beyond visible area to hide site's header (usually 50-80px)
