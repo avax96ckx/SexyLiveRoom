@@ -701,8 +701,10 @@ export default function TikSexy() {
         <div className="tiksexy-topbar flex-shrink-0 flex items-center gap-2 px-3"
           style={{
             height: 52, zIndex: 50,
-            background: isFullscreen ? 'transparent' : 'rgba(0,0,0,0.9)',
-            position: isFullscreen ? 'absolute' : 'relative',
+            background: isFullscreen ? '#000000' : 'rgba(0,0,0,0.9)',
+            // Keep the top navigation in the normal layout so the entire
+            // TikSexy feed starts below it instead of sliding underneath it.
+            position: 'relative',
             top: 0, left: 0, right: 0,
           }}>
           {/* Back button */}
