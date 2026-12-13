@@ -929,7 +929,8 @@ export function FeedItem({
 
       {/* MALAYA TikSexy: one bottom stack guarantees details are ABOVE phone/pay controls. */}
       {isMalayaPost && isFromTiksexy && showOverlay && (
-        <div data-overlay="true" className="absolute left-3 right-[76px] bottom-2 z-20 flex flex-col gap-2"
+        <div data-overlay="true" className="absolute left-3 right-[76px] z-20 flex flex-col gap-2"
+          style={{ bottom: ACTION_BOTTOM }}
           onClick={e => e.stopPropagation()}>
           <div className="relative w-full min-w-0">
             <button onClick={() => post.uploader_id && onOpenProfile(post.uploader_id)} className="flex items-center gap-1.5 mb-0.5">
