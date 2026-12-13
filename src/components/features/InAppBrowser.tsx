@@ -50,6 +50,16 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
   // Load external pages directly. A provider may refuse iframe embedding;
   // in that case users can still open the same URL in their regular browser.
   const iframeSrc = embedUrl || normalizedUrl;
+  const isStripchat = (() => {
+    try { return new URL(normalizedUrl).hostname === 'stripchat.com' || new URL(normalizedUrl).hostname.endsWith('.stripchat.com'); }
+    catch { return false; }
+  })();
+
+  // Stripchat closes/rejects ordinary website iframes. Navigate the current
+  // browser tab to the admin-configured URL instead of showing a broken iframe.
+  useEffect(() => {
+    if (isStripchat) window.location.assign(normalizedUrl);
+  }, [isStripchat, normalizedUrl]);
 
   // Prevent body scroll while browser is open
   useEffect(() => {
@@ -93,7 +103,9 @@ export default function InAppBrowser({ url, title, onClose }: InAppBrowserProps)
     setIframeKey(k => k + 1);
   };
 
-  const openExternal = () => window.open(normalizedUrl, '_blank', 'noopener,noreferrer');
+  const openExternal = () => window.location.assign(normalizedUrl);
+
+  if (isStripchat) return null;
 
   return (
     <div className="fixed inset-0 z-[9999] flex flex-col" style={{ background: '#000' }}>
