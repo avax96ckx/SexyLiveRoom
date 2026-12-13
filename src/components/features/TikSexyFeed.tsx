@@ -6,7 +6,7 @@ import { Heart, MessageCircle, Share2, Gift, Plus, Download, WifiOff, Bookmark, 
 import { triggerDownload } from '@/pages/Downloads';
 import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
-import { TikPost, videoCache, isVideoFile, TikSexyLogo, CommentPanel, TikGiftModal, getSaveData } from '@/components/features/TikSexyShared';
+import { TikPost, isVideoFile, TikSexyLogo, CommentPanel, TikGiftModal, getSaveData } from '@/components/features/TikSexyShared';
 import { PlanPickerModal } from '@/pages/Services';
 
 // ─── Track viewed videos ─────────────────────────────────────────────────────
@@ -379,11 +379,9 @@ export function FeedItem({
   }, []);
 
   const [following, setFollowing] = useState(false);
-  const [cachedUrl, setCachedUrl] = useState<string | null>(null);
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoProgress, setVideoProgress] = useState(0);
   const touchStart = useRef<{ y: number; t: number } | null>(null);
-  const cacheStarted = useRef(false);
   const viewedRef = useRef(false);
   const autoSwapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playAttemptRef = useRef(0);
@@ -416,15 +414,6 @@ export function FeedItem({
   }, [post.id, user?.id]);
 
   useEffect(() => {
-    if (!isActive || !isVideo || !mediaUrl || cacheStarted.current || saveData) return;
-    cacheStarted.current = true;
-    videoCache.get(mediaUrl).then(cached => {
-      if (cached) { setCachedUrl(cached); return; }
-      setTimeout(() => { videoCache.put(mediaUrl).then(url => { if (url) setCachedUrl(url); }); }, 1500);
-    });
-  }, [isActive, isVideo, mediaUrl, saveData]);
-
-  useEffect(() => {
     if (isActive && !viewedRef.current) {
       viewedRef.current = true;
       markVideoViewed(post.id);
@@ -432,7 +421,7 @@ export function FeedItem({
     }
   }, [isActive]);
 
-  const effectiveUrl = cachedUrl || mediaUrl;
+  const effectiveUrl = mediaUrl;
 
   // ── Audio playback for posts with audio_url (like TikTok music) ─────────────
   const audioUrlRef = useRef<string>((post as any).audio_url || '');
@@ -674,10 +663,10 @@ export function FeedItem({
 
       {/* Media */}
       {isVideo ? (
-        <video ref={videoRef} src={effectiveUrl}
+        <video ref={videoRef} src={isActive ? effectiveUrl : undefined}
           className="absolute inset-0 w-full h-full object-cover"
           style={isLockedForUser ? { filter: 'blur(22px)', transform: 'scale(1.12)' } : {}}
-          loop={!autoSwap} playsInline preload="auto" poster={thumb}
+          loop={!autoSwap} playsInline preload={isActive ? "auto" : "none"} poster={thumb}
           onLoadedMetadata={e => setVideoDuration((e.target as HTMLVideoElement).duration)}
           onCanPlay={() => {
             const vid = videoRef.current;
@@ -1275,22 +1264,6 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
       if (post.thumbnail_url) {
         const img = new Image();
         img.src = post.thumbnail_url;
-      }
-      // Preload video into cache
-      const nextUrl = post.media_url || post.media_urls?.[0] || '';
-      if (nextUrl && isVideoFile(nextUrl)) {
-        videoCache.get(nextUrl).then(cached => {
-          if (!cached) videoCache.put(nextUrl).catch(() => {});
-        });
-        // Also use browser's native preload
-        const preloadEl = document.createElement('video');
-        preloadEl.preload = 'auto';
-        preloadEl.src = nextUrl;
-        preloadEl.style.cssText = 'display:none;position:absolute;pointer-events:none;';
-        preloadEl.muted = true;
-        preloadEl.playsInline = true;
-        document.body.appendChild(preloadEl);
-        setTimeout(() => { try { document.body.removeChild(preloadEl); } catch {} }, 12000);
       }
     }
   }, [activeIdx, activePosts]);
