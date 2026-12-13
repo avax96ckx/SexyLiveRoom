@@ -713,7 +713,7 @@ export default function VideoPlayer() {
       )}
 
       {/* Spinner */}
-      {showSpinner && !error && (
+      {showSpinner && !error && showControls && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none" style={{ zIndex: 10 }}>
           <Spinner />
           <span className="rounded-full bg-black/65 px-3 py-1.5 text-white text-xs font-semibold backdrop-blur-sm">
@@ -1007,10 +1007,6 @@ export default function VideoPlayer() {
             ))}
           </div>
         </div>
-      )}
-
-      {!showControls && !error && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 w-10 h-1 bg-white/20 rounded-full pointer-events-none" style={{ zIndex: 5 }} />
       )}
 
       {showPlanPicker && (
