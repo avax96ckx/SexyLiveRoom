@@ -381,6 +381,7 @@ export function FeedItem({
   const [following, setFollowing] = useState(false);
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoProgress, setVideoProgress] = useState(0);
+  const lastProgressUpdateRef = useRef(0);
   const touchStart = useRef<{ y: number; t: number } | null>(null);
   const viewedRef = useRef(false);
   const autoSwapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -655,7 +656,9 @@ export function FeedItem({
   // Bottom info bottom padding: needs to clear the action button (44px) + gap (8px) + action_bottom (56px) = 108px
   // But only when there IS an action button for this post type
   const hasActionButton = (isMalayaPost || isLivePost || isServicesPost || isLockedForUser) && !isFromTiksexy;
-  const bottomInfoPadding = hasActionButton ? 108 : 58;
+  // Keep the creator details close to the lower edge of the video, just above
+  // the moving audio/title strip. Reserve extra room only for action buttons.
+  const bottomInfoPadding = hasActionButton ? 108 : 12;
 
   return (
     <div className="relative w-full h-full bg-black select-none"
@@ -666,7 +669,7 @@ export function FeedItem({
         <video ref={videoRef} src={isActive ? effectiveUrl : undefined}
           className="absolute inset-0 w-full h-full object-cover"
           style={isLockedForUser ? { filter: 'blur(22px)', transform: 'scale(1.12)' } : {}}
-          loop={!autoSwap} playsInline preload={isActive ? "auto" : "none"} poster={thumb}
+          loop={!autoSwap} playsInline preload={isActive ? "metadata" : "none"} poster={thumb}
           onLoadedMetadata={e => setVideoDuration((e.target as HTMLVideoElement).duration)}
           onCanPlay={() => {
             const vid = videoRef.current;
@@ -683,6 +686,8 @@ export function FeedItem({
           }} />
       ) : (
         <img src={mediaUrl || thumb} alt={post.title}
+          loading={isActive ? "eager" : "lazy"} decoding="async"
+          fetchPriority={isActive ? "high" : "low"}
           className="absolute inset-0 w-full h-full object-cover" />
       )}
 
@@ -1168,20 +1173,22 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   }, [initialPostId, posts.length]);
 
   async function loadFeed() {
-    const { data } = await supabase.from('content_posts')
-      .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
-      .in('type', ['video', 'malaya', 'live', 'services'])
-      .neq('show_in_tiksexy', false)
-      .order('is_pinned', { ascending: false })
-      .order('sort_order', { ascending: false })
-      .order('created_at', { ascending: false }).limit(80);
-
-    const { data: svcs } = await supabase.from('services')
-      .select('*').eq('is_active', true).eq('show_in_tiksexy', true).order('display_order');
-
-    const { data: liveOpts } = await supabase.from('live_options')
-      .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
-      .eq('is_active', true).eq('show_in_tiksexy', true);
+    // Fetch the three feed sources concurrently instead of waiting for each
+    // network round-trip before starting the next one.
+    const [{ data }, { data: svcs }, { data: liveOpts }] = await Promise.all([
+      supabase.from('content_posts')
+        .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
+        .in('type', ['video', 'malaya', 'live', 'services'])
+        .neq('show_in_tiksexy', false)
+        .order('is_pinned', { ascending: false })
+        .order('sort_order', { ascending: false })
+        .order('created_at', { ascending: false }).limit(80),
+      supabase.from('services')
+        .select('*').eq('is_active', true).eq('show_in_tiksexy', true).order('display_order'),
+      supabase.from('live_options')
+        .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
+        .eq('is_active', true).eq('show_in_tiksexy', true),
+    ]);
 
     const allPosts: TikPost[] = [];
     if (data) allPosts.push(...data as TikPost[]);
@@ -1311,13 +1318,19 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
           </button>
         </div>
       ) : (
-        activePosts.map((post, idx) => (
-          <div key={post.id} className="tiksexy-feed-card absolute inset-0 transition-transform duration-300"
-            style={{ transform: `translateY(${(idx - activeIdx) * 100}%)` }}>
-            <FeedItem post={post} isActive={idx === activeIdx} onNext={goNext} onPrev={goPrev}
-              myProfile={profile} onOpenProfile={onOpenProfile} saveData={saveData} autoSwap={autoSwap} />
-          </div>
-        ))
+        activePosts.map((post, idx) => {
+          // Keep only the current card and its immediate neighbours mounted.
+          // The previous implementation mounted every feed item (up to 80),
+          // triggering dozens of image decodes and per-post database requests.
+          if (Math.abs(idx - activeIdx) > 1) return null;
+          return (
+            <div key={post.id} className="tiksexy-feed-card absolute inset-0 transition-transform duration-300"
+              style={{ transform: `translateY(${(idx - activeIdx) * 100}%)` }}>
+              <FeedItem post={post} isActive={idx === activeIdx} onNext={goNext} onPrev={goPrev}
+                myProfile={profile} onOpenProfile={onOpenProfile} saveData={saveData} autoSwap={autoSwap} />
+            </div>
+          );
+        })
       )}
       {showSearch && <SearchModal onClose={() => setShowSearch(false)} onOpenProfile={onOpenProfile} />}
     </div>
