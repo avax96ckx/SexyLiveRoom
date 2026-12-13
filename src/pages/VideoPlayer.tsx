@@ -546,7 +546,9 @@ export default function VideoPlayer() {
   // fighting with the tap-toggle after a touch event.
   function handleContainerClick(e: React.MouseEvent) {
     const target = e.target as HTMLElement;
-    if (target.closest('[data-controls="true"]')) return;
+    // Ignore actual control widgets, but let taps on the empty centre of the
+    // controls overlay reach this handler so the entire overlay can hide/show.
+    if (target.closest('button, input, select, [role="slider"], [data-controls="true"]')) return;
 
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -702,7 +704,7 @@ export default function VideoPlayer() {
           ref={videoRef} key={url}
           className="absolute inset-0 w-full h-full"
           style={{ objectFit: 'contain', filter: `brightness(${brightness})`, zIndex: 2 }}
-          playsInline preload="auto" disablePictureInPicture={false}
+          playsInline preload="metadata" disablePictureInPicture={false} disableRemotePlayback
           poster={posterUrl || undefined} loop={loop}
           onTimeUpdate={onTimeUpdate} onLoadedMetadata={onLoadedMetadata}
           onWaiting={onWaiting} onStalled={onStalled} onPlaying={onPlaying}
@@ -750,7 +752,6 @@ export default function VideoPlayer() {
 
       {/* ══ CONTROLS ══ */}
       <div
-        data-controls="true"
         className="absolute inset-0"
         style={{
           zIndex: 15,
@@ -758,7 +759,6 @@ export default function VideoPlayer() {
           transition: 'opacity 0.25s ease',
           pointerEvents: showControls ? 'auto' : 'none',
         }}
-        onClick={e => e.stopPropagation()}
         onTouchStart={e => e.stopPropagation()}
       >
         {/* ── Top Bar ── */}
@@ -766,7 +766,6 @@ export default function VideoPlayer() {
           <button
             type="button"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(-1); }}
-            onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); navigate(-1); }}
             className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center active:scale-90 transition-transform"
             style={{ WebkitTapHighlightColor: 'transparent' }}
           >
@@ -783,7 +782,6 @@ export default function VideoPlayer() {
             <button
               type="button"
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowBrightSlider(v => !v); setShowVolumeSlider(false); setShowSpeedMenu(false); showControlsWithTimer(); }}
-              onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setShowBrightSlider(v => !v); setShowVolumeSlider(false); setShowSpeedMenu(false); showControlsWithTimer(); }}
               className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center active:scale-90 transition-transform"
               style={{ WebkitTapHighlightColor: 'transparent' }}
             >
@@ -806,7 +804,6 @@ export default function VideoPlayer() {
           <button
             type="button"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDownload(); }}
-            onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); handleDownload(); }}
             className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center active:scale-90 transition-transform"
             style={{ WebkitTapHighlightColor: 'transparent' }}
           >
@@ -830,7 +827,6 @@ export default function VideoPlayer() {
           </button>
           <button type="button"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); togglePlay(); }}
-            onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); togglePlay(); }}
             className="w-18 h-18 rounded-full flex items-center justify-center active:scale-90 shadow-2xl transition-transform"
             style={{ width: 72, height: 72, background: 'linear-gradient(135deg,#FF1493,#C2185B)', boxShadow: '0 0 32px rgba(255,20,147,0.5)', pointerEvents: 'auto', WebkitTapHighlightColor: 'transparent' }}>
             {playing ? <Pause className="w-9 h-9 text-white" /> : <Play className="w-9 h-9 text-white ml-1" fill="white" />}
@@ -895,7 +891,6 @@ export default function VideoPlayer() {
             <div className="relative">
               <button type="button"
                 onClick={(e) => { e.stopPropagation(); setShowVolumeSlider(v => !v); setShowBrightSlider(false); setShowSpeedMenu(false); showControlsWithTimer(); }}
-                onTouchEnd={(e) => { e.stopPropagation(); setShowVolumeSlider(v => !v); setShowBrightSlider(false); setShowSpeedMenu(false); showControlsWithTimer(); }}
                 className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center active:scale-90"
                 style={{ WebkitTapHighlightColor: 'transparent' }}>
                 {muted || volume === 0 ? <VolumeX className="w-5 h-5 text-white" /> : <Volume2 className="w-5 h-5 text-white" />}
@@ -917,7 +912,6 @@ export default function VideoPlayer() {
             <div className="relative">
               <button type="button"
                 onClick={(e) => { e.stopPropagation(); setShowSpeedMenu(v => !v); setShowVolumeSlider(false); setShowBrightSlider(false); showControlsWithTimer(); }}
-                onTouchEnd={(e) => { e.stopPropagation(); setShowSpeedMenu(v => !v); showControlsWithTimer(); }}
                 className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center active:scale-90"
                 style={{ WebkitTapHighlightColor: 'transparent' }}>
                 <span className="text-white text-xs font-black">{speed}x</span>
@@ -977,7 +971,6 @@ export default function VideoPlayer() {
             {/* Fullscreen */}
             <button type="button"
               onClick={(e) => { e.stopPropagation(); toggleFullscreen(); }}
-              onTouchEnd={(e) => { e.stopPropagation(); toggleFullscreen(); }}
               className="w-10 h-10 rounded-full bg-black/40 flex items-center justify-center active:scale-90"
               style={{ WebkitTapHighlightColor: 'transparent' }}>
               {isFullscreen ? <Minimize className="w-5 h-5 text-white" /> : <Maximize className="w-5 h-5 text-white" />}
