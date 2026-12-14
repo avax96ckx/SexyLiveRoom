@@ -448,6 +448,16 @@ function AdminLiveSessions() {
   );
 }
 
+function readPaymentMetadata(description?: string | null): any | null {
+  if (!description) return null;
+  const match = description.match(/PAYMENT_META:(\\{[^\\n]*\\})/);
+  if (!match) return null;
+  try {
+    const value = JSON.parse(match[1]);
+    return value && value.version === 1 && value.requestType ? value : null;
+  } catch { return null; }
+}
+
 export default function Admin() {
   const navigate = useNavigate();
   const { isAdmin, user } = useAuth();
@@ -907,18 +917,46 @@ export default function Admin() {
     try {
       const provider = String((tx as any).payment_provider || '');
       if (provider === 'payin' || provider === 'malipopay') {
-        throw new Error('Malipo haya yanathibitishwa na mtoa huduma moja kwa moja. Subiri uthibitisho wa webhook/PayIn; usiyaidhinishe kwa mkono.');
+        throw new Error('Malipo haya yanathibitishwa na mtoa huduma moja kwa moja.');
       }
-      if (provider !== 'manual') {
-        throw new Error('Muamala huu si ombi la malipo ya mkono.');
+      const metadata = readPaymentMetadata(tx.description);
+      if (metadata) {
+        if (tx.status !== 'pending') throw new Error('Ombi hili tayari limeshughulikiwa.');
+        if (tx.type !== 'deposit') {
+          // Service entitlements require the OnSpace approval routine; do not
+          // mark a service as paid if that routine is unavailable.
+          const { data, error } = await supabase.rpc('approve_manual_payment', {
+            p_transaction_id: tx.id, p_admin_note: null,
+          });
+          if (error) throw error;
+          if (!data?.ok) throw new Error('Huduma haijawezeshwa. Kagua usanidi wa malipo wa OnSpace.');
+        } else {
+          const { data: profile, error: profileError } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single();
+          if (profileError) throw profileError;
+          const oldBalance = Number(profile?.balance || 0);
+          const { data: updatedProfile, error: creditError } = await supabase.from('user_profiles')
+            .update({ balance: oldBalance + Number(tx.amount) }).eq('id', tx.user_id).eq('balance', oldBalance).select('id').maybeSingle();
+          if (creditError) throw creditError;
+          if (!updatedProfile) throw new Error('Salio limebadilika. Refresh kisha jaribu tena.');
+          const { data: updatedTx, error: txError } = await supabase.from('transactions')
+            .update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+          if (txError || !updatedTx) {
+            await supabase.from('user_profiles').update({ balance: oldBalance }).eq('id', tx.user_id).eq('balance', oldBalance + Number(tx.amount));
+            if (txError) throw txError;
+            throw new Error('Ombi limekwisha shughulikiwa na Admin mwingine.');
+          }
+        }
+        toast.success(tx.type === 'deposit' ? 'Malipo yamekubaliwa na salio limeongezwa.' : 'Huduma imewezeshwa.');
+        fetchAll();
+        return;
       }
+      if (provider !== 'manual') throw new Error('Muamala huu si ombi la malipo ya mkono.');
       const { data, error } = await supabase.rpc('approve_manual_payment', {
-        p_transaction_id: tx.id,
-        p_admin_note: null,
+        p_transaction_id: tx.id, p_admin_note: null,
       });
       if (error) throw error;
       if (!data?.ok) throw new Error('Malipo hayajaidhinishwa. Kagua taarifa za muamala.');
-      toast.success(data.already_processed ? 'Muamala ulikuwa umeshathibitishwa.' : 'Malipo yamekubaliwa na salio/huduma imesasishwa.');
+      toast.success('Malipo yamekubaliwa.');
       fetchAll();
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.');
@@ -931,16 +969,23 @@ export default function Admin() {
     try {
       const provider = String((tx as any).payment_provider || '');
       if (provider === 'payin' || provider === 'malipopay') {
-        throw new Error('Malipo haya yanadhibitiwa na mtoa huduma. Hali yake itasasishwa kupitia uthibitisho wa PayIn.');
+        throw new Error('Malipo haya yanadhibitiwa na mtoa huduma.');
       }
-      if (provider !== 'manual') {
-        throw new Error('Muamala huu si ombi la malipo ya mkono.');
+      const metadata = readPaymentMetadata(tx.description);
+      if (metadata) {
+        const { data, error } = await supabase.from('transactions').update({
+          status: 'rejected',
+          admin_note: reason.trim() || null,
+        }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('Ombi limekwisha shughulikiwa.');
+      } else {
+        if (provider !== 'manual') throw new Error('Muamala huu si ombi la malipo ya mkono.');
+        const { error } = await supabase.rpc('reject_manual_payment', {
+          p_transaction_id: tx.id, p_admin_note: reason.trim() || null,
+        });
+        if (error) throw error;
       }
-      const { error } = await supabase.rpc('reject_manual_payment', {
-        p_transaction_id: tx.id,
-        p_admin_note: reason.trim() || null,
-      });
-      if (error) throw error;
       toast.success('Ombi limekataliwa.');
       fetchAll();
     } catch (error: any) {
