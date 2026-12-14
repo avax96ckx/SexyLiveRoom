@@ -167,24 +167,7 @@ export default function Notifications() {
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
-    if (!isAdmin || !user?.id) return;
-    const channel = supabase.channel('admin-notification-payment-feed')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, async payload => {
-        const tx = payload.new as any;
-        if (!tx?.id || tx.status !== 'pending' || tx.type === 'withdrawal') return;
-        const { data: owner } = await supabase.from('user_profiles').select('username').eq('id', tx.user_id).maybeSingle();
-        const { error } = await supabase.from('notifications').insert({
-          user_id: user.id,
-          title: '💰 Ombi Jipya la Malipo',
-          message: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${tx.id}) linahitaji uhakiki.`,
-          type: 'payment_request',
-          link: '/admin',
-        });
-        if (error) console.error('[Notifications] Admin payment alert failed:', error);
-      }).subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [isAdmin, user?.id]);
+  // Admin payment alerts are synchronized from fetchNotifs polling below.
 
   const filterByRole = useCallback((data: any[]) => {
     if (isAdmin) return data;
@@ -194,6 +177,33 @@ export default function Notifications() {
   const fetchNotifs = useCallback(async (manual = false) => {
     if (!user) return;
     if (manual) setRefreshing(true);
+
+    // Poll the payment queue directly for Admins. This works even when the
+    // production database has not enabled Realtime for the transactions table.
+    if (isAdmin) {
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { data: recentPending, error: pendingError } = await supabase.from('transactions')
+        .select('id,user_id,amount,type,created_at').eq('status', 'pending')
+        .neq('type', 'withdrawal').gte('created_at', cutoff)
+        .order('created_at', { ascending: false }).limit(100);
+      if (pendingError) console.error('[Notifications] Admin payment scan failed:', pendingError);
+      for (const tx of recentPending || []) {
+        const marker = `Ref: ${tx.id}`;
+        const { data: existing } = await supabase.from('notifications').select('id')
+          .eq('user_id', user.id).eq('type', 'payment_request')
+          .ilike('message', `%${marker}%`).limit(1).maybeSingle();
+        if (existing) continue;
+        const { data: owner } = await supabase.from('user_profiles').select('username').eq('id', tx.user_id).maybeSingle();
+        const { error: insertError } = await supabase.from('notifications').insert({
+          user_id: user.id,
+          title: '💰 Ombi Jipya la Malipo',
+          message: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${tx.id}) linahitaji uhakiki.`,
+          type: 'payment_request',
+          link: '/admin',
+        });
+        if (insertError) console.error('[Notifications] Could not save payment alert:', insertError);
+      }
+    }
 
     const { data, error } = await supabase
       .from('notifications')
@@ -239,7 +249,7 @@ export default function Notifications() {
     setNotifications(list);
     setLoading(false);
     if (manual) setRefreshing(false);
-  }, [user, filterByRole]);
+  }, [user, isAdmin, filterByRole]);
 
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
