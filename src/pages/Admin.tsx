@@ -586,9 +586,6 @@ export default function Admin() {
     return () => { clearInterval(interval); clearInterval(autoInterval); clearInterval(displayInterval); };
   }, [isAdmin]);
 
-  // Payment alerts use the Admin's authenticated polling path as a fallback to
-  // Realtime, which may be disabled or unpublished in the production database.
-  const paymentAlertSync = useRef(false);
 
   // Auto-send VIP expiry reminders when admin opens the panel
   useEffect(() => {
@@ -712,19 +709,18 @@ export default function Admin() {
     // Create one Admin-owned notification for each recent pending request.
     // This is driven by the same successful transaction query that populates Pay,
     // so it does not depend on the Realtime publication being enabled.
-    if (user?.id && !transactionsResult.error && !paymentAlertSync.current) {
-      paymentAlertSync.current = true;
+    if (user?.id && !transactionsResult.error) {
       const recentCutoff = Date.now() - 24 * 60 * 60 * 1000;
       const recentPending = t.filter((tx: any) =>
         tx.status === 'pending' && tx.type !== 'withdrawal' &&
         new Date(tx.created_at).getTime() >= recentCutoff
       );
+      const { data: existingAlerts } = await supabase.from('notifications')
+        .select('message').eq('user_id', user.id).eq('type', 'payment_request').limit(500);
+      const notifiedMessages = new Set((existingAlerts || []).map((item: any) => String(item.message || '')));
       for (const tx of recentPending) {
         const marker = `Ref: ${tx.id}`;
-        const { data: existing } = await supabase.from('notifications')
-          .select('id').eq('user_id', user.id).eq('type', 'payment_request')
-          .ilike('message', `%${marker}%`).limit(1).maybeSingle();
-        if (existing) continue;
+        if ([...notifiedMessages].some(message => message.includes(marker))) continue;
         const owner = (m || []).find((member: any) => member.id === tx.user_id);
         const { error: notificationError } = await supabase.from('notifications').insert({
           user_id: user.id,
@@ -735,6 +731,7 @@ export default function Admin() {
         });
         if (notificationError) console.error('[Admin] Payment notification insert failed:', notificationError);
         else {
+          notifiedMessages.add(`Ref: ${tx.id}`);
           toast.info('💰 Ombi jipya la malipo limepokelewa.');
           if ('Notification' in window && Notification.permission === 'granted') {
             try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} linahitaji uhakiki.`, tag: 'payment-' + tx.id }); } catch {}
