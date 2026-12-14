@@ -299,9 +299,9 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-5 w-full max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(260px,360px)_minmax(0,1fr)] gap-4 md:gap-6 items-start">
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-pink-950/30 mx-auto w-full max-w-[360px]" style={{ aspectRatio: '9/16' }}>
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 w-full max-w-3xl mx-auto">
+        <div className="w-full flex flex-col items-center gap-4">
+          <div className="relative rounded-2xl overflow-hidden bg-black border border-white/10 shadow-xl shadow-pink-950/20 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
             {isVideo
               ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration);setPreviewFadeOpacity(1)}} onTimeUpdate={e=>{const t=e.currentTarget.currentTime;const fadeIn=Math.min(1,Math.max(0,(t-trimStart)/.35));const fadeOut=Math.min(1,Math.max(0,((trimEnd||videoDuration)-t)/.35));setPreviewFadeOpacity(Math.min(fadeIn,fadeOut));if(audioElRef.current && audioFile){const musicTime=musicStart+Math.max(0,t-trimStart);if(musicTime < (musicEnd || audioDuration)){if(Math.abs(audioElRef.current.currentTime-musicTime)>.35)audioElRef.current.currentTime=musicTime;if(e.currentTarget.paused===false && audioElRef.current.paused)audioElRef.current.play().catch(()=>{});}else audioElRef.current.pause();}if (t >= (trimEnd || videoDuration) && !e.currentTarget.paused) { e.currentTarget.pause(); e.currentTarget.currentTime = trimStart; }}} onPlay={e=>{e.currentTarget.playbackRate=playSpeed;if(audioElRef.current){audioElRef.current.currentTime=musicStart+Math.max(0,e.currentTarget.currentTime-trimStart);audioElRef.current.play().catch(()=>{});}}} style={{filter:filters[filterName]||"none",opacity:previewFadeOpacity}} className="w-full h-full object-cover cursor-pointer" controls={false} muted={isMuted} playsInline preload="auto" poster={thumbPreview || undefined} onClick={e=>{const v=e.currentTarget;if(v.paused){v.play().catch(()=>toast.error('Imeshindikana kucheza preview.'));}else{v.pause();}}}
                   onPause={() => { audioElRef.current?.pause(); }}
@@ -309,8 +309,8 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
               : <img src={preview} alt="Post preview" style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" />}
             {isVideo && (overlayText || sticker) && <div className="pointer-events-none absolute inset-0 z-10 font-black text-white drop-shadow-[0_2px_5px_rgba(0,0,0,.95)]" style={{opacity:previewFadeOpacity}}><div className="absolute left-3 right-3 bottom-[18%] text-center text-lg break-words">{overlayText}</div><div className="absolute right-3 top-[12%] text-4xl">{sticker}</div></div>}
           </div>
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-white">Muonekano wa post</p>
+          <div className="w-full max-w-[420px] space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+            <p className="text-xs font-bold text-white">Muonekano wa post na cover</p>
             <p className="text-[11px] text-gray-400">Angalia video au picha kabla ya kuchapisha. Unaweza kuchagua cover inayoonekana kwenye feed.</p>
             {isVideo && <button type="button" onClick={captureCover} className="w-full rounded-xl border border-pink-400/30 bg-pink-500/10 px-3 py-2.5 text-xs font-bold text-pink-100">📸 Tumia fremu ya video kama cover</button>}
             {isVideo && <button type="button" onClick={() => coverRef.current?.click()} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-bold text-gray-200">🖼️ Chagua cover kutoka Gallery</button>}
@@ -334,23 +334,6 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           <div><p className="text-xs font-bold mb-2">🔤 Maandishi juu ya video</p><input value={overlayText} maxLength={80} onChange={e=>setOverlayText(e.target.value)} placeholder="Andika maandishi..." className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm"/></div>
           <div><p className="text-xs font-bold mb-2">✨ Stickers</p><div className="flex flex-wrap gap-2">{['🔥','❤️','😂','😍','💯','✨','🎉','🇹🇿','💃','👑'].map(v=><button key={v} type="button" onClick={()=>setSticker(sticker===v?'':v)} className={`rounded-lg px-3 py-2 text-xl ${sticker===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
           <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-[11px] leading-relaxed text-emerald-200">Mabadiliko ya filters, kasi, maandishi, stickers na sauti yatawekwa kwenye faili la video wakati wa kuchapisha. Gusa video yenyewe kuanza au kusimamisha preview.</p>
-        </section>}
-        <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-extrabold text-sm">✍️ Maelezo ya post</h3>
-            <span className="text-[10px] text-gray-500">{title.length}/220</span>
-          </div>
-          <textarea value={title} maxLength={220} onChange={e => setTitle(e.target.value)} placeholder="Andika caption yako... ongeza maelezo ya video" rows={4}
-            className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-3 text-white text-sm outline-none focus:border-pink-400 resize-none" />
-          <div>
-            <p className="text-[11px] text-gray-400 mb-2">Hashtags za kuongeza kwenye post</p>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {['ForYou', 'TikSexy', 'Tanzania', 'Trending', 'Dance'].map(tag => (
-                <button key={tag} type="button" onClick={() => addHashtag(tag)} className="rounded-full border border-pink-400/20 bg-pink-500/10 px-3 py-1.5 text-[11px] font-bold text-pink-200">#{tag}</button>
-              ))}
-            </div>
-            <input value={hashtags} onChange={e => setHashtags(e.target.value)} placeholder="#Tanzania #TikSexy" className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-pink-400" />
-          </div>
         </section>
 
         <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
@@ -383,8 +366,27 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           {isVideo && <button type="button" onClick={() => setIsMuted(v => !v)} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-left text-xs font-bold">
             {isMuted ? '🔇 Sauti ya video imezimwa kwenye preview' : '🔊 Sauti ya video imewashwa kwenye preview'} · Gusa kubadilisha
           </button>}
-          <p className="text-[10px] leading-relaxed text-gray-500">Kumbuka: muziki unaongezwa kama sound track tofauti kwenye post; sauti ya asili ya video inabaki ndani ya video. Hakikisha una haki ya kutumia muziki unaopakia.</p>
+          <p className="text-[10px] leading-relaxed text-gray-500">Kumbuka: sauti ya video na audio uliyochagua huchanganywa ndani ya faili jipya la video wakati wa kuchapisha. Hakikisha una haki ya kutumia muziki unaopakia.</p>
+        </section>}
+        <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-extrabold text-sm">✍️ Maelezo ya post</h3>
+            <span className="text-[10px] text-gray-500">{title.length}/220</span>
+          </div>
+          <textarea value={title} maxLength={220} onChange={e => setTitle(e.target.value)} placeholder="Andika caption yako... ongeza maelezo ya video" rows={4}
+            className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-3 text-white text-sm outline-none focus:border-pink-400 resize-none" />
+          <div>
+            <p className="text-[11px] text-gray-400 mb-2">Hashtags za kuongeza kwenye post</p>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {['ForYou', 'TikSexy', 'Tanzania', 'Trending', 'Dance'].map(tag => (
+                <button key={tag} type="button" onClick={() => addHashtag(tag)} className="rounded-full border border-pink-400/20 bg-pink-500/10 px-3 py-1.5 text-[11px] font-bold text-pink-200">#{tag}</button>
+              ))}
+            </div>
+            <input value={hashtags} onChange={e => setHashtags(e.target.value)} placeholder="#Tanzania #TikSexy" className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-pink-400" />
+          </div>
         </section>
+
+
 
         <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm text-gray-200">
           <input type="checkbox" checked={showInTiksexy} onChange={e => setShowInTiksexy(e.target.checked)} className="h-4 w-4 accent-pink-500" />
