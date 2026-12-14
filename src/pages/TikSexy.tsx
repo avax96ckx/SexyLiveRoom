@@ -363,13 +363,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
             <span className="text-pink-300 text-xs font-bold">Chagua</span>
           </button>
           <input ref={audioRef} type="file" accept="audio/*" className="hidden" onChange={e => setAudioFile(e.target.files?.[0] || null)} />
+          <div className="space-y-2 rounded-xl bg-black/40 p-3">
+            <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-original-volume" className="text-gray-300">🔊 Sauti original ya video</label><span className="text-pink-200 font-bold">{isMuted ? 0 : originalVolume}%</span></div>
+            <input id="tiksexy-original-volume" type="range" min="0" max="100" value={originalVolume} onChange={e => {setOriginalVolume(Number(e.target.value));setIsMuted(false);}} className="w-full accent-pink-500" />
+            <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-music-volume" className="text-gray-300">🎵 Sauti ya audio custom</label><span className="text-pink-200 font-bold">{musicVolume}%</span></div>
+            <input id="tiksexy-music-volume" type="range" min="0" max="100" value={musicVolume} onChange={e => setMusicVolume(Number(e.target.value))} className="w-full accent-pink-500" disabled={!audioFile}/>
+          </div>
           {audioFile && (
             <div className="space-y-2 rounded-xl bg-black/40 p-3">
               <audio ref={audioElRef} src={audioPreviewUrl} controls className="w-full" onLoadedMetadata={e => { if (videoPreviewRef.current) e.currentTarget.currentTime = videoPreviewRef.current.currentTime; }} />
-              <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-music-volume" className="text-gray-300">Volume ya audio uliyoongeza</label><span className="text-pink-200 font-bold">{musicVolume}%</span></div>
-              <input id="tiksexy-music-volume" type="range" min="0" max="100" value={musicVolume} onChange={e => setMusicVolume(Number(e.target.value))} className="w-full accent-pink-500" />
-              <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-original-volume" className="text-gray-300">Volume ya sauti original ya video</label><span className="text-pink-200 font-bold">{originalVolume}%</span></div>
-              <input id="tiksexy-original-volume" type="range" min="0" max="100" value={originalVolume} onChange={e => setOriginalVolume(Number(e.target.value))} className="w-full accent-pink-500" />
               <button type="button" onClick={() => { setAudioFile(null); if (audioElRef.current) audioElRef.current.pause(); }} className="text-xs font-bold text-red-300">Ondoa mziki uliochagua</button>
             </div>
           )}
