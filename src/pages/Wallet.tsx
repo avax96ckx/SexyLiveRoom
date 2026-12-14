@@ -1019,6 +1019,13 @@ export default function Wallet() {
   const [showGiftCardModal, setShowGiftCardModal] = useState(false);
 
   useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    if (requestedTab && ['main', 'deposit', 'history', 'gifts', 'mauzo'].includes(requestedTab)) {
+      setTab(requestedTab as 'main' | 'deposit' | 'history' | 'gifts' | 'mauzo');
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     const requestedId = searchParams.get('transactionId');
     if (!requestedId || tab !== 'history' || !transactions.some(tx => tx.id === requestedId)) return;
     const timer = window.setTimeout(() => {
