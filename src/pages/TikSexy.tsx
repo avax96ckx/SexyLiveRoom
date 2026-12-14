@@ -298,7 +298,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 items-start">
           <div className="relative rounded-2xl overflow-hidden bg-black border border-white/10 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
             {isVideo
-              ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration)}} style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
+              ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration)}} onTimeUpdate={e=>{if (e.currentTarget.currentTime >= (trimEnd || videoDuration) && !e.currentTarget.paused) { e.currentTarget.pause(); e.currentTarget.currentTime = trimStart; }}} onPlay={e=>{e.currentTarget.playbackRate=playSpeed;if(audioElRef.current){audioElRef.current.currentTime=e.currentTarget.currentTime;audioElRef.current.play().catch(()=>{});}}} style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
                   onPlay={() => { if (audioElRef.current) audioElRef.current.play().catch(() => {}); }}
                   onPause={() => { audioElRef.current?.pause(); }}
                   onSeeked={() => { if (audioElRef.current) audioElRef.current.currentTime = videoPreviewRef.current?.currentTime || 0; }} />
