@@ -586,30 +586,9 @@ export default function Admin() {
     return () => { clearInterval(interval); clearInterval(autoInterval); clearInterval(displayInterval); };
   }, [isAdmin]);
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    const channel = supabase.channel('admin-payment-queue-live')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, async payload => {
-        const row = payload.new as any;
-        if (row?.status === 'pending' && row?.type !== 'withdrawal' && user?.id) {
-          const { data: owner } = await supabase.from('user_profiles').select('username').eq('id', row.user_id).maybeSingle();
-          const { error: notifError } = await supabase.from('notifications').insert({
-            user_id: user.id,
-            title: '💰 Ombi Jipya la Malipo',
-            message: `Ombi jipya la TZS ${Number(row.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${row.id}) linahitaji uhakiki.`,
-            type: 'payment_request',
-            link: '/admin',
-          });
-          if (notifError) console.error('[Admin] Could not create own payment notification:', notifError);
-          toast.info('💰 Ombi jipya la malipo limepokelewa.');
-          if ('Notification' in window && Notification.permission === 'granted') {
-            try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: 'Ombi jipya la malipo limepokelewa.' }); } catch {}
-          }
-        }
-        void fetchAll();
-      }).subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [isAdmin, user?.id]);
+  // Payment alerts use the Admin's authenticated polling path as a fallback to
+  // Realtime, which may be disabled or unpublished in the production database.
+  const paymentAlertSync = useRef(false);
 
   // Auto-send VIP expiry reminders when admin opens the panel
   useEffect(() => {
@@ -729,6 +708,40 @@ export default function Admin() {
     const sv = servicesResult.data || [];
     const vc = categoriesResult.data || [];
     const wr = withdrawalsResult.data || [];
+
+    // Create one Admin-owned notification for each recent pending request.
+    // This is driven by the same successful transaction query that populates Pay,
+    // so it does not depend on the Realtime publication being enabled.
+    if (user?.id && !transactionsResult.error && !paymentAlertSync.current) {
+      paymentAlertSync.current = true;
+      const recentCutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const recentPending = t.filter((tx: any) =>
+        tx.status === 'pending' && tx.type !== 'withdrawal' &&
+        new Date(tx.created_at).getTime() >= recentCutoff
+      );
+      for (const tx of recentPending) {
+        const marker = `Ref: ${tx.id}`;
+        const { data: existing } = await supabase.from('notifications')
+          .select('id').eq('user_id', user.id).eq('type', 'payment_request')
+          .ilike('message', `%${marker}%`).limit(1).maybeSingle();
+        if (existing) continue;
+        const owner = (m || []).find((member: any) => member.id === tx.user_id);
+        const { error: notificationError } = await supabase.from('notifications').insert({
+          user_id: user.id,
+          title: '💰 Ombi Jipya la Malipo',
+          message: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${tx.id}) linahitaji uhakiki.`,
+          type: 'payment_request',
+          link: '/admin',
+        });
+        if (notificationError) console.error('[Admin] Payment notification insert failed:', notificationError);
+        else {
+          toast.info('💰 Ombi jipya la malipo limepokelewa.');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} linahitaji uhakiki.`, tag: 'payment-' + tx.id }); } catch {}
+          }
+        }
+      }
+    }
 
     // Do not silently render an empty Admin payment queue when a query failed.
     if (membersResult.error) console.error('[Admin] Could not load user profiles:', membersResult.error);
@@ -1009,6 +1022,18 @@ export default function Admin() {
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.');
     }
+  }
+
+  async function deletePendingTx(tx: Transaction) {
+    if (tx.status !== 'pending') return;
+    if (!window.confirm(`Ondoa ombi hili la TZS ${Number(tx.amount || 0).toLocaleString('en-US')}? Rekodi hii ya pending itafutwa.`)) return;
+    const { data, error } = await supabase.from('transactions').delete()
+      .eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+    if (error) { toast.error('Imeshindikana kuondoa ombi: ' + error.message); return; }
+    if (!data) { toast.error('Ombi limekwisha shughulikiwa au halipo tena.'); return; }
+    await supabase.from('notifications').delete().eq('user_id', user?.id || '').eq('type', 'payment_request').ilike('message', `%Ref: ${tx.id}%`);
+    toast.success('Ombi la zamani limeondolewa.');
+    await fetchAll();
   }
 
   async function rejectTx(tx: Transaction) {
@@ -1654,6 +1679,7 @@ export default function Admin() {
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => approveTx(tx)} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-500 active:scale-[0.98]"><Check className="w-4 h-4" /> Kubali Malipo</button>
                     <button onClick={() => rejectTx(tx)} className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white transition hover:bg-rose-500 active:scale-[0.98]"><X className="w-4 h-4" /> Kataa Ombi</button>
+                    <button onClick={() => deletePendingTx(tx)} className="col-span-2 flex items-center justify-center gap-2 rounded-xl border border-red-400/25 bg-red-500/10 py-2.5 text-xs font-bold text-red-200"><Trash2 className="w-4 h-4" /> Ondoa Ombi la Zamani</button>
                     <button onClick={() => navigate(`/chat/${tx.user_id}`)} className="col-span-2 rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-bold text-pink-200">💬 Wasiliana na mtumaji</button>
                   </div>
                 ) : null}
