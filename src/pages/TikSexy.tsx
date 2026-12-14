@@ -115,7 +115,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   const [trimStart,setTrimStart]=useState(0);
   const [trimEnd,setTrimEnd]=useState(0);
   const [videoDuration,setVideoDuration]=useState(0);
-  const [previewFadeOpacity,setPreviewFadeOpacity]=useState(0);
+  const [previewFadeOpacity,setPreviewFadeOpacity]=useState(1);
   const filters:Record<string,string>={none:'none',vivid:'saturate(1.5) contrast(1.1)',warm:'sepia(.3) saturate(1.2)',cool:'hue-rotate(15deg)',mono:'grayscale(1)',vintage:'sepia(.6)',bright:'brightness(1.2)',cinematic:'contrast(1.2) saturate(1.2)'};
 
 
