@@ -1236,7 +1236,7 @@ export default function Wallet() {
                     {t.screenshot_url && <button onClick={() => window.open(t.screenshot_url, '_blank')} className="mt-3 text-xs font-semibold text-primary underline">Angalia Screenshot</button>}
                   </div>
                 );
-              })
+              })}
             </div>
           </div>
         )}
