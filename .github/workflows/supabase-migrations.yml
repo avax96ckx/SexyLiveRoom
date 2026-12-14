@@ -5,6 +5,11 @@ name: OnSpace database migration guard
 # OnSpace PostgreSQL connection string supplied as a GitHub Actions secret.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261211130000_manual_payment_rpc_fallback.sql'
+      - '.github/workflows/supabase-migrations.yml'
 
 permissions:
   contents: read
