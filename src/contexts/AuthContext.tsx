@@ -115,9 +115,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, fetchAndSetProfile]);
 
-  // Keep balances and service entitlements in sync immediately after Admin approval.
+  // Keep balances and service entitlements synchronized without a page refresh.
+  // Realtime gives the fastest update; a short foreground poll is the fallback
+  // for OnSpace deployments where Postgres Changes publication is not enabled.
   useEffect(() => {
     if (!user?.id) return;
+
+    let active = true;
+    const syncProfile = async () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      const latest = await fetchAndSetProfile(user.id, user);
+      if (latest && active) {
+        setProfile(current => current?.id === latest.id ? { ...current, ...latest } : current);
+      }
+    };
+
     const channel = supabase.channel('profile-live-' + user.id)
       .on('postgres_changes', {
         event: 'UPDATE', schema: 'public', table: 'user_profiles', filter: 'id=eq.' + user.id,
@@ -125,8 +137,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const nextProfile = payload.new as UserProfile;
         setProfile(current => current?.id === nextProfile.id ? { ...current, ...nextProfile } : current);
       }).subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [user?.id]);
+
+    // Pull immediately when this signed-in page mounts, then keep it fresh
+    // while visible. This makes balance and VIP/service changes appear live.
+    void syncProfile();
+    const pollId = window.setInterval(() => { void syncProfile(); }, 2000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') void syncProfile(); };
+    window.addEventListener('focus', onVisibility);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      active = false;
+      window.clearInterval(pollId);
+      window.removeEventListener('focus', onVisibility);
+      document.removeEventListener('visibilitychange', onVisibility);
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, fetchAndSetProfile]);
 
   // Expose refreshProfile globally so other pages can trigger balance refresh
   useEffect(() => {
