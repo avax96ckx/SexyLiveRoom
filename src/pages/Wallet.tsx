@@ -1213,26 +1213,30 @@ export default function Wallet() {
             <div className="space-y-3">
               {transactions.length === 0 ? (
                 <div className="text-center py-16 text-gray-500"><p className="text-4xl mb-3">💳</p><p>Hakuna historia ya malipo bado</p></div>
-              ) : transactions.map(t => (
-                <div key={t.id} className="content-box p-4">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="text-white font-semibold">{typeLabel(t.type)}</p>
-                      <p className="text-gray-400 text-xs mt-0.5">{t.description || t.plan_name || ''}</p>
-                      <p className="text-gray-500 text-xs">{new Date(t.created_at).toLocaleString('sw-TZ')}</p>
+              ) : transactions.map(t => {
+                const rawDescription = String(t.description || t.plan_name || '');
+                const cleanDescription = rawDescription.replace(/PAYMENT_META:\{[^\n]*\}\n?/, '').replace(/\nPAYMENT_REJECTION_REASON:[^\n]*/, '').trim();
+                const rejection = rawDescription.match(/PAYMENT_REJECTION_REASON:([^\n]*)/);
+                const rejected = t.status === 'rejected';
+                return (
+                  <div key={t.id} className="content-box overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#171020] to-[#0e0b14] p-4 shadow-lg shadow-black/10">
+                    <div className="flex items-start gap-3">
+                      <div className={\`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl \${t.status === 'approved' ? 'bg-emerald-500/15 text-emerald-300' : rejected ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}\`}>{t.status === 'approved' ? '✓' : rejected ? '✕' : '⌛'}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-extrabold text-white">{typeLabel(t.type)}</p><p className={\`whitespace-nowrap text-base font-black \${isIncome(t.type) ? 'text-emerald-300' : 'text-rose-300'}\`}>{isIncome(t.type) ? '+' : '-'}TZS {Number(t.amount || 0).toLocaleString('en-US')}</p></div>
+                        {cleanDescription && <p className="mt-1 break-words text-xs leading-5 text-slate-300">{cleanDescription}</p>}
+                        <p className="mt-2 text-[11px] text-slate-500">{new Date(t.created_at).toLocaleString('sw-TZ')}</p>
+                        <span className={\`mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold \${t.status === 'approved' ? 'bg-emerald-500/15 text-emerald-300' : rejected ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-200'}\`}>{t.status === 'approved' ? '✓ Imekubaliwa' : rejected ? '✕ Imekataliwa' : '⌛ Pending — Inasubiri uthibitisho'}</span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className={`font-bold text-lg ${isIncome(t.type) ? 'text-green-400' : 'text-red-400'}`}>
-                        {isIncome(t.type) ? '+' : '-'}TZS {t.amount.toLocaleString()}
-                      </p>
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${t.status === 'approved' ? 'bg-green-500/20 text-green-400' : t.status === 'rejected' ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
-                        {t.status === 'approved' ? '✓' : t.status === 'rejected' ? '✗' : '⏳'}
-                      </span>
-                    </div>
+                    {rejected && <div className="mt-3 rounded-xl border border-rose-400/15 bg-rose-500/[.06] p-3"><p className="text-[11px] font-bold text-rose-200">Sababu ya kukataliwa</p><p className="mt-1 text-xs leading-5 text-slate-300">{rejection?.[1] || 'Wasiliana na Admin kwa maelezo zaidi.'}</p><div className="mt-3 grid grid-cols-2 gap-2">
+                      <button onClick={async () => { const { data } = await supabase.from('user_profiles').select('id').or('is_admin.eq.true,phone.eq.0655299602,phone.eq.255655299602,email.eq.railaty68@gmail.com,google_email.eq.railaty68@gmail.com').limit(1).maybeSingle(); navigate(data?.id ? '/chat/' + data.id : '/chat'); }} className="rounded-xl border border-pink-400/30 bg-pink-500/10 px-2 py-2.5 text-[11px] font-bold text-pink-200">💬 Inbox Admin</button>
+                      <a href={settings.whatsapp_support ? 'https://wa.me/' + String(settings.whatsapp_support).replace(/\D/g, '').replace(/^0/, '255') + '?text=' + encodeURIComponent('Habari Admin, naomba msaada kuhusu muamala wangu uliokataliwa.') : undefined} target="_blank" rel="noreferrer" onClick={e => { if (!settings.whatsapp_support) { e.preventDefault(); toast.error('WhatsApp ya msaada haijawekwa.'); } }} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-2 py-2.5 text-center text-[11px] font-bold text-emerald-200">WhatsApp Admin</a>
+                    </div></div>}
+                    {t.screenshot_url && <button onClick={() => window.open(t.screenshot_url, '_blank')} className="mt-3 text-xs font-semibold text-primary underline">Angalia Screenshot</button>}
                   </div>
-                  {t.screenshot_url && <button onClick={() => window.open(t.screenshot_url, '_blank')} className="text-primary text-xs underline mt-2">Angalia Screenshot</button>}
-                </div>
-              ))}
+                );
+              })
             </div>
           </div>
         )}
