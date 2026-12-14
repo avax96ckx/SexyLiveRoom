@@ -81,10 +81,11 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
         ' • ' + (method === 'bank' ? 'Bank Transfer' : 'Mobile Money') +
         ' • ' + senderProvider +
         (senderReference.trim() ? ' • Transaction ID: ' + senderReference.trim() : '');
-      // Prefer the database RPC. If the OnSpace PostgREST schema cache does not
-      // expose it, use the equivalent RLS-protected insert added by migration
-      // 20261211130000_manual_payment_rpc_fallback.sql.
-      const rpc = await supabase.rpc('create_manual_payment_request', {
+      // Manual payment requests must be created by the database RPC.
+      // Do not fall back to inserting optional columns into transactions:
+      // older OnSpace schemas may not expose those columns and the insert
+      // would fail with a PostgREST schema-cache error.
+      const { data: created, error: rpcError } = await supabase.rpc('create_manual_payment_request', {
         p_amount: amount,
         p_type: type,
         p_plan_name: planName,
@@ -95,53 +96,15 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
         p_sender_name: senderName.trim(),
         p_sender_reference: senderReference.trim()
       });
-
-      let createdId: string | null = null;
-      if (!rpc.error && rpc.data) {
-        createdId = String(rpc.data);
-      } else {
-        const rpcMissing = !!rpc.error && (
-          rpc.error.code === 'PGRST202' ||
-          /could not find the function .*create_manual_payment_request|schema cache/i.test(rpc.error.message || '')
-        );
-        if (!rpcMissing) throw rpc.error || new Error('Ombi halikuhifadhiwa. Jaribu tena.');
-
-        const { data: inserted, error: insertError } = await supabase
-          .from('transactions')
-          .insert({
-            user_id: user.id,
-            amount,
-            type,
-            status: 'pending',
-            plan_name: planName || null,
-            description,
-            payment_provider: 'manual',
-            payment_method: method === 'bank' ? 'bank' : 'mobile_money',
-            sender_provider: senderProvider,
-            sender_name: senderName.trim(),
-            sender_account: senderAccount.trim(),
-            sender_reference: senderReference.trim(),
-            proof_path: null
-          })
-          .select('id')
-          .single();
-        if (insertError) throw insertError;
-        createdId = inserted?.id ? String(inserted.id) : null;
-
-        if (createdId) {
-          const { error: notificationError } = await supabase.from('notifications').insert({
-            user_id: user.id,
-            title: 'Ombi la malipo limepokelewa',
-            message: 'Ombi lako limetumwa kwa Admin. Tafadhali subiri uthibitisho.',
-            type: 'payment_pending',
-            link: '/wallet'
-          });
-          if (notificationError) {
-            // The transaction is already saved and visible in the Admin queue.
-            console.warn('[PaymentFlow] Could not create payer notification:', notificationError);
-          }
+      if (rpcError) {
+        const rpcMissing = rpcError.code === 'PGRST202' ||
+          /could not find the function .*create_manual_payment_request|schema cache/i.test(rpcError.message || '');
+        if (rpcMissing) {
+          throw new Error('Mfumo wa malipo wa OnSpace bado haujasasishwa. Tafadhali subiri usanidi wa database ukamilike kisha ujaribu tena.');
         }
+        throw rpcError;
       }
+      const createdId = created ? String(created) : null;
       if (!createdId) throw new Error('Ombi halikuhifadhiwa. Jaribu tena.');
       setPaymentId(createdId);
       setStage('waiting');
