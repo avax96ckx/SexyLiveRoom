@@ -43,7 +43,6 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
   let raf = 0;
   let recorder: MediaRecorder | null = null;
   let stopped = false;
-  const cleanups: Array<() => void> = [];
   try {
     await new Promise<void>((resolve, reject) => {
       video.onloadedmetadata = () => resolve();
@@ -120,10 +119,17 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
       }
       raf = requestAnimationFrame(draw);
     };
-    video.currentTime = start;
-    await new Promise<void>(resolve => {
-      if (video.readyState >= 2) resolve();
-      else video.onseeked = () => resolve();
+    await new Promise<void>((resolve, reject) => {
+      const onSeeked = () => { video.removeEventListener('seeked', onSeeked); resolve(); };
+      video.addEventListener('seeked', onSeeked, { once: true });
+      video.currentTime = start;
+      if (Math.abs(video.currentTime - start) < 0.01 && video.readyState >= 2) {
+        video.removeEventListener('seeked', onSeeked);
+        resolve();
+      }
+      window.setTimeout(() => {
+        if (video.readyState >= 2 && Math.abs(video.currentTime - start) < 0.15) resolve();
+      }, 1200);
     });
     video.playbackRate = Math.max(.25, Math.min(2, options.speed));
     await audioContext.resume();
