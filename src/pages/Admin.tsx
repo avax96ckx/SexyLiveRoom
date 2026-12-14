@@ -1012,11 +1012,11 @@ export default function Admin() {
       if (metadata) {
         // The production transactions table may not have an admin_note column.
         // Keep rejection compatible with the same base columns used by payment requests.
-        const cleanReason = reason.trim().replace(/[\\r\\n]+/g, ' ').slice(0, 300);
-        const baseDescription = String(tx.description || '').split('\\nPAYMENT_REJECTION_REASON:')[0];
+        const cleanReason = reason.trim().replace(/[\r\n]+/g, ' ').slice(0, 300);
+        const baseDescription = String(tx.description || '').split('\nPAYMENT_REJECTION_REASON:')[0];
         const { data, error } = await supabase.from('transactions').update({
           status: 'rejected',
-          description: cleanReason ? baseDescription + '\\nPAYMENT_REJECTION_REASON:' + cleanReason : baseDescription,
+          description: cleanReason ? baseDescription + '\nPAYMENT_REJECTION_REASON:' + cleanReason : baseDescription,
         }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
         if (error) throw error;
         if (!data) throw new Error('Ombi limekwisha shughulikiwa.');
