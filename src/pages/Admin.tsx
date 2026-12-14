@@ -706,39 +706,7 @@ export default function Admin() {
     const vc = categoriesResult.data || [];
     const wr = withdrawalsResult.data || [];
 
-    // Create one Admin-owned notification for each recent pending request.
-    // This is driven by the same successful transaction query that populates Pay,
-    // so it does not depend on the Realtime publication being enabled.
-    if (user?.id && !transactionsResult.error) {
-      const recentCutoff = Date.now() - 24 * 60 * 60 * 1000;
-      const recentPending = t.filter((tx: any) =>
-        tx.status === 'pending' && tx.type !== 'withdrawal' &&
-        new Date(tx.created_at).getTime() >= recentCutoff
-      );
-      const { data: existingAlerts } = await supabase.from('notifications')
-        .select('message').eq('user_id', user.id).eq('type', 'payment_request').limit(500);
-      const notifiedMessages = new Set((existingAlerts || []).map((item: any) => String(item.message || '')));
-      for (const tx of recentPending) {
-        const marker = `Ref: ${tx.id}`;
-        if ([...notifiedMessages].some(message => message.includes(marker))) continue;
-        const owner = (m || []).find((member: any) => member.id === tx.user_id);
-        const { error: notificationError } = await supabase.from('notifications').insert({
-          user_id: user.id,
-          title: '💰 Ombi Jipya la Malipo',
-          message: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${tx.id}) linahitaji uhakiki.`,
-          type: 'payment_request',
-          link: '/admin',
-        });
-        if (notificationError) console.error('[Admin] Payment notification insert failed:', notificationError);
-        else {
-          notifiedMessages.add(`Ref: ${tx.id}`);
-          toast.info('💰 Ombi jipya la malipo limepokelewa.');
-          if ('Notification' in window && Notification.permission === 'granted') {
-            try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} linahitaji uhakiki.`, tag: 'payment-' + tx.id }); } catch {}
-          }
-        }
-      }
-    }
+    // Payment-request notifications are created by the database trigger after a valid pending transaction insert.
 
     // Do not silently render an empty Admin payment queue when a query failed.
     if (membersResult.error) console.error('[Admin] Could not load user profiles:', membersResult.error);
@@ -1670,16 +1638,19 @@ export default function Admin() {
                   </>
                 )}
 
-                {tx.status === 'pending' && isProviderPayment ? (
+                {tx.status === 'pending' && isProviderPayment && (
                   <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] p-3 text-xs text-sky-200">Malipo haya yanathibitishwa na mtoa huduma moja kwa moja.</div>
-                ) : tx.status === 'pending' && canAdminReview ? (
+                )}
+                {tx.status === 'pending' && canAdminReview && !isProviderPayment && (
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => approveTx(tx)} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-500 active:scale-[0.98]"><Check className="w-4 h-4" /> Kubali Malipo</button>
                     <button onClick={() => rejectTx(tx)} className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white transition hover:bg-rose-500 active:scale-[0.98]"><X className="w-4 h-4" /> Kataa Ombi</button>
-                    <button onClick={() => deletePendingTx(tx)} className="col-span-2 flex items-center justify-center gap-2 rounded-xl border border-red-400/25 bg-red-500/10 py-2.5 text-xs font-bold text-red-200"><Trash2 className="w-4 h-4" /> Ondoa Ombi la Zamani</button>
                     <button onClick={() => navigate(`/chat/${tx.user_id}`)} className="col-span-2 rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-bold text-pink-200">💬 Wasiliana na mtumaji</button>
                   </div>
-                ) : null}
+                )}
+                {tx.status === 'pending' && !isProviderPayment && (
+                  <button onClick={() => deletePendingTx(tx)} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-red-400/25 bg-red-500/10 py-2.5 text-xs font-bold text-red-200"><Trash2 className="w-4 h-4" /> Ondoa Ombi la Zamani</button>
+                )}
               </div>
               );
             })}
