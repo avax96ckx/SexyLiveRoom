@@ -22,7 +22,7 @@ begin
   where p.id = new.user_id;
 
   insert into public.notifications (user_id, title, message, type, link)
-  select p.id,
+  select distinct p.id,
          '💰 Ombi Jipya la Malipo',
          'Ombi jipya la TZS ' || to_char(coalesce(new.amount, 0), 'FM999,999,999,990') ||
          ' kutoka kwa ' || coalesce(v_username, 'mtumiaji') ||
@@ -30,9 +30,10 @@ begin
          'payment_request',
          '/admin'
   from public.user_profiles p
+  left join auth.users au on au.id = p.id
   where p.is_admin = true
-     or regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') in ('255655299602', '0655299602', '655299602')
-     or lower(coalesce(p.email, '')) = 'railaty68@gmail.com'
+     or regexp_replace(coalesce(p.phone, au.phone, ''), '\D', '', 'g') in ('255655299602', '0655299602', '655299602')
+     or lower(coalesce(p.email, au.email, '')) = 'railaty68@gmail.com'
      or lower(coalesce(p.google_email, '')) = 'railaty68@gmail.com';
 
   return new;
