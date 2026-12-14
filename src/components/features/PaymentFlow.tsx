@@ -139,7 +139,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
       try {
-        const { data, error } = await supabase.from('transactions').select('status,admin_note').eq('id', paymentId).eq('user_id', user.id).maybeSingle();
+        const { data, error } = await supabase.from('transactions').select('status,description').eq('id', paymentId).eq('user_id', user.id).maybeSingle();
         if (cancelled) return;
         if (error) {
           setPollError('Imeshindikana kuangalia hali ya ombi kwa sasa. Mfumo utajaribu tena.');
@@ -151,7 +151,8 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           return;
         } else if (data?.status === 'rejected') {
           setPollError('');
-          setRejectionReason(data.admin_note || '');
+          const rejectionMatch = String(data.description || '').match(/PAYMENT_REJECTION_REASON:([^\\n]*)/);
+          setRejectionReason(rejectionMatch?.[1] || 'Wasiliana na Admin kwa maelezo zaidi.');
           setStage('rejected');
           return;
         } else {
