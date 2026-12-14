@@ -106,22 +106,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
       if (insertError) throw insertError;
       const createdId = created?.id ? String(created.id) : null;
       if (!createdId) throw new Error('Ombi halikuhifadhiwa. Jaribu tena.');
-      // Notify all admin accounts without making notification delivery block a valid payment request.
-      try {
-        const { data: admins, error: adminsError } = await supabase.from('user_profiles').select('id').eq('is_admin', true);
-        if (!adminsError && admins?.length) {
-          const { error: notificationError } = await supabase.from('notifications').insert(admins.map((admin: any) => ({
-            user_id: admin.id,
-            title: '💰 Ombi Jipya la Malipo',
-            message: `Ombi jipya la TZS ${amount.toLocaleString('en-US')} limepokelewa kutoka kwa mtumiaji.`,
-            type: 'payment_request',
-            link: '/admin',
-          })));
-          if (notificationError) console.warn('[PaymentFlow] Admin payment notification failed:', notificationError);
-        }
-      } catch (notificationError) {
-        console.warn('[PaymentFlow] Admin payment notification failed:', notificationError);
-      }
+      // Admin-side realtime listeners create notifications under the authenticated admin account.
       setPaymentId(createdId);
       setStage('waiting');
       setPoll(v => v + 1);
@@ -182,7 +167,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
   const input = 'mt-2 w-full rounded-xl border border-white/10 bg-[#090710] px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-pink-400/70 focus:ring-2 focus:ring-pink-500/10';
   const contact = <div className="mt-5 grid grid-cols-2 gap-3">
     <a href={whatsapp ? 'https://wa.me/' + whatsapp + '?text=' + encodeURIComponent('Habari Admin, nahitaji msaada kuhusu muamala wangu uliokataliwa.') : '#'} target="_blank" rel="noreferrer" onClick={e => { if (!whatsapp) { e.preventDefault(); toast.error('Admin hajaweka WhatsApp ya msaada.'); } }} className="flex items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-3 py-3 text-xs font-bold text-emerald-200"><MessageCircle className="h-4 w-4" /> Wasiliana WhatsApp</a>
-    <button onClick={async () => { const { data } = await supabase.from('user_profiles').select('id').eq('is_admin', true).limit(1).maybeSingle(); window.location.href = data?.id ? '/chat/' + data.id : '/chat'; }} className="flex items-center justify-center gap-2 rounded-xl border border-pink-400/25 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-200"><Inbox className="h-4 w-4" /> Tuma Ujumbe</button>
+    <button onClick={async () => { const { data } = await supabase.from('user_profiles').select('id').or('is_admin.eq.true,phone.eq.0655299602,phone.eq.255655299602,email.eq.railaty68@gmail.com,google_email.eq.railaty68@gmail.com').limit(1).maybeSingle(); window.location.href = data?.id ? '/chat/' + data.id : '/chat'; }} className="flex items-center justify-center gap-2 rounded-xl border border-pink-400/25 bg-pink-400/10 px-3 py-3 text-xs font-bold text-pink-200"><Inbox className="h-4 w-4" /> Tuma Ujumbe</button>
   </div>;
 
   const labels = ['Kiasi', 'Njia', 'Mtumaji', 'Maelekezo'];
@@ -234,7 +219,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           </div>
           <button disabled={submitting} onClick={() => void submitRequest()} className={primary}>{submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Inatuma ombi...</> : 'Nimelipa Tayari'}</button><button onClick={() => setStage('sender')} className="w-full text-xs font-bold text-slate-400">← Rudi taarifa za mtumaji</button>
         </>}
-        {stage === 'waiting' && <div className="py-8 text-center"><Clock3 className="mx-auto h-14 w-14 animate-pulse text-amber-300" /><h2 className="mt-4 text-xl font-black">Ombi lako limetumwa!</h2><p className="mt-2 text-sm leading-6 text-slate-300">Tafadhali subiri uthibitisho kutoka kwa Admin. Salio au huduma itawezeshwa baada ya Admin kukagua taarifa zako.</p><p className="mt-3 text-[11px] text-slate-500">Namba ya ombi: {paymentId}</p>{pollError && <p role="status" className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs leading-5 text-amber-200">{pollError}</p>}<button onClick={() => { setPollError(''); setPoll(v => v + 1); }} className="mt-5 rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-slate-300">Angalia hali tena</button></div>}
+        {stage === 'waiting' && <div className="py-7 text-center"><Clock3 className="mx-auto h-14 w-14 animate-pulse text-amber-300" /><h2 className="mt-4 text-xl font-black">Ombi lako limetumwa!</h2><p className="mt-2 text-sm leading-6 text-slate-300">Tafadhali subiri Admin athibitishe malipo yako. Hali ya ombi itasasishwa moja kwa moja.</p><p className="mt-3 text-[11px] text-slate-500">Namba ya ombi: {paymentId}</p>{pollError && <p role="status" className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[.06] p-3 text-xs leading-5 text-amber-200">{pollError}</p>}<div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2"><button onClick={() => { window.location.href = '/'; }} className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.06] px-4 py-3 text-sm font-bold text-white">⌂ Rudi Home Page</button><button onClick={() => { window.location.href = '/wallet?tab=history'; }} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-pink-600 to-violet-600 px-4 py-3 text-sm font-bold text-white">📊 Tazama Historia ya Miamala</button></div><button onClick={() => { setPollError(''); setPoll(v => v + 1); }} className="mt-4 text-xs font-semibold text-slate-400 underline">Angalia hali ya ombi sasa</button></div>}
         {stage === 'approved' && <div className="py-8 text-center"><CheckCircle2 className="mx-auto h-16 w-16 text-emerald-300" /><h2 className="mt-4 text-xl font-black">Hongera! Malipo yamekubaliwa</h2><p className="mt-2 text-sm leading-6 text-slate-300">{type === 'deposit' ? 'Salio lako limeongezwa kikamilifu.' : 'Huduma uliyochagua imefunguliwa kikamilifu.'}</p><button onClick={() => { void refreshProfile?.(); onSuccess?.(); onClose(); }} className={primary + ' mt-6'}>Endelea</button></div>}
         {stage === 'rejected' && <div className="py-8 text-center"><AlertCircle className="mx-auto h-16 w-16 text-rose-300" /><h2 className="mt-4 text-xl font-black">Ombi limekataliwa</h2><p className="mt-2 text-sm leading-6 text-slate-300">Samahani, ombi lako la malipo limekataliwa. Tafadhali wasiliana na Admin kwa msaada zaidi.</p>{rejectionReason && <p className="mt-3 rounded-xl bg-rose-400/[.08] p-3 text-xs text-rose-100">Sababu: {rejectionReason}</p>}{contact}<button onClick={onClose} className="mt-5 w-full text-xs font-bold text-slate-400">Funga</button></div>}
       </div>
