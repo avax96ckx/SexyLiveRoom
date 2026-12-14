@@ -101,6 +101,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
+  const [filterName,setFilterName]=useState('none');
+  const [overlayText,setOverlayText]=useState('');
+  const [sticker,setSticker]=useState('');
+  const [playSpeed,setPlaySpeed]=useState(1);
+  const [trimStart,setTrimStart]=useState(0);
+  const [trimEnd,setTrimEnd]=useState(0);
+  const [videoDuration,setVideoDuration]=useState(0);
+  const filters:Record<string,string>={none:'none',vivid:'saturate(1.5) contrast(1.1)',warm:'sepia(.3) saturate(1.2)',cool:'hue-rotate(15deg)',mono:'grayscale(1)',vintage:'sepia(.6)',bright:'brightness(1.2)',cinematic:'contrast(1.2) saturate(1.2)'};
+
 
   useEffect(() => {
     if (thumbnail) {
@@ -273,11 +282,11 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 items-start">
           <div className="rounded-2xl overflow-hidden bg-black border border-white/10 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
             {isVideo
-              ? <video ref={videoPreviewRef} src={preview} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
+              ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration)}} style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
                   onPlay={() => { if (audioElRef.current) audioElRef.current.play().catch(() => {}); }}
                   onPause={() => { audioElRef.current?.pause(); }}
                   onSeeked={() => { if (audioElRef.current) audioElRef.current.currentTime = videoPreviewRef.current?.currentTime || 0; }} />
-              : <img src={preview} alt="Post preview" className="w-full h-full object-cover" />}
+              : <img src={preview} alt="Post preview" style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" />}
           </div>
           <div className="space-y-2">
             <p className="text-xs font-bold text-white">Muonekano wa post</p>
@@ -296,6 +305,15 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           </div>
         </div>
 
+        {isVideo && <section className="rounded-2xl border border-pink-400/20 bg-[#190d1b] p-4 space-y-4">
+          <h3 className="font-black text-sm">✂️ TikSexy Video Editor</h3>
+          <div className="space-y-2"><p className="text-xs">Trim video · Mwanzo {trimStart.toFixed(1)}s</p><input aria-label="Mwanzo wa video" type="range" min="0" max={videoDuration||1} step=".1" value={Math.min(trimStart,videoDuration||0)} onChange={e=>setTrimStart(Math.min(+e.target.value,Math.max(0,trimEnd-.2)))} className="w-full accent-pink-500"/><p className="text-xs">Mwisho {trimEnd.toFixed(1)}s / {videoDuration.toFixed(1)}s</p><input aria-label="Mwisho wa video" type="range" min={Math.min(videoDuration,trimStart+.2)} max={videoDuration||1} step=".1" value={Math.min(trimEnd,videoDuration||1)} onChange={e=>setTrimEnd(+e.target.value)} className="w-full accent-pink-500"/></div>
+          <div><p className="text-xs font-bold mb-2">🎨 Filters</p><div className="flex flex-wrap gap-2">{Object.keys(filters).map(v=><button key={v} type="button" onClick={()=>setFilterName(v)} className={`px-3 py-2 rounded-full text-xs capitalize ${filterName===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
+          <div><p className="text-xs font-bold mb-2">⚡ Kasi ya video</p><div className="flex gap-2">{[.5,.75,1,1.5,2].map(v=><button key={v} type="button" onClick={()=>setPlaySpeed(v)} className={`flex-1 rounded-lg py-2 text-xs ${playSpeed===v?'bg-pink-500':'bg-white/10'}`}>{v}x</button>)}</div></div>
+          <div><p className="text-xs font-bold mb-2">🔤 Maandishi juu ya video</p><input value={overlayText} maxLength={80} onChange={e=>setOverlayText(e.target.value)} placeholder="Andika maandishi..." className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm"/></div>
+          <div><p className="text-xs font-bold mb-2">✨ Stickers</p><div className="flex flex-wrap gap-2">{['🔥','❤️','😂','😍','💯','✨','🎉','🇹🇿','💃','👑'].map(v=><button key={v} type="button" onClick={()=>setSticker(sticker===v?'':v)} className={`rounded-lg px-3 py-2 text-xl ${sticker===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
+          <p className="text-[10px] text-amber-200">Preview ya filters na speed inatumika hapa. Trim, text na stickers bado ni mipangilio ya Studio; export ya mwisho inahitaji video-rendering engine.</p>
+        </section>}
         <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-extrabold text-sm">✍️ Maelezo ya post</h3>
