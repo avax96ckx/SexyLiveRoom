@@ -151,7 +151,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
           return;
         } else if (data?.status === 'rejected') {
           setPollError('');
-          const rejectionMatch = String(data.description || '').match(/PAYMENT_REJECTION_REASON:([^\\n]*)/);
+          const rejectionMatch = String(data.description || '').match(/PAYMENT_REJECTION_REASON:([^\n]*)/);
           setRejectionReason(rejectionMatch?.[1] || 'Wasiliana na Admin kwa maelezo zaidi.');
           setStage('rejected');
           return;
