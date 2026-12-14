@@ -334,7 +334,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           <div><p className="text-xs font-bold mb-2">🔤 Maandishi juu ya video</p><input value={overlayText} maxLength={80} onChange={e=>setOverlayText(e.target.value)} placeholder="Andika maandishi..." className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm"/></div>
           <div><p className="text-xs font-bold mb-2">✨ Stickers</p><div className="flex flex-wrap gap-2">{['🔥','❤️','😂','😍','💯','✨','🎉','🇹🇿','💃','👑'].map(v=><button key={v} type="button" onClick={()=>setSticker(sticker===v?'':v)} className={`rounded-lg px-3 py-2 text-xl ${sticker===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
           <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-[11px] leading-relaxed text-emerald-200">Mabadiliko ya filters, kasi, maandishi, stickers na sauti yatawekwa kwenye faili la video wakati wa kuchapisha. Gusa video yenyewe kuanza au kusimamisha preview.</p>
-        </section>
+        </section>}
 
         <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
           <div className="flex items-center justify-between">
@@ -367,7 +367,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
             {isMuted ? '🔇 Sauti ya video imezimwa kwenye preview' : '🔊 Sauti ya video imewashwa kwenye preview'} · Gusa kubadilisha
           </button>}
           <p className="text-[10px] leading-relaxed text-gray-500">Kumbuka: sauti ya video na audio uliyochagua huchanganywa ndani ya faili jipya la video wakati wa kuchapisha. Hakikisha una haki ya kutumia muziki unaopakia.</p>
-        </section>}
+        </section>
         <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-extrabold text-sm">✍️ Maelezo ya post</h3>
