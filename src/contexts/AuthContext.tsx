@@ -115,6 +115,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, fetchAndSetProfile]);
 
+  // Keep balances and service entitlements in sync immediately after Admin approval.
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase.channel('profile-live-' + user.id)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'user_profiles', filter: 'id=eq.' + user.id,
+      }, payload => {
+        const nextProfile = payload.new as UserProfile;
+        setProfile(current => current?.id === nextProfile.id ? { ...current, ...nextProfile } : current);
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [user?.id]);
+
   // Expose refreshProfile globally so other pages can trigger balance refresh
   useEffect(() => {
     (window as any).__authRefreshProfile = refreshProfile;
