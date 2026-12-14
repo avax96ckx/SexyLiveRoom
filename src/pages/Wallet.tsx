@@ -1017,6 +1017,15 @@ export default function Wallet() {
 
   const [showGiftWithdrawModal, setShowGiftWithdrawModal] = useState(false);
   const [showGiftCardModal, setShowGiftCardModal] = useState(false);
+
+  useEffect(() => {
+    const requestedId = searchParams.get('transactionId');
+    if (!requestedId || tab !== 'history' || !transactions.some(tx => tx.id === requestedId)) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById('transaction-' + requestedId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchParams, tab, transactions]);
   const [giftCardCode, setGiftCardCode] = useState('');
   const [redeemingCard, setRedeemingCard] = useState(false);
   const [redeemResult, setRedeemResult] = useState<{success: boolean; message: string} | null>(null);
@@ -1219,7 +1228,7 @@ export default function Wallet() {
                 const rejection = rawDescription.match(/PAYMENT_REJECTION_REASON:([^\n]*)/);
                 const rejected = t.status === 'rejected';
                 return (
-                  <div key={t.id} className="content-box overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#171020] to-[#0e0b14] p-4 shadow-lg shadow-black/10">
+                  <div id={`transaction-${t.id}`} key={t.id} className={`content-box overflow-hidden rounded-2xl border p-4 shadow-lg shadow-black/10 transition-all ${searchParams.get('transactionId') === t.id ? 'border-pink-400 bg-pink-500/10 ring-2 ring-pink-400/30' : 'border-white/10 bg-gradient-to-br from-[#171020] to-[#0e0b14]'}`}>
                     <div className="flex items-start gap-3">
                       <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${t.status === 'approved' ? 'bg-emerald-500/15 text-emerald-300' : rejected ? 'bg-rose-500/15 text-rose-300' : 'bg-amber-500/15 text-amber-300'}`}>{t.status === 'approved' ? '✓' : rejected ? '✕' : '⌛'}</div>
                       <div className="min-w-0 flex-1">
