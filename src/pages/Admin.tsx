@@ -458,6 +458,23 @@ function readPaymentMetadata(description?: string | null): any | null {
   } catch { return null; }
 }
 
+async function notifyPaymentDecision(tx: Transaction, approved: boolean, reason?: string) {
+  const metadata = readPaymentMetadata(tx.description);
+  const serviceName = metadata?.planName || (tx.type === 'deposit' ? 'Kuongeza salio' : 'Huduma');
+  const title = approved ? '✅ Malipo Yamekubaliwa' : '❌ Malipo Yamekataliwa';
+  const message = approved
+    ? (tx.type === 'deposit'
+      ? `Malipo yako ya TZS ${Number(tx.amount).toLocaleString('en-US')} yamekubaliwa. Salio lako limeongezwa.`
+      : `Malipo yako ya ${serviceName} yamekubaliwa. Huduma yako imewezeshwa.`)
+    : `Ombi lako la ${serviceName} la TZS ${Number(tx.amount).toLocaleString('en-US')} limekataliwa.${reason?.trim() ? ' Sababu: ' + reason.trim() : ' Wasiliana na Admin kwa maelezo zaidi.'}`;
+  const { error } = await supabase.from('notifications').insert({
+    user_id: tx.user_id, title, message,
+    type: approved ? 'payment_approved' : 'payment_rejected',
+    link: '/wallet',
+  });
+  if (error) console.error('[Admin] Payment decision notification failed:', error);
+}
+
 export default function Admin() {
   const navigate = useNavigate();
   const { isAdmin, user } = useAuth();
@@ -563,6 +580,24 @@ export default function Admin() {
     }, 30000);
     const displayInterval = setInterval(() => setAutoRefreshTick(t => t + 1), 60000);
     return () => { clearInterval(interval); clearInterval(autoInterval); clearInterval(displayInterval); };
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const channel = supabase.channel('admin-payment-queue-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, payload => {
+        if (payload.eventType === 'INSERT') {
+          const row = payload.new as any;
+          if (row?.status === 'pending' && row?.type !== 'withdrawal') {
+            toast.info('💰 Ombi jipya la malipo limepokelewa.');
+            if ('Notification' in window && Notification.permission === 'granted') {
+              try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: 'Ombi jipya la malipo limepokelewa.' }); } catch {}
+            }
+          }
+        }
+        void fetchAll();
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
   }, [isAdmin]);
 
   // Auto-send VIP expiry reminders when admin opens the panel
@@ -946,8 +981,9 @@ export default function Admin() {
             throw new Error('Ombi limekwisha shughulikiwa na Admin mwingine.');
           }
         }
+        await notifyPaymentDecision(tx, true);
         toast.success(tx.type === 'deposit' ? 'Malipo yamekubaliwa na salio limeongezwa.' : 'Huduma imewezeshwa.');
-        fetchAll();
+        await fetchAll();
         return;
       }
       if (provider !== 'manual') throw new Error('Muamala huu si ombi la malipo ya mkono.');
@@ -956,8 +992,9 @@ export default function Admin() {
       });
       if (error) throw error;
       if (!data?.ok) throw new Error('Malipo hayajaidhinishwa. Kagua taarifa za muamala.');
+      await notifyPaymentDecision(tx, true);
       toast.success('Malipo yamekubaliwa.');
-      fetchAll();
+      await fetchAll();
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kuthibitisha malipo.');
     }
@@ -987,8 +1024,9 @@ export default function Admin() {
         });
         if (error) throw error;
       }
+      await notifyPaymentDecision(tx, false, reason);
       toast.success('Ombi limekataliwa.');
-      fetchAll();
+      await fetchAll();
     } catch (error: any) {
       toast.error(error?.message || 'Imeshindikana kukataa malipo.');
     }
