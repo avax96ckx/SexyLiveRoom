@@ -141,6 +141,8 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>('default');
+  const [supportWhatsapp, setSupportWhatsapp] = useState('');
+  const [adminChatId, setAdminChatId] = useState('');
 
   const seenIds = useRef(new Set<string>());
   const isFirstFetch = useRef(true);
@@ -150,6 +152,39 @@ export default function Notifications() {
     if (!('Notification' in window)) { setPerm('unsupported'); return; }
     setPerm(Notification.permission);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      supabase.from('app_settings').select('value').eq('key', 'whatsapp_support').maybeSingle(),
+      supabase.from('user_profiles').select('id').or('is_admin.eq.true,phone.eq.0655299602,phone.eq.255655299602,email.eq.railaty68@gmail.com,google_email.eq.railaty68@gmail.com').limit(1).maybeSingle(),
+    ]).then(([settingsResult, adminResult]) => {
+      if (!active) return;
+      const raw = String(settingsResult.data?.value || '').replace(/[^0-9]/g, '');
+      setSupportWhatsapp(raw.startsWith('0') ? '255' + raw.slice(1) : raw);
+      setAdminChatId(adminResult.data?.id || '');
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin || !user?.id) return;
+    const channel = supabase.channel('admin-notification-payment-feed')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, async payload => {
+        const tx = payload.new as any;
+        if (!tx?.id || tx.status !== 'pending' || tx.type === 'withdrawal') return;
+        const { data: owner } = await supabase.from('user_profiles').select('username').eq('id', tx.user_id).maybeSingle();
+        const { error } = await supabase.from('notifications').insert({
+          user_id: user.id,
+          title: '💰 Ombi Jipya la Malipo',
+          message: `Ombi jipya la TZS ${Number(tx.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${tx.id}) linahitaji uhakiki.`,
+          type: 'payment_request',
+          link: '/admin',
+        });
+        if (error) console.error('[Notifications] Admin payment alert failed:', error);
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [isAdmin, user?.id]);
 
   const filterByRole = useCallback((data: any[]) => {
     if (isAdmin) return data;
@@ -383,6 +418,12 @@ export default function Notifications() {
                       {!notif.read && <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 animate-pulse" />}
                     </div>
                     <p className="text-gray-400 text-sm leading-relaxed">{notif.message}</p>
+                    {notif.type === 'payment_rejected' && (
+                      <div className="mt-3 grid grid-cols-2 gap-2" onClick={e => e.stopPropagation()}>
+                        <button onClick={() => navigate(adminChatId ? '/chat/' + adminChatId : '/chat')} className="flex items-center justify-center gap-1.5 rounded-xl border border-pink-400/30 bg-pink-500/10 px-2 py-2.5 text-[11px] font-bold text-pink-200">💬 Inbox</button>
+                        <a href={supportWhatsapp ? 'https://wa.me/' + supportWhatsapp + '?text=' + encodeURIComponent('Habari Admin, naomba msaada kuhusu ombi langu la malipo lililokataliwa.') : undefined} target="_blank" rel="noreferrer" onClick={e => { if (!supportWhatsapp) { e.preventDefault(); toast.error('WhatsApp ya msaada haijawekwa.'); } }} className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-2 py-2.5 text-[11px] font-bold text-emerald-200">WhatsApp</a>
+                      </div>
+                    )}
                     {notif.link && (
                       <div className="flex items-center gap-1 mt-1.5">
                         <ExternalLink className="w-3 h-3 text-primary" />
