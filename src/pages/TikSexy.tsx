@@ -139,6 +139,9 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   useEffect(() => {
     if (videoPreviewRef.current) videoPreviewRef.current.muted = isMuted;
   }, [isMuted]);
+  useEffect(() => {
+    if (videoPreviewRef.current) videoPreviewRef.current.volume = Math.max(0, Math.min(1, originalVolume / 100));
+  }, [originalVolume]);
 
   useEffect(() => {
     const audio = audioElRef.current;
@@ -293,13 +296,14 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 items-start">
-          <div className="rounded-2xl overflow-hidden bg-black border border-white/10 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
+          <div className="relative rounded-2xl overflow-hidden bg-black border border-white/10 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
             {isVideo
               ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration)}} style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
                   onPlay={() => { if (audioElRef.current) audioElRef.current.play().catch(() => {}); }}
                   onPause={() => { audioElRef.current?.pause(); }}
                   onSeeked={() => { if (audioElRef.current) audioElRef.current.currentTime = videoPreviewRef.current?.currentTime || 0; }} />
               : <img src={preview} alt="Post preview" style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" />}
+            {isVideo && (overlayText || sticker) && <div className="pointer-events-none absolute inset-x-3 bottom-[18%] z-10 text-center font-black text-white drop-shadow-[0_2px_5px_rgba(0,0,0,.95)]"><div className="text-lg break-words">{overlayText}</div><div className="text-4xl mt-2">{sticker}</div></div>}
           </div>
           <div className="space-y-2">
             <p className="text-xs font-bold text-white">Muonekano wa post</p>
