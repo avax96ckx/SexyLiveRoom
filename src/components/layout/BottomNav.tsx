@@ -6,6 +6,7 @@ import { useEffect, useState, useRef } from 'react';
 import { downloadManager } from '@/pages/Downloads';
 import { useApp } from '@/contexts/AppContext';
 import { showBrowserNotif } from '@/pages/Notifications';
+import { toast } from 'sonner';
 
 // Global badge state so other components can trigger refresh
 let _badgeRefreshFn: (() => void) | null = null;
@@ -31,7 +32,7 @@ const TikSexyIcon = () => (
 export default function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, requireAuth } = useAuth();
+  const { user, requireAuth, isAdmin } = useAuth();
   const { t } = useApp();
   const [chatBadge, setChatBadge] = useState(0);
   const [notifBadge, setNotifBadge] = useState(0);
@@ -43,6 +44,49 @@ export default function BottomNav() {
   // Global push notification tracker
   const globalSeenNotifIds = useRef(new Set<string>());
   const globalNotifInit = useRef(false);
+  const seenPaymentRequestIds = useRef(new Set<string>());
+
+  // Admin payment alerts follow the same live queue approach as withdrawal requests.
+  // This runs globally, not only while the Admin page is open.
+  useEffect(() => {
+    if (!user?.id || !isAdmin) return;
+    let active = true;
+    const storageKey = 'slr_admin_payment_alert_since_' + user.id;
+    const storedSince = Number(localStorage.getItem(storageKey) || 0);
+    let since = storedSince > 0 ? storedSince : Date.now() - 60_000;
+
+    const checkPaymentRequests = async () => {
+      const { data, error } = await supabase.from('transactions')
+        .select('id,user_id,amount,type,status,description,created_at')
+        .eq('status', 'pending')
+        .neq('type', 'withdrawal')
+        .gte('created_at', new Date(since).toISOString())
+        .order('created_at', { ascending: true })
+        .limit(100);
+      if (!active || error || !data) return;
+
+      for (const tx of data as any[]) {
+        const description = String(tx.description || '');
+        const isManualRequest = description.startsWith('PAYMENT_META:') ||
+          ['deposit', 'vip', 'business', 'blue_tick', 'admin_service'].includes(String(tx.type));
+        if (!isManualRequest || seenPaymentRequestIds.current.has(tx.id)) continue;
+        seenPaymentRequestIds.current.add(tx.id);
+        const amount = Number(tx.amount || 0).toLocaleString('en-US');
+        const label = tx.type === 'deposit' ? 'kuongeza salio' : 'kulipia huduma';
+        const message = 'Ombi jipya la TZS ' + amount + ' la ' + label + ' linahitaji uhakiki.';
+        toast.info('💰 Ombi jipya la malipo', { description: message, duration: 10000 });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try { new Notification('SEXY LIVE ROOM — Ombi Jipya la Malipo', { body: message, tag: 'payment-request-' + tx.id }); } catch {}
+        }
+      }
+      since = Date.now();
+      localStorage.setItem(storageKey, String(since));
+    };
+
+    void checkPaymentRequests();
+    const interval = window.setInterval(() => { void checkPaymentRequests(); }, 5000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [user?.id, isAdmin]);
 
   const path = location.pathname;
 
@@ -148,7 +192,7 @@ export default function BottomNav() {
   const navItems = [
     { path: '/', label: t('nav_home'), icon: Home, badge: homeBadge },
     { path: '/tiksexy', label: 'tik-sexy', icon: TikSexyIcon, isTikSexy: true, badge: tiksexyBadge },
-    { path: '/sexyroom', label: 'room', icon: LipsIcon, isSpecial: true, badge: roomBadge },
+    { path: '/sexyroom', label: 'Chat Room', icon: LipsIcon, isSpecial: true, badge: roomBadge },
     { path: '/chat', label: t('nav_chat'), icon: MessageCircle, badge: chatBadge },
     { path: '/settings', label: t('nav_settings'), icon: Settings, badge: notifBadge + profileBadge },
   ];
@@ -213,7 +257,7 @@ export default function BottomNav() {
                     </span>
                     )}
                   </div>
-                  <span className={`text-[10px] font-semibold ${isActive ? 'text-primary' : 'text-gray-500'}`}>Room</span>
+                  <span className={`text-[10px] font-semibold ${isActive ? 'text-primary' : 'text-gray-500'}`}>Chat Room</span>
                 </div>
               ) : (
                 <div className={`relative ${isActive ? 'text-primary' : 'text-gray-500'}`}>
