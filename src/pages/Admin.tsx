@@ -450,7 +450,7 @@ function AdminLiveSessions() {
 
 function readPaymentMetadata(description?: string | null): any | null {
   if (!description) return null;
-  const match = description.match(/PAYMENT_META:(\\{[^\\n]*\\})/);
+  const match = description.match(/PAYMENT_META:(\{[^\n]*\})/);
   if (!match) return null;
   try {
     const value = JSON.parse(match[1]);
