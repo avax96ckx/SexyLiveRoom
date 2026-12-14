@@ -33,7 +33,7 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
   video.src = URL.createObjectURL(source);
   video.playsInline = true;
   video.preload = 'auto';
-  video.muted = true;
+  video.muted = false;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Imeshindikana kuanzisha video editor.');
