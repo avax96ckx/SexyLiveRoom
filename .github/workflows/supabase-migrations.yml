@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261211130000_manual_payment_rpc_fallback.sql'
+      - 'supabase/migrations/20261214030000_admin_payment_request_notifications.sql'
       - '.github/workflows/supabase-migrations.yml'
 
 permissions:
@@ -41,7 +42,7 @@ jobs:
           ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
         run: |
           set -euo pipefail
-          migration_file="supabase/migrations/20261211130000_manual_payment_rpc_fallback.sql"
+          migration_file="supabase/migrations/20261214030000_admin_payment_request_notifications.sql"
           test -f "$migration_file"
-          echo "Applying $migration_file"
+          echo "Applying $migration_file to the configured OnSpace database"
           psql "$ONSPACE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
