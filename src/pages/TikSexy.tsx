@@ -105,6 +105,9 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [musicStart, setMusicStart] = useState(0);
+  const [musicEnd, setMusicEnd] = useState(0);
   const [filterName,setFilterName]=useState('none');
   const [overlayText,setOverlayText]=useState('');
   const [sticker,setSticker]=useState('');
@@ -193,6 +196,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         setRenderProgress(0);
         publishFile = await renderTikSexyVideo(file, {
           trimStart, trimEnd: trimEnd || videoDuration, speed: playSpeed,
+          musicStart, musicEnd: musicEnd || audioDuration, fadeDuration: 0.35,
           filter: filters[filterName] || 'none', text: overlayText, sticker,
           originalVolume: isMuted ? 0 : originalVolume, musicVolume, musicFile: audioFile,
           onProgress: setRenderProgress,
@@ -298,7 +302,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 items-start">
           <div className="relative rounded-2xl overflow-hidden bg-black border border-white/10 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
             {isVideo
-              ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration)}} onTimeUpdate={e=>{if (e.currentTarget.currentTime >= (trimEnd || videoDuration) && !e.currentTarget.paused) { e.currentTarget.pause(); e.currentTarget.currentTime = trimStart; }}} onPlay={e=>{e.currentTarget.playbackRate=playSpeed;if(audioElRef.current){audioElRef.current.currentTime=e.currentTarget.currentTime;audioElRef.current.play().catch(()=>{});}}} style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
+              ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration)}} onTimeUpdate={e=>{const t=e.currentTarget.currentTime;if(audioElRef.current && audioFile){const musicTime=musicStart+Math.max(0,t-trimStart);if(musicTime < (musicEnd || audioDuration)){if(Math.abs(audioElRef.current.currentTime-musicTime)>.35)audioElRef.current.currentTime=musicTime;if(e.currentTarget.paused===false && audioElRef.current.paused)audioElRef.current.play().catch(()=>{});}else audioElRef.current.pause();}if (t >= (trimEnd || videoDuration) && !e.currentTarget.paused) { e.currentTarget.pause(); e.currentTarget.currentTime = trimStart; }}} onPlay={e=>{e.currentTarget.playbackRate=playSpeed;if(audioElRef.current){audioElRef.current.currentTime=e.currentTarget.currentTime;audioElRef.current.play().catch(()=>{});}}} style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined}
                   onPause={() => { audioElRef.current?.pause(); }}
                   onSeeked={() => { if (audioElRef.current) audioElRef.current.currentTime = videoPreviewRef.current?.currentTime || 0; }} />
               : <img src={preview} alt="Post preview" style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" />}
@@ -323,7 +327,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
 
         {isVideo && <section className="rounded-2xl border border-pink-400/20 bg-[#190d1b] p-4 space-y-4">
           <h3 className="font-black text-sm">✂️ TikSexy Video Editor</h3>
-          <button type="button" onClick={async()=>{const v=videoPreviewRef.current;if(!v)return;v.pause();v.currentTime=trimStart;try{await v.play();if(audioElRef.current){audioElRef.current.currentTime=0;await audioElRef.current.play().catch(()=>{});}}catch{toast.error('Imeshindikana kucheza preview.');}}} className="w-full rounded-xl gradient-pink py-3 font-black text-sm">▶ Play · Angalia uhariri</button>
+          <button type="button" onClick={async()=>{const v=videoPreviewRef.current;if(!v)return;v.pause();v.currentTime=trimStart;try{await v.play();if(audioElRef.current){audioElRef.current.currentTime=musicStart;await audioElRef.current.play().catch(()=>{});}}catch{toast.error('Imeshindikana kucheza preview.');}}} className="w-full rounded-xl gradient-pink py-3 font-black text-sm">▶ Play · Angalia uhariri</button>
           <div className="space-y-2"><p className="text-xs">Trim video · Mwanzo {trimStart.toFixed(1)}s</p><input aria-label="Mwanzo wa video" type="range" min="0" max={videoDuration||1} step=".1" value={Math.min(trimStart,videoDuration||0)} onChange={e=>setTrimStart(Math.min(+e.target.value,Math.max(0,trimEnd-.2)))} className="w-full accent-pink-500"/><p className="text-xs">Mwisho {trimEnd.toFixed(1)}s / {videoDuration.toFixed(1)}s</p><input aria-label="Mwisho wa video" type="range" min={Math.min(videoDuration,trimStart+.2)} max={videoDuration||1} step=".1" value={Math.min(trimEnd,videoDuration||1)} onChange={e=>setTrimEnd(+e.target.value)} className="w-full accent-pink-500"/></div>
           <div><p className="text-xs font-bold mb-2">🎨 Filters</p><div className="flex flex-wrap gap-2">{Object.keys(filters).map(v=><button key={v} type="button" onClick={()=>setFilterName(v)} className={`px-3 py-2 rounded-full text-xs capitalize ${filterName===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
           <div><p className="text-xs font-bold mb-2">⚡ Kasi ya video</p><div className="flex gap-2">{[.5,.75,1,1.5,2].map(v=><button key={v} type="button" onClick={()=>setPlaySpeed(v)} className={`flex-1 rounded-lg py-2 text-xs ${playSpeed===v?'bg-pink-500':'bg-white/10'}`}>{v}x</button>)}</div></div>
@@ -368,10 +372,11 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
             <input id="tiksexy-original-volume" type="range" min="0" max="100" value={originalVolume} onChange={e => {setOriginalVolume(Number(e.target.value));setIsMuted(false);}} className="w-full accent-pink-500" />
             <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-music-volume" className="text-gray-300">🎵 Sauti ya audio custom</label><span className="text-pink-200 font-bold">{musicVolume}%</span></div>
             <input id="tiksexy-music-volume" type="range" min="0" max="100" value={musicVolume} onChange={e => setMusicVolume(Number(e.target.value))} className="w-full accent-pink-500" disabled={!audioFile}/>
+            {audioFile && <div className="space-y-2 pt-2"><div className="flex justify-between text-xs"><label htmlFor="tiksexy-music-start">Anza muziki kwenye</label><b>{musicStart.toFixed(1)}s</b></div><input id="tiksexy-music-start" type="range" min="0" max={Math.max(0,audioDuration-.2)} step=".1" value={Math.min(musicStart,Math.max(0,audioDuration-.2))} onChange={e=>setMusicStart(Math.min(Number(e.target.value),Math.max(0,musicEnd-.2)))} className="w-full accent-pink-500"/><div className="flex justify-between text-xs"><label htmlFor="tiksexy-music-end">Maliza muziki kwenye</label><b>{musicEnd.toFixed(1)}s / {audioDuration.toFixed(1)}s</b></div><input id="tiksexy-music-end" type="range" min={Math.min(audioDuration,musicStart+.2)} max={audioDuration||1} step=".1" value={Math.min(musicEnd||audioDuration,audioDuration||1)} onChange={e=>setMusicEnd(Number(e.target.value))} className="w-full accent-pink-500"/></div>}
           </div>
           {audioFile && (
             <div className="space-y-2 rounded-xl bg-black/40 p-3">
-              <audio ref={audioElRef} src={audioPreviewUrl} controls className="w-full" onLoadedMetadata={e => { if (videoPreviewRef.current) e.currentTarget.currentTime = videoPreviewRef.current.currentTime; }} />
+              <audio ref={audioElRef} src={audioPreviewUrl} controls className="w-full" onLoadedMetadata={e => { const d=e.currentTarget.duration||0;setAudioDuration(d);setMusicEnd(d);if (videoPreviewRef.current) e.currentTarget.currentTime = Math.min(d,musicStart+(videoPreviewRef.current.currentTime-trimStart)); }} />
               <button type="button" onClick={() => { setAudioFile(null); if (audioElRef.current) audioElRef.current.pause(); }} className="text-xs font-bold text-red-300">Ondoa mziki uliochagua</button>
             </div>
           )}
