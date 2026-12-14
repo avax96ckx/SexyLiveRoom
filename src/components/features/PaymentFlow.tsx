@@ -106,6 +106,22 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
       if (insertError) throw insertError;
       const createdId = created?.id ? String(created.id) : null;
       if (!createdId) throw new Error('Ombi halikuhifadhiwa. Jaribu tena.');
+      // Notify all admin accounts without making notification delivery block a valid payment request.
+      try {
+        const { data: admins, error: adminsError } = await supabase.from('user_profiles').select('id').eq('is_admin', true);
+        if (!adminsError && admins?.length) {
+          const { error: notificationError } = await supabase.from('notifications').insert(admins.map((admin: any) => ({
+            user_id: admin.id,
+            title: '💰 Ombi Jipya la Malipo',
+            message: `Ombi jipya la TZS ${amount.toLocaleString('en-US')} limepokelewa kutoka kwa mtumiaji.`,
+            type: 'payment_request',
+            link: '/admin',
+          })));
+          if (notificationError) console.warn('[PaymentFlow] Admin payment notification failed:', notificationError);
+        }
+      } catch (notificationError) {
+        console.warn('[PaymentFlow] Admin payment notification failed:', notificationError);
+      }
       setPaymentId(createdId);
       setStage('waiting');
       setPoll(v => v + 1);
@@ -148,8 +164,16 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
       }
       if (!cancelled) timer = setTimeout(check, 5000);
     };
+    const channel = supabase.channel('payment-status-' + paymentId)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'transactions', filter: 'user_id=eq.' + user.id }, payload => {
+        if ((payload.new as any)?.id === paymentId) void check();
+      }).subscribe();
     void check();
-    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
   }, [stage, paymentId, user?.id, poll, refreshProfile]);
 
   const shell = 'mx-auto min-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-hidden rounded-none border border-white/10 bg-[#0d0b16] text-white shadow-2xl shadow-black/50 sm:rounded-[28px]';
