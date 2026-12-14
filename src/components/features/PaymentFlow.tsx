@@ -76,35 +76,35 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
     if (!receiverNumber || !receiverName || !receiverLabel) return toast.error('Taarifa za kupokea malipo hazijakamilika. Wasiliana na Admin.');
     setSubmitting(true);
     try {
-      const description = (planName ? planName + ' • ' : '') +
+      const paymentDetails = {
+        version: 1,
+        method: method === 'bank' ? 'Bank Transfer' : 'Mobile Money',
+        provider: senderProvider,
+        senderName: senderName.trim(),
+        senderAccount: senderAccount.trim(),
+        senderReference: senderReference.trim(),
+        planName: planName || '',
+        requestType: type,
+      };
+      const description = 'PAYMENT_META:' + JSON.stringify(paymentDetails) + '\\n' +
+        (planName ? planName + ' • ' : '') +
         (type === 'deposit' ? 'Kuongeza salio' : 'Malipo ya huduma') +
-        ' • ' + (method === 'bank' ? 'Bank Transfer' : 'Mobile Money') +
-        ' • ' + senderProvider +
+        ' • ' + paymentDetails.method + ' • ' + senderProvider +
+        ' • Jina: ' + senderName.trim() +
+        ' • Akaunti: ' + senderAccount.trim() +
         (senderReference.trim() ? ' • Transaction ID: ' + senderReference.trim() : '');
-      // Manual payment requests must be created by the database RPC.
-      // Do not fall back to inserting optional columns into transactions:
-      // older OnSpace schemas may not expose those columns and the insert
-      // would fail with a PostgREST schema-cache error.
-      const { data: created, error: rpcError } = await supabase.rpc('create_manual_payment_request', {
-        p_amount: amount,
-        p_type: type,
-        p_plan_name: planName,
-        p_description: description,
-        p_sender_account: senderAccount.trim(),
-        p_payment_method: method === 'bank' ? 'bank' : 'mobile_money',
-        p_sender_provider: senderProvider,
-        p_sender_name: senderName.trim(),
-        p_sender_reference: senderReference.trim()
-      });
-      if (rpcError) {
-        const rpcMissing = rpcError.code === 'PGRST202' ||
-          /could not find the function .*create_manual_payment_request|schema cache/i.test(rpcError.message || '');
-        if (rpcMissing) {
-          throw new Error('Mfumo wa malipo wa OnSpace bado haujasasishwa. Tafadhali subiri usanidi wa database ukamilike kisha ujaribu tena.');
-        }
-        throw rpcError;
-      }
-      const createdId = created ? String(created) : null;
+      // Match the working withdrawal flow: insert only the base transactions
+      // columns. Payment metadata is stored in description, avoiding optional
+      // database columns and the unavailable manual-payment RPC.
+      const { data: created, error: insertError } = await supabase.from('transactions').insert({
+        user_id: user.id,
+        amount,
+        type,
+        status: 'pending',
+        description,
+      }).select('id').single();
+      if (insertError) throw insertError;
+      const createdId = created?.id ? String(created.id) : null;
       if (!createdId) throw new Error('Ombi halikuhifadhiwa. Jaribu tena.');
       setPaymentId(createdId);
       setStage('waiting');
