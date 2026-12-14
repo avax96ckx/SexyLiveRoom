@@ -589,20 +589,27 @@ export default function Admin() {
   useEffect(() => {
     if (!isAdmin) return;
     const channel = supabase.channel('admin-payment-queue-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, payload => {
-        if (payload.eventType === 'INSERT') {
-          const row = payload.new as any;
-          if (row?.status === 'pending' && row?.type !== 'withdrawal') {
-            toast.info('💰 Ombi jipya la malipo limepokelewa.');
-            if ('Notification' in window && Notification.permission === 'granted') {
-              try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: 'Ombi jipya la malipo limepokelewa.' }); } catch {}
-            }
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, async payload => {
+        const row = payload.new as any;
+        if (row?.status === 'pending' && row?.type !== 'withdrawal' && user?.id) {
+          const { data: owner } = await supabase.from('user_profiles').select('username').eq('id', row.user_id).maybeSingle();
+          const { error: notifError } = await supabase.from('notifications').insert({
+            user_id: user.id,
+            title: '💰 Ombi Jipya la Malipo',
+            message: `Ombi jipya la TZS ${Number(row.amount || 0).toLocaleString('en-US')} kutoka kwa ${owner?.username || 'mtumiaji'} (Ref: ${row.id}) linahitaji uhakiki.`,
+            type: 'payment_request',
+            link: '/admin',
+          });
+          if (notifError) console.error('[Admin] Could not create own payment notification:', notifError);
+          toast.info('💰 Ombi jipya la malipo limepokelewa.');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try { new Notification('SEXY LIVE ROOM — Ombi Jipya', { body: 'Ombi jipya la malipo limepokelewa.' }); } catch {}
           }
         }
         void fetchAll();
       }).subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [isAdmin]);
+  }, [isAdmin, user?.id]);
 
   // Auto-send VIP expiry reminders when admin opens the panel
   useEffect(() => {
