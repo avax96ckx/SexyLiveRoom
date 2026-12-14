@@ -86,7 +86,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
         planName: planName || '',
         requestType: type,
       };
-      const description = 'PAYMENT_META:' + JSON.stringify(paymentDetails) + '\\n' +
+      const description = 'PAYMENT_META:' + JSON.stringify(paymentDetails) + '\n' +
         (planName ? planName + ' • ' : '') +
         (type === 'deposit' ? 'Kuongeza salio' : 'Malipo ya huduma') +
         ' • ' + paymentDetails.method + ' • ' + senderProvider +
