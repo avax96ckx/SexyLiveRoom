@@ -8,6 +8,9 @@ export type TikSexyRenderOptions = {
   originalVolume: number;
   musicVolume: number;
   musicFile?: File | null;
+  musicStart?: number;
+  musicEnd?: number;
+  fadeDuration?: number;
   onProgress?: (value: number) => void;
 };
 
@@ -38,7 +41,7 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Imeshindikana kuanzisha video editor.');
   const music = options.musicFile ? new Audio(URL.createObjectURL(options.musicFile)) : null;
-  if (music) { music.loop = true; music.preload = 'auto'; }
+  if (music) { music.loop = false; music.preload = 'auto'; }
   let audioContext: AudioContext | null = null;
   let raf = 0;
   let recorder: MediaRecorder | null = null;
@@ -57,13 +60,15 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
     const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
     audioContext = new AudioContextCtor();
     const destination = audioContext.createMediaStreamDestination();
+    let musicGain: GainNode | null = null;
     const originalSource = audioContext.createMediaElementSource(video);
     const originalGain = audioContext.createGain();
-    originalGain.gain.value = Math.max(0, Math.min(1, options.originalVolume / 100));
+    const originalBase = Math.max(0, Math.min(1, options.originalVolume / 100));
+    originalGain.gain.value = originalBase;
     originalSource.connect(originalGain).connect(destination);
     if (music) {
       const musicSource = audioContext.createMediaElementSource(music);
-      const musicGain = audioContext.createGain();
+      musicGain = audioContext.createGain();
       musicGain.gain.value = Math.max(0, Math.min(1, options.musicVolume / 100));
       musicSource.connect(musicGain).connect(destination);
     }
@@ -108,6 +113,14 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
         ctx!.restore();
       }
       const elapsed = Math.max(0, video.currentTime - start);
+      const fade = Math.max(0, Math.min(options.fadeDuration ?? 0.35, (end-start)/2));
+      const fadeIn = fade > 0 ? Math.min(1, elapsed/fade) : 1;
+      const fadeOut = fade > 0 ? Math.min(1, Math.max(0,(end-video.currentTime)/fade)) : 1;
+      const fadeLevel = Math.min(fadeIn,fadeOut);
+      ctx!.save();ctx!.globalAlpha=1-fadeLevel;ctx!.fillStyle='#000';ctx!.fillRect(0,0,canvas.width,canvas.height);ctx!.restore();
+      originalGain.gain.setValueAtTime(originalBase*fadeLevel,audioContext!.currentTime);
+      if (musicGain) musicGain.gain.setValueAtTime(Math.max(0,Math.min(1,options.musicVolume/100))*fadeLevel,audioContext!.currentTime);
+      if (music && music.currentTime >= (options.musicEnd || music.duration)) music.pause();
       options.onProgress?.(Math.min(99, Math.round(elapsed / (end - start) * 100)));
       if (video.currentTime >= end || video.ended) {
         stopped = true;
@@ -135,7 +148,7 @@ export async function renderTikSexyVideo(source: File, options: TikSexyRenderOpt
     await audioContext.resume();
     recorder.start(250);
     await video.play();
-    if (music) { music.currentTime = 0; await music.play().catch(() => {}); }
+    if (music) { await new Promise<void>((resolve,reject)=>{if(music!.readyState>=1)return resolve();music!.addEventListener('loadedmetadata',()=>resolve(),{once:true});music!.addEventListener('error',()=>reject(new Error('Faili ya muziki haiwezi kusomwa.')), {once:true});});const ms=Math.max(0,Math.min(options.musicStart||0,Math.max(0,music.duration-.05)));music.currentTime=ms;await music.play();}
     draw();
     const outputFile = await result;
     options.onProgress?.(100);
