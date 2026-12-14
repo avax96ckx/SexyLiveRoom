@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
 import AdSlot from '@/components/features/AdSlot';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
+import { renderTikSexyVideo } from '@/lib/tiksexyVideoRenderer';
 import { UserProfile, Message } from '@/types';
 import { useApp } from '@/contexts/AppContext';
 import { PlanPickerModal } from '@/pages/Services';
@@ -93,6 +94,9 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [musicVolume, setMusicVolume] = useState(85);
+  const [originalVolume, setOriginalVolume] = useState(100);
+  const [rendering, setRendering] = useState(false);
+  const [renderProgress, setRenderProgress] = useState(0);
   const [thumbPreview, setThumbPreview] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverMode, setCoverMode] = useState<'auto' | 'custom'>('auto');
@@ -180,12 +184,24 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
     }
     setUploading(true);
     try {
+      let publishFile = file;
+      if (isVideo) {
+        setRendering(true);
+        setRenderProgress(0);
+        publishFile = await renderTikSexyVideo(file, {
+          trimStart, trimEnd: trimEnd || videoDuration, speed: playSpeed,
+          filter: filters[filterName] || 'none', text: overlayText, sticker,
+          originalVolume: isMuted ? 0 : originalVolume, musicVolume, musicFile: audioFile,
+          onProgress: setRenderProgress,
+        });
+        setRendering(false);
+      }
       const stamp = Date.now();
-      const ext = file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg');
+      const ext = publishFile.name.split('.').pop() || (isVideo ? 'webm' : 'jpg');
       const path = `posts/${user.id}/${stamp}.${ext}`;
-      const mediaUrl = await uploadFile('content', path, file, p => {
+      const mediaUrl = await uploadFile('content', path, publishFile, p => {
         setProgress(Math.round(p));
-        setUploadedMB(file.size * p / 100 / 1024 / 1024);
+        setUploadedMB(publishFile.size * p / 100 / 1024 / 1024);
       });
       setProgress(100);
       setProcessing(true);
@@ -193,7 +209,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
       let thumbUrl = '';
       if (isVideo) {
         try {
-          const coverBlob = coverFile || thumbnail || await generateVideoThumbnail(file);
+          const coverBlob = coverFile || await generateVideoThumbnail(publishFile);
           if (coverBlob) {
             const coverPath = `posts/${user.id}/${stamp}_cover.jpg`;
             thumbUrl = await uploadFile('content', coverPath, coverBlob);
@@ -201,12 +217,8 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
         } catch (e) { console.warn('[TikSexy] Cover upload skipped', e); }
       }
 
-      let audioUrl = '';
-      if (audioFile) {
-        const audioExt = audioFile.name.split('.').pop() || 'mp3';
-        const audioPath = `posts/${user.id}/${stamp}_sound.${audioExt}`;
-        audioUrl = await uploadFile('content', audioPath, audioFile);
-      }
+      // Original video sound and custom audio are mixed into the rendered video.
+      const audioUrl = '';
 
       const cleanTags = hashtags.trim().split(/\s+/).filter(Boolean)
         .map(tag => tag.startsWith('#') ? tag : '#' + tag.replace(/^#+/, ''))
@@ -250,6 +262,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
     } catch (error: any) {
       console.error('[TikSexy Upload]', error);
       setProcessing(false);
+      setRendering(false);
       toast.error(error?.message || 'Upload imeshindwa. Angalia intaneti kisha jaribu tena.');
     } finally {
       setUploading(false);
@@ -274,7 +287,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           <p className="text-[10px] text-pink-300">Tengeneza post yako</p>
         </div>
         <button onClick={handleUpload} disabled={uploading} className="gradient-pink text-white font-black px-4 py-2.5 rounded-xl text-sm disabled:opacity-60">
-          {uploading ? (processing ? 'Inachakata...' : `${progress}%`) : 'Chapisha'}
+          {rendering ? `Inatengeneza video ${renderProgress}%` : uploading ? (processing ? 'Inachakata...' : `${progress}%`) : 'Chapisha'}
         </button>
       </div>
 
@@ -307,12 +320,13 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
 
         {isVideo && <section className="rounded-2xl border border-pink-400/20 bg-[#190d1b] p-4 space-y-4">
           <h3 className="font-black text-sm">✂️ TikSexy Video Editor</h3>
+          <button type="button" onClick={async()=>{const v=videoPreviewRef.current;if(!v)return;v.pause();v.currentTime=trimStart;try{await v.play();if(audioElRef.current){audioElRef.current.currentTime=0;await audioElRef.current.play().catch(()=>{});}}catch{toast.error('Imeshindikana kucheza preview.');}}} className="w-full rounded-xl gradient-pink py-3 font-black text-sm">▶ Play · Angalia uhariri</button>
           <div className="space-y-2"><p className="text-xs">Trim video · Mwanzo {trimStart.toFixed(1)}s</p><input aria-label="Mwanzo wa video" type="range" min="0" max={videoDuration||1} step=".1" value={Math.min(trimStart,videoDuration||0)} onChange={e=>setTrimStart(Math.min(+e.target.value,Math.max(0,trimEnd-.2)))} className="w-full accent-pink-500"/><p className="text-xs">Mwisho {trimEnd.toFixed(1)}s / {videoDuration.toFixed(1)}s</p><input aria-label="Mwisho wa video" type="range" min={Math.min(videoDuration,trimStart+.2)} max={videoDuration||1} step=".1" value={Math.min(trimEnd,videoDuration||1)} onChange={e=>setTrimEnd(+e.target.value)} className="w-full accent-pink-500"/></div>
           <div><p className="text-xs font-bold mb-2">🎨 Filters</p><div className="flex flex-wrap gap-2">{Object.keys(filters).map(v=><button key={v} type="button" onClick={()=>setFilterName(v)} className={`px-3 py-2 rounded-full text-xs capitalize ${filterName===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
           <div><p className="text-xs font-bold mb-2">⚡ Kasi ya video</p><div className="flex gap-2">{[.5,.75,1,1.5,2].map(v=><button key={v} type="button" onClick={()=>setPlaySpeed(v)} className={`flex-1 rounded-lg py-2 text-xs ${playSpeed===v?'bg-pink-500':'bg-white/10'}`}>{v}x</button>)}</div></div>
           <div><p className="text-xs font-bold mb-2">🔤 Maandishi juu ya video</p><input value={overlayText} maxLength={80} onChange={e=>setOverlayText(e.target.value)} placeholder="Andika maandishi..." className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm"/></div>
           <div><p className="text-xs font-bold mb-2">✨ Stickers</p><div className="flex flex-wrap gap-2">{['🔥','❤️','😂','😍','💯','✨','🎉','🇹🇿','💃','👑'].map(v=><button key={v} type="button" onClick={()=>setSticker(sticker===v?'':v)} className={`rounded-lg px-3 py-2 text-xl ${sticker===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
-          <p className="text-[10px] text-amber-200">Preview ya filters na speed inatumika hapa. Trim, text na stickers bado ni mipangilio ya Studio; export ya mwisho inahitaji video-rendering engine.</p>
+          <p className="text-[10px] text-amber-200">Mabadiliko haya yatachakatwa na kuhifadhiwa ndani ya video utakayochapisha. Bonyeza Play kukagua kabla ya Chapisha.</p>
         </section>}
         <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
           <div className="flex items-center justify-between">
@@ -349,8 +363,10 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           {audioFile && (
             <div className="space-y-2 rounded-xl bg-black/40 p-3">
               <audio ref={audioElRef} src={audioPreviewUrl} controls className="w-full" onLoadedMetadata={e => { if (videoPreviewRef.current) e.currentTarget.currentTime = videoPreviewRef.current.currentTime; }} />
-              <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-music-volume" className="text-gray-300">Volume ya mziki kwenye preview</label><span className="text-pink-200 font-bold">{musicVolume}%</span></div>
+              <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-music-volume" className="text-gray-300">Volume ya audio uliyoongeza</label><span className="text-pink-200 font-bold">{musicVolume}%</span></div>
               <input id="tiksexy-music-volume" type="range" min="0" max="100" value={musicVolume} onChange={e => setMusicVolume(Number(e.target.value))} className="w-full accent-pink-500" />
+              <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-original-volume" className="text-gray-300">Volume ya sauti original ya video</label><span className="text-pink-200 font-bold">{originalVolume}%</span></div>
+              <input id="tiksexy-original-volume" type="range" min="0" max="100" value={originalVolume} onChange={e => setOriginalVolume(Number(e.target.value))} className="w-full accent-pink-500" />
               <button type="button" onClick={() => { setAudioFile(null); if (audioElRef.current) audioElRef.current.pause(); }} className="text-xs font-bold text-red-300">Ondoa mziki uliochagua</button>
             </div>
           )}
