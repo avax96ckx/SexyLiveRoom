@@ -973,9 +973,10 @@ export default function Admin() {
       }
       const metadata = readPaymentMetadata(tx.description);
       if (metadata) {
+        // The production transactions table may not have an admin_note column.
+        // Keep rejection compatible with the same base columns used by payment requests.
         const { data, error } = await supabase.from('transactions').update({
           status: 'rejected',
-          admin_note: reason.trim() || null,
         }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
         if (error) throw error;
         if (!data) throw new Error('Ombi limekwisha shughulikiwa.');
@@ -1534,40 +1535,79 @@ export default function Admin() {
                 </button>
               ))}
             </div>
-            {filteredTx.map(tx => (
+            {filteredTx.map(tx => {
+              const paymentMeta = readPaymentMetadata(tx.description);
+              const cleanDescription = paymentMeta
+                ? (tx.description || '').replace(/PAYMENT_META:\\{[^\\n]*\\}\\n?/, '').trim()
+                : tx.description;
+              const isProviderPayment = (tx as any).payment_provider === 'payin' || (tx as any).payment_provider === 'malipopay';
+              const canAdminReview = !!paymentMeta || (tx as any).payment_provider === 'manual';
+              return (
               <div key={tx.id} className={`rounded-2xl border p-4 shadow-xl shadow-black/20 ${tx.status === 'pending' ? 'border-amber-400/30 bg-gradient-to-br from-[#211b13] to-[#100d0b]' : tx.status === 'approved' ? 'border-emerald-400/20 bg-gradient-to-br from-[#102019] to-[#0b100d]' : 'border-rose-400/20 bg-gradient-to-br from-[#241317] to-[#100b0d]'}`}>
-                <div className="flex justify-between items-start mb-2">
-                  <div className="flex-1">
-                    <p className="text-white font-semibold text-sm">{(tx as any).user?.username || 'User'}</p>
-                    <p className="text-gray-400 text-xs">{(tx as any).user?.phone || (tx as any).user?.email}</p>
-                    <p className="text-gray-500 text-xs">{tx.plan_name || tx.type} • {new Date(tx.created_at).toLocaleString()}</p>
-                    {tx.description && <p className="text-yellow-400/80 text-xs mt-0.5 break-words whitespace-normal">📝 {tx.description}</p>}
-                    {(tx as any).payment_method && <p className="text-cyan-300 text-xs mt-1">Njia: {(tx as any).payment_method === 'bank' ? 'Bank' : 'Mobile Money'} • {(tx as any).sender_provider || ''}</p>}
-                    {(tx as any).sender_name && <p className="text-gray-300 text-xs">Jina la mtumaji: {(tx as any).sender_name}</p>}
-                    {(tx as any).sender_account && <p className="text-gray-300 text-xs">Namba ya mtumaji: <span className="font-bold text-pink-300">{(tx as any).sender_account}</span></p>}
-                    {(tx as any).sender_reference && <p className="text-gray-300 text-xs">Transaction ID: {(tx as any).sender_reference}</p>}
-                    {(tx as any).admin_note && <p className="text-red-300 text-xs">Maelezo: {(tx as any).admin_note}</p>}
+                <div className="flex justify-between items-start gap-3 mb-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-bold text-sm">{(tx as any).user?.username || 'User'}</p>
+                    <p className="text-gray-400 text-xs">{(tx as any).user?.phone || (tx as any).user?.email || 'Hakuna mawasiliano'}</p>
+                    <p className="text-gray-500 text-[11px] mt-1">{paymentMeta?.requestType === 'deposit' ? 'Kuongeza salio' : tx.plan_name || tx.type} • {new Date(tx.created_at).toLocaleString()}</p>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="text-primary font-black text-lg">TZS {tx.amount.toLocaleString()}</p>
+                    <p className="text-primary font-black text-lg">TZS {Number(tx.amount || 0).toLocaleString()}</p>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${tx.status === 'approved' ? 'bg-green-500/20 text-green-400' : tx.status === 'rejected' ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
                       {tx.status === 'approved' ? '✓ Imekubaliwa' : tx.status === 'rejected' ? '✗ Imekataliwa' : '⏳ Inasubiri'}
                     </span>
                   </div>
                 </div>
-                {tx.status === 'pending' && ((tx as any).payment_provider === 'payin' || (tx as any).payment_provider === 'malipopay') ? (
-                  <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] p-3 text-xs text-sky-200">Malipo haya yanathibitishwa na PayIn. Mfumo utasasisha hali baada ya kupokea uthibitisho rasmi.</div>
-                ) : tx.status === 'pending' && (tx as any).payment_provider === 'manual' ? (
-                  <div className="flex gap-2">
-                    <button onClick={() => approveTx(tx)} className="flex-1 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-500">✓ Kubali</button>
-                    <button onClick={() => rejectTx(tx)} className="flex-1 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white transition hover:bg-rose-500">✗ Kataa</button>
-                    <button onClick={() => navigate(`/chat/${tx.user_id}`)} className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-pink-200">💬</button>
+
+                {paymentMeta ? (
+                  <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/[0.06] p-3 mb-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-cyan-200 text-xs font-extrabold tracking-wide">TAARIFA ZA MALIPO</p>
+                      <span className="rounded-full bg-cyan-300/10 px-2 py-1 text-[10px] font-bold text-cyan-200">{paymentMeta.method || 'Mobile Money'}</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg bg-black/20 p-2">
+                        <p className="text-gray-500 text-[10px]">Mtandao / Benki</p>
+                        <p className="text-white font-semibold break-words">{paymentMeta.provider || 'Haikutajwa'}</p>
+                      </div>
+                      <div className="rounded-lg bg-black/20 p-2">
+                        <p className="text-gray-500 text-[10px]">Jina la mtumaji</p>
+                        <p className="text-white font-semibold break-words">{paymentMeta.senderName || 'Haikutajwa'}</p>
+                      </div>
+                      <div className="rounded-lg bg-black/20 p-2">
+                        <p className="text-gray-500 text-[10px]">Namba ya akaunti / simu</p>
+                        <p className="text-pink-200 font-bold break-all">{paymentMeta.senderAccount || 'Haikutajwa'}</p>
+                      </div>
+                      <div className="rounded-lg bg-black/20 p-2">
+                        <p className="text-gray-500 text-[10px]">Namba ya kumbukumbu (Reference)</p>
+                        <p className="text-white font-semibold break-all">{paymentMeta.senderReference || 'Haijawekwa'}</p>
+                      </div>
+                      {paymentMeta.planName && <div className="rounded-lg bg-black/20 p-2 sm:col-span-2"><p className="text-gray-500 text-[10px]">Mpango / Huduma</p><p className="text-white font-semibold">{paymentMeta.planName}</p></div>}
+                    </div>
+                    {cleanDescription && <p className="border-t border-white/10 pt-2 text-gray-300 text-xs leading-relaxed">{cleanDescription}</p>}
                   </div>
-                ) : tx.status === 'pending' ? (
-                  <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3 text-xs text-amber-200">Ombi hili halina uthibitisho salama. Omba mtumiaji atume ombi jipya kupitia mfumo wa malipo.</div>
+                ) : (
+                  <>
+                    {tx.description && <p className="text-gray-300 text-xs mt-1 mb-2 break-words whitespace-normal">{tx.description}</p>}
+                    {(tx as any).payment_method && <p className="text-cyan-300 text-xs mt-1">Njia: {(tx as any).payment_method === 'bank' ? 'Bank' : 'Mobile Money'} • {(tx as any).sender_provider || ''}</p>}
+                    {(tx as any).sender_name && <p className="text-gray-300 text-xs">Jina la mtumaji: {(tx as any).sender_name}</p>}
+                    {(tx as any).sender_account && <p className="text-gray-300 text-xs">Namba ya mtumaji: <span className="font-bold text-pink-300">{(tx as any).sender_account}</span></p>}
+                    {(tx as any).sender_reference && <p className="text-gray-300 text-xs">Transaction ID: {(tx as any).sender_reference}</p>}
+                    {(tx as any).admin_note && <p className="text-red-300 text-xs">Maelezo: {(tx as any).admin_note}</p>}
+                  </>
+                )}
+
+                {tx.status === 'pending' && isProviderPayment ? (
+                  <div className="rounded-xl border border-sky-400/20 bg-sky-400/[0.06] p-3 text-xs text-sky-200">Malipo haya yanathibitishwa na mtoa huduma moja kwa moja.</div>
+                ) : tx.status === 'pending' && canAdminReview ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={() => approveTx(tx)} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-extrabold text-white transition hover:bg-emerald-500 active:scale-[0.98]"><Check className="w-4 h-4" /> Kubali Malipo</button>
+                    <button onClick={() => rejectTx(tx)} className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 py-3 text-sm font-extrabold text-white transition hover:bg-rose-500 active:scale-[0.98]"><X className="w-4 h-4" /> Kataa Ombi</button>
+                    <button onClick={() => navigate(`/chat/${tx.user_id}`)} className="col-span-2 rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-bold text-pink-200">💬 Wasiliana na mtumaji</button>
+                  </div>
                 ) : null}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
