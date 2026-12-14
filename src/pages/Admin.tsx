@@ -1538,7 +1538,7 @@ export default function Admin() {
             {filteredTx.map(tx => {
               const paymentMeta = readPaymentMetadata(tx.description);
               const cleanDescription = paymentMeta
-                ? (tx.description || '').replace(/PAYMENT_META:\\{[^\\n]*\\}\\n?/, '').trim()
+                ? (tx.description || '').replace(/PAYMENT_META:\{[^\n]*\}\n?/, '').trim()
                 : tx.description;
               const isProviderPayment = (tx as any).payment_provider === 'payin' || (tx as any).payment_provider === 'malipopay';
               const canAdminReview = !!paymentMeta || (tx as any).payment_provider === 'manual';
