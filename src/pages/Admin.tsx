@@ -467,12 +467,16 @@ async function notifyPaymentDecision(tx: Transaction, approved: boolean, reason?
       ? `Malipo yako ya TZS ${Number(tx.amount).toLocaleString('en-US')} yamekubaliwa. Salio lako limeongezwa.`
       : `Malipo yako ya ${serviceName} yamekubaliwa. Huduma yako imewezeshwa.`)
     : `Ombi lako la ${serviceName} la TZS ${Number(tx.amount).toLocaleString('en-US')} limekataliwa.${reason?.trim() ? ' Sababu: ' + reason.trim() : ' Wasiliana na Admin kwa maelezo zaidi.'}`;
-  const { error } = await supabase.from('notifications').insert({
-    user_id: tx.user_id, title, message,
-    type: approved ? 'payment_approved' : 'payment_rejected',
-    link: '/wallet',
-  });
-  if (error) console.error('[Admin] Payment decision notification failed:', error);
+  try {
+    const { error } = await supabase.from('notifications').insert({
+      user_id: tx.user_id, title, message,
+      type: approved ? 'payment_approved' : 'payment_rejected',
+      link: '/wallet',
+    });
+    if (error) console.error('[Admin] Payment decision notification failed:', error);
+  } catch (error) {
+    console.error('[Admin] Payment decision notification failed:', error);
+  }
 }
 
 export default function Admin() {
