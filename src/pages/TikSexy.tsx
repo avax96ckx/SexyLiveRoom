@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
 import AdSlot from '@/components/features/AdSlot';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
-import { renderTikSexyVideo } from '@/lib/tiksexyVideoRenderer';
 import { UserProfile, Message } from '@/types';
 import { useApp } from '@/contexts/AppContext';
 import { PlanPickerModal } from '@/pages/Services';
@@ -84,193 +83,110 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
   const [title, setTitle] = useState('');
-  const [hashtags, setHashtags] = useState('');
   const [showInTiksexy, setShowInTiksexy] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploadedMB, setUploadedMB] = useState(0);
   const [done, setDone] = useState(false);
   const [processing, setProcessing] = useState(false);
+  // TikSexy upload - mute and audio actually work
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [isMuted, setIsMuted] = useState(false);
-  const [musicVolume, setMusicVolume] = useState(85);
-  const [originalVolume, setOriginalVolume] = useState(100);
-  const [rendering, setRendering] = useState(false);
-  const [renderProgress, setRenderProgress] = useState(0);
   const [thumbPreview, setThumbPreview] = useState('');
-  const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [coverMode, setCoverMode] = useState<'auto' | 'custom'>('auto');
   const audioRef = useRef<HTMLInputElement>(null);
-  const coverRef = useRef<HTMLInputElement>(null);
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const [audioPreviewUrl, setAudioPreviewUrl] = useState('');
-  const [audioDuration, setAudioDuration] = useState(0);
-  const [musicStart, setMusicStart] = useState(0);
-  const [musicEnd, setMusicEnd] = useState(0);
-  const [filterName,setFilterName]=useState('none');
-  const [overlayText,setOverlayText]=useState('');
-  const [sticker,setSticker]=useState('');
-  const [playSpeed,setPlaySpeed]=useState(1);
-  const [trimStart,setTrimStart]=useState(0);
-  const [trimEnd,setTrimEnd]=useState(0);
-  const [videoDuration,setVideoDuration]=useState(0);
-  const [previewFadeOpacity,setPreviewFadeOpacity]=useState(1);
-  const filters:Record<string,string>={none:'none',vivid:'saturate(1.5) contrast(1.1)',warm:'sepia(.3) saturate(1.2)',cool:'hue-rotate(15deg)',mono:'grayscale(1)',vintage:'sepia(.6)',bright:'brightness(1.2)',cinematic:'contrast(1.2) saturate(1.2)'};
-
 
   useEffect(() => {
-    if (thumbnail) {
-      const url = URL.createObjectURL(thumbnail);
-      setThumbPreview(url);
-      return () => URL.revokeObjectURL(url);
-    }
+    if (thumbnail) setThumbPreview(URL.createObjectURL(thumbnail));
   }, [thumbnail]);
 
-  useEffect(() => {
-    if (!audioFile) { setAudioPreviewUrl(''); return; }
-    const url = URL.createObjectURL(audioFile);
-    setAudioPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [audioFile]);
-
-  useEffect(() => {
-    const audio = audioElRef.current;
-    if (!audio) return;
-    audio.volume = Math.max(0, Math.min(1, musicVolume / 100));
-  }, [musicVolume, audioPreviewUrl]);
-
+  // Apply mute to preview video
   useEffect(() => {
     if (videoPreviewRef.current) videoPreviewRef.current.muted = isMuted;
   }, [isMuted]);
-  useEffect(() => {
-    if (videoPreviewRef.current) videoPreviewRef.current.volume = Math.max(0, Math.min(1, originalVolume / 100));
-  }, [originalVolume]);
 
+  // Control audio element when audioFile changes
   useEffect(() => {
-    const audio = audioElRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    if (audioFile && videoPreviewRef.current && !videoPreviewRef.current.paused) {
-      audio.play().catch(() => {});
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current = null;
     }
+    if (audioFile) {
+      const el = new Audio(URL.createObjectURL(audioFile));
+      el.loop = true;
+      el.volume = 1;
+      el.play().catch(() => {});
+      audioElRef.current = el;
+    }
+    return () => { if (audioElRef.current) { audioElRef.current.pause(); audioElRef.current = null; } };
   }, [audioFile]);
-
-  function captureCover() {
-    const video = videoPreviewRef.current;
-    if (!video || !isVideo) return;
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth || 720;
-      canvas.height = video.videoHeight || 1280;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(blob => {
-        if (!blob) { toast.error('Imeshindikana kutengeneza cover.'); return; }
-        const cover = new File([blob], 'tiksexy-cover.jpg', { type: 'image/jpeg' });
-        setCoverFile(cover);
-        const url = URL.createObjectURL(blob);
-        setThumbPreview(current => { if (current) URL.revokeObjectURL(current); return url; });
-        setCoverMode('custom');
-        toast.success('Cover imetengenezwa kutoka kwenye video.');
-      }, 'image/jpeg', 0.9);
-    } catch { toast.error('Video bado haijawa tayari. Ichezeshe kisha jaribu tena.'); }
-  }
-
-  function addHashtag(tag: string) {
-    const clean = tag.replace(/^#/, '');
-    setHashtags(current => (current.trim() ? current.trim() + ' ' : '') + '#' + clean);
-  }
 
   async function handleUpload() {
     if (!user || !profile) { navigate('/login'); return; }
-    if (audioFile && audioFile.size > 30 * 1024 * 1024) {
-      toast.error('Mziki uwe chini ya 30MB.'); return;
-    }
     setUploading(true);
     try {
-      let publishFile = file;
-      if (isVideo) {
-        setRendering(true);
-        setRenderProgress(0);
-        publishFile = await renderTikSexyVideo(file, {
-          trimStart, trimEnd: trimEnd || videoDuration, speed: playSpeed,
-          musicStart, musicEnd: musicEnd || audioDuration, fadeDuration: 0.35,
-          filter: filters[filterName] || 'none', text: overlayText, sticker,
-          originalVolume: isMuted ? 0 : originalVolume, musicVolume, musicFile: audioFile,
-          onProgress: setRenderProgress,
-        });
-        setRendering(false);
-      }
-      const stamp = Date.now();
-      const ext = publishFile.name.split('.').pop() || (isVideo ? 'webm' : 'jpg');
-      const path = `posts/${user.id}/${stamp}.${ext}`;
-      const mediaUrl = await uploadFile('content', path, publishFile, p => {
-        setProgress(Math.round(p));
-        setUploadedMB(publishFile.size * p / 100 / 1024 / 1024);
-      });
-      setProgress(100);
-      setProcessing(true);
-
-      let thumbUrl = '';
-      if (isVideo) {
-        try {
-          const coverBlob = coverFile || await generateVideoThumbnail(publishFile);
-          if (coverBlob) {
-            const coverPath = `posts/${user.id}/${stamp}_cover.jpg`;
-            thumbUrl = await uploadFile('content', coverPath, coverBlob);
-          }
-        } catch (e) { console.warn('[TikSexy] Cover upload skipped', e); }
-      }
-
-      // Original video sound and custom audio are mixed into the rendered video.
-      const audioUrl = '';
-
-      const cleanTags = hashtags.trim().split(/\s+/).filter(Boolean)
-        .map(tag => tag.startsWith('#') ? tag : '#' + tag.replace(/^#+/, ''))
-        .join(' ');
-      const caption = [title.trim(), cleanTags].filter(Boolean).join('\n');
-      const { error: postError } = await supabase.from('content_posts').insert({
-        type: isVideo ? 'video' : 'malaya',
-        title: caption || undefined,
-        media_url: mediaUrl,
-        thumbnail_url: thumbUrl || undefined,
-        uploader_id: user.id,
-        is_free: true,
-        price: 0,
-        views: 0,
-        show_in_tiksexy: showInTiksexy,
-        source: 'tiksexy',
-        audio_url: audioUrl || null,
-      } as any).select('id').single();
-      if (postError) throw postError;
-
+    const ext = file.name.split('.').pop() || 'mp4';
+    const path = `posts/${user.id}/${Date.now()}.${ext}`;
+    const mediaUrl = await uploadFile('content', path, file, p => { setProgress(Math.round(p)); setUploadedMB(file.size * p / 100 / 1024 / 1024); });
+    
+    // Immediately show processing state at 100% - before DB write
+    setProgress(100);
+    setProcessing(true);
+    
+    let thumbUrl = '';
+    if (isVideo) {
       try {
-        const { data: follows } = await supabase.from('tik_follows').select('follower_id').eq('following_id', user.id);
-        if (follows?.length) {
-          const sectionLabel = isVideo ? '🎬 Video' : '💋 Photo';
-          const notifs = follows.map((f: any) => ({
-            user_id: f.follower_id,
-            title: `📤 Upload Mpya kutoka @${profile.username}!`,
-            message: `${sectionLabel}: ${title.trim() || 'Post mpya'}`,
-            type: 'new_upload',
-            link: '/tiksexy',
-          }));
-          for (let i = 0; i < notifs.length; i += 50) {
-            await supabase.from('notifications').insert(notifs.slice(i, i + 50));
-          }
+        const tb = thumbnail || await generateVideoThumbnail(file);
+        if (tb) {
+          const tp = `posts/${user.id}/${Date.now()}_thumb.jpg`;
+          thumbUrl = await uploadFile('content', tp, tb);
         }
-      } catch (notifyError) { console.warn('[TikSexy] Follower notifications skipped', notifyError); }
+      } catch {}
+    }
+    // Upload audio file if provided
+    let audioUrl = '';
+    if (audioFile) {
+      try {
+        const audioExt = audioFile.name.split('.').pop() || 'mp3';
+        const audioPath = `posts/${user.id}/${Date.now()}_audio.${audioExt}`;
+        audioUrl = await uploadFile('content', audioPath, audioFile);
+      } catch {}
+    }
+    const { error: postError } = await supabase.from('content_posts').insert({
+      type: isVideo ? 'video' : 'malaya', title: title.trim() || undefined,
+      media_url: mediaUrl, thumbnail_url: thumbUrl || undefined,
+      uploader_id: user.id, is_free: true, price: 0, views: 0,
+      show_in_tiksexy: showInTiksexy,
+      source: 'tiksexy',
+      audio_url: audioUrl || null,
+    } as any).select('id').single();
+    if (postError) throw postError;
 
-      setProcessing(false);
-      setDone(true);
-      toast.success('✅ Post yako imechapishwa TikSexy!');
+    // Notify all followers about new upload
+    try {
+      const { data: follows } = await supabase.from('tik_follows').select('follower_id').eq('following_id', user.id);
+      if (follows && follows.length > 0) {
+        const sectionLabel = isVideo ? '🎬 Video' : '💋 Malaya';
+        const notifs = follows.map((f: any) => ({
+          user_id: f.follower_id,
+          title: `📤 Upload Mpya kutoka @${profile.username}!`,
+          message: `${sectionLabel}: ${title.trim() || 'Post mpya'}`,
+          type: 'new_upload',
+          link: '/tiksexy',
+        }));
+        for (let i = 0; i < notifs.length; i += 50) {
+          await supabase.from('notifications').insert(notifs.slice(i, i + 50));
+        }
+      }
+    } catch {}
+
+    setProcessing(false);
+    setDone(true);
+    toast.success('✅ Imepakiwa!');
     } catch (error: any) {
       console.error('[TikSexy Upload]', error);
       setProcessing(false);
-      setRendering(false);
       toast.error(error?.message || 'Upload imeshindwa. Angalia intaneti kisha jaribu tena.');
     } finally {
       setUploading(false);
@@ -280,127 +196,101 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
   if (done) return (
     <div className="flex-1 flex flex-col items-center justify-center bg-black text-center px-6">
       <div className="text-6xl mb-4">✅</div>
-      <p className="text-white font-black text-2xl mb-2">Post imechapishwa!</p>
-      <p className="text-gray-400 text-sm mb-5">Wafuasi wako watajulishwa kuhusu post mpya.</p>
-      <button onClick={onBack} className="gradient-pink text-white font-bold px-8 py-3 rounded-full">Rudi TikSexy</button>
+      <p className="text-white font-black text-2xl mb-2">Imepakiwa!</p>
+      <button onClick={onBack} className="gradient-pink text-white font-bold px-8 py-3 rounded-full">Rudi Nyumbani</button>
     </div>
   );
 
   return (
-    <div className="flex-1 flex flex-col bg-[#07040a] text-white min-h-0">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-black/70">
-        <button onClick={onBack} disabled={uploading} className="text-gray-300 disabled:opacity-40"><ArrowLeft className="w-6 h-6" /></button>
-        <div className="text-center">
-          <h2 className="font-black text-base">TikSexy Studio</h2>
-          <p className="text-[10px] text-pink-300">Tengeneza post yako</p>
-        </div>
-        <button onClick={handleUpload} disabled={uploading} className="gradient-pink text-white font-black px-4 py-2.5 rounded-xl text-sm disabled:opacity-60">
-          {rendering ? `Inatengeneza video ${renderProgress}%` : uploading ? (processing ? 'Inachakata...' : `${progress}%`) : 'Chapisha'}
+    <div className="flex-1 flex flex-col bg-black">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <button onClick={onBack} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
+        <h2 className="text-white font-bold">Maelezo ya Post</h2>
+        <button onClick={handleUpload} disabled={uploading} className="gradient-pink text-white font-black px-4 py-2 rounded-xl text-sm disabled:opacity-60">
+          {uploading ? (processing ? 'Inachakata...' : `${progress}%`) : 'Upload'}
         </button>
       </div>
-
-      <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 w-full max-w-3xl mx-auto">
-        <div className="w-full flex flex-col items-center gap-4">
-          <div className="relative rounded-2xl overflow-hidden bg-black border border-white/10 shadow-xl shadow-pink-950/20 mx-auto w-full max-w-[220px]" style={{ aspectRatio: '9/16' }}>
-            {isVideo
-              ? <video ref={videoPreviewRef} src={preview} onLoadedMetadata={e=>{setVideoDuration(e.currentTarget.duration);setTrimEnd(e.currentTarget.duration);setPreviewFadeOpacity(1)}} onTimeUpdate={e=>{const t=e.currentTarget.currentTime;const fadeIn=Math.min(1,Math.max(0,(t-trimStart)/.35));const fadeOut=Math.min(1,Math.max(0,((trimEnd||videoDuration)-t)/.35));setPreviewFadeOpacity(Math.min(fadeIn,fadeOut));if(audioElRef.current && audioFile){const musicTime=musicStart+Math.max(0,t-trimStart);if(musicTime < (musicEnd || audioDuration)){if(Math.abs(audioElRef.current.currentTime-musicTime)>.35)audioElRef.current.currentTime=musicTime;if(e.currentTarget.paused===false && audioElRef.current.paused)audioElRef.current.play().catch(()=>{});}else audioElRef.current.pause();}if (t >= (trimEnd || videoDuration) && !e.currentTarget.paused) { e.currentTarget.pause(); e.currentTarget.currentTime = trimStart; }}} onPlay={e=>{e.currentTarget.playbackRate=playSpeed;if(audioElRef.current){audioElRef.current.currentTime=musicStart+Math.max(0,e.currentTarget.currentTime-trimStart);audioElRef.current.play().catch(()=>{});}}} style={{filter:filters[filterName]||"none",opacity:previewFadeOpacity}} className="w-full h-full object-cover cursor-pointer" controls={false} muted={isMuted} playsInline preload="auto" poster={thumbPreview || undefined} onClick={e=>{const v=e.currentTarget;if(v.paused){v.play().catch(()=>toast.error('Imeshindikana kucheza preview.'));}else{v.pause();}}}
-                  onPause={() => { audioElRef.current?.pause(); }}
-                  onSeeked={() => { if (audioElRef.current) audioElRef.current.currentTime = musicStart + Math.max(0,(videoPreviewRef.current?.currentTime || trimStart)-trimStart); }} />
-              : <img src={preview} alt="Post preview" style={{filter:filters[filterName]||"none"}} className="w-full h-full object-cover" />}
-            {isVideo && (overlayText || sticker) && <div className="pointer-events-none absolute inset-0 z-10 font-black text-white drop-shadow-[0_2px_5px_rgba(0,0,0,.95)]" style={{opacity:previewFadeOpacity}}><div className="absolute left-3 right-3 bottom-[18%] text-center text-lg break-words">{overlayText}</div><div className="absolute right-3 top-[12%] text-4xl">{sticker}</div></div>}
-          </div>
-          <div className="w-full max-w-[420px] space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-            <p className="text-xs font-bold text-white">Muonekano wa post na cover</p>
-            <p className="text-[11px] text-gray-400">Angalia video au picha kabla ya kuchapisha. Unaweza kuchagua cover inayoonekana kwenye feed.</p>
-            {isVideo && <button type="button" onClick={captureCover} className="w-full rounded-xl border border-pink-400/30 bg-pink-500/10 px-3 py-2.5 text-xs font-bold text-pink-100">📸 Tumia fremu ya video kama cover</button>}
-            {isVideo && <button type="button" onClick={() => coverRef.current?.click()} className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-bold text-gray-200">🖼️ Chagua cover kutoka Gallery</button>}
-            <input ref={coverRef} type="file" accept="image/*" className="hidden" onChange={e => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              setCoverFile(f);
-              const url = URL.createObjectURL(f);
-              setThumbPreview(current => { if (current) URL.revokeObjectURL(current); return url; });
-              setCoverMode('custom');
-            }} />
-            {thumbPreview && <div className="rounded-xl overflow-hidden border border-white/10"><img src={thumbPreview} alt="Cover preview" className="w-full aspect-[9/16] object-cover max-h-36" /><p className="text-[10px] text-emerald-300 px-2 py-1">Cover {coverMode === 'custom' ? 'uliobadilisha' : 'ya moja kwa moja'}</p></div>}
-          </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Preview - with per-file mute control */}
+        <div className="rounded-2xl overflow-hidden bg-[#1a0a1a]" style={{ aspectRatio: '9/16', maxHeight: '40vh' }}>
+          {isVideo
+            ? <video ref={videoPreviewRef} src={preview} className="w-full h-full object-cover" controls muted={isMuted} playsInline poster={thumbPreview || undefined} onPlay={() => { if (audioElRef.current) { audioElRef.current.currentTime = 0; audioElRef.current.play().catch(() => {}); } }} onPause={() => { audioElRef.current?.pause(); }} />
+            : <img src={preview} alt="" className="w-full h-full object-cover" />}
         </div>
-
-        {isVideo && <section className="rounded-2xl border border-pink-400/20 bg-gradient-to-br from-[#190d1b] to-[#100b14] p-4 sm:p-5 space-y-5 shadow-xl shadow-black/20">
-          <div className="flex items-center justify-between gap-3"><div><h3 className="font-black text-base">TikSexy Studio</h3><p className="text-[11px] text-gray-400 mt-1">Hariri video yako kabla ya kuchapisha</p></div><span className="rounded-full bg-pink-500/15 border border-pink-400/20 px-3 py-1 text-[10px] font-bold text-pink-200">EDITOR</span></div>
-          <div className="space-y-2"><p className="text-xs">Trim video · Mwanzo {trimStart.toFixed(1)}s</p><input aria-label="Mwanzo wa video" type="range" min="0" max={videoDuration||1} step=".1" value={Math.min(trimStart,videoDuration||0)} onChange={e=>setTrimStart(Math.min(+e.target.value,Math.max(0,trimEnd-.2)))} className="w-full accent-pink-500"/><p className="text-xs">Mwisho {trimEnd.toFixed(1)}s / {videoDuration.toFixed(1)}s</p><input aria-label="Mwisho wa video" type="range" min={Math.min(videoDuration,trimStart+.2)} max={videoDuration||1} step=".1" value={Math.min(trimEnd,videoDuration||1)} onChange={e=>setTrimEnd(+e.target.value)} className="w-full accent-pink-500"/></div>
-          <div><p className="text-xs font-bold mb-2">🎨 Filters</p><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{Object.keys(filters).map(v=><button key={v} type="button" onClick={()=>setFilterName(v)} className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-bold capitalize transition ${filterName===v?'border-pink-300 bg-pink-500/25 text-white ring-1 ring-pink-400/40':'border-white/10 bg-white/[0.04] text-gray-300 hover:bg-white/10'}`}><span className="block text-base mb-1">{v==='none'?'◉':v==='vivid'?'🌈':v==='warm'?'🌅':v==='cool'?'❄️':v==='mono'?'◐':v==='vintage'?'📷':v==='bright'?'☀️':'🎬'}</span>{v}</button>)}</div></div>
-          <div><p className="text-xs font-bold mb-2">⚡ Kasi ya video</p><div className="grid grid-cols-5 gap-2">{[.5,.75,1,1.5,2].map(v=><button key={v} type="button" onClick={()=>{setPlaySpeed(v);if(videoPreviewRef.current)videoPreviewRef.current.playbackRate=v;}} className={`rounded-xl border py-2.5 text-xs font-bold ${playSpeed===v?'border-pink-300 bg-pink-500/25 text-white':'border-white/10 bg-white/[0.04] text-gray-300'}`}>{v}x</button>)}</div></div>
-          <div><p className="text-xs font-bold mb-2">🔤 Maandishi juu ya video</p><input value={overlayText} maxLength={80} onChange={e=>setOverlayText(e.target.value)} placeholder="Andika maandishi..." className="w-full rounded-xl bg-black/50 border border-white/10 px-3 py-3 text-sm"/></div>
-          <div><p className="text-xs font-bold mb-2">✨ Stickers</p><div className="flex flex-wrap gap-2">{['🔥','❤️','😂','😍','💯','✨','🎉','🇹🇿','💃','👑'].map(v=><button key={v} type="button" onClick={()=>setSticker(sticker===v?'':v)} className={`rounded-lg px-3 py-2 text-xl ${sticker===v?'bg-pink-500':'bg-white/10'}`}>{v}</button>)}</div></div>
-          <p className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-[11px] leading-relaxed text-emerald-200">Mabadiliko ya filters, kasi, maandishi, stickers na sauti yatawekwa kwenye faili la video wakati wa kuchapisha. Gusa video yenyewe kuanza au kusimamisha preview.</p>
-        </section>}
-
-        <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-extrabold text-sm">🎵 Sauti na Mziki</h3>
-            {audioFile && <span className="text-[10px] text-emerald-300">Mziki umechaguliwa</span>}
-          </div>
-          <button type="button" onClick={() => audioRef.current?.click()} className="w-full flex items-center gap-3 rounded-xl border border-white/10 bg-black/40 p-3 text-left">
-            <span className="w-10 h-10 rounded-xl gradient-pink flex items-center justify-center text-xl">♫</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold truncate">{audioFile?.name || 'Chagua mziki kutoka kwenye simu/kompyuta'}</span>
-              <span className="block text-[10px] text-gray-400">{audioFile ? `${(audioFile.size / 1024 / 1024).toFixed(1)} MB · utaambatana na post` : 'MP3, M4A, WAV na audio nyingine zinazoungwa mkono'}</span>
-            </span>
-            <span className="text-pink-300 text-xs font-bold">Chagua</span>
-          </button>
-          <input ref={audioRef} type="file" accept="audio/*" className="hidden" onChange={e => setAudioFile(e.target.files?.[0] || null)} />
-          <div className="space-y-2 rounded-xl bg-black/40 p-3">
-            <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-original-volume" className="text-gray-300">🔊 Sauti original ya video</label><span className="text-pink-200 font-bold">{isMuted ? 0 : originalVolume}%</span></div>
-            <input id="tiksexy-original-volume" type="range" min="0" max="100" value={originalVolume} onChange={e => {setOriginalVolume(Number(e.target.value));setIsMuted(false);}} className="w-full accent-pink-500" />
-            <div className="flex items-center justify-between text-xs"><label htmlFor="tiksexy-music-volume" className="text-gray-300">🎵 Sauti ya audio custom</label><span className="text-pink-200 font-bold">{musicVolume}%</span></div>
-            <input id="tiksexy-music-volume" type="range" min="0" max="100" value={musicVolume} onChange={e => setMusicVolume(Number(e.target.value))} className="w-full accent-pink-500" disabled={!audioFile}/>
-            {audioFile && <div className="space-y-2 pt-2"><div className="flex justify-between text-xs"><label htmlFor="tiksexy-music-start">Anza muziki kwenye</label><b>{musicStart.toFixed(1)}s</b></div><input id="tiksexy-music-start" type="range" min="0" max={Math.max(0,audioDuration-.2)} step=".1" value={Math.min(musicStart,Math.max(0,audioDuration-.2))} onChange={e=>setMusicStart(Math.min(Number(e.target.value),Math.max(0,musicEnd-.2)))} className="w-full accent-pink-500"/><div className="flex justify-between text-xs"><label htmlFor="tiksexy-music-end">Maliza muziki kwenye</label><b>{musicEnd.toFixed(1)}s / {audioDuration.toFixed(1)}s</b></div><input id="tiksexy-music-end" type="range" min={Math.min(audioDuration,musicStart+.2)} max={audioDuration||1} step=".1" value={Math.min(musicEnd||audioDuration,audioDuration||1)} onChange={e=>setMusicEnd(Number(e.target.value))} className="w-full accent-pink-500"/></div>}
-          </div>
-          {audioFile && (
-            <div className="space-y-2 rounded-xl bg-black/40 p-3">
-              <audio ref={audioElRef} src={audioPreviewUrl} preload="metadata" className="hidden" onLoadedMetadata={e => { const d=e.currentTarget.duration||0;setAudioDuration(d);setMusicEnd(d);if (videoPreviewRef.current) e.currentTarget.currentTime = Math.min(d,musicStart+(videoPreviewRef.current.currentTime-trimStart)); }} />
-              <button type="button" onClick={() => { setAudioFile(null); if (audioElRef.current) audioElRef.current.pause(); }} className="text-xs font-bold text-red-300">Ondoa mziki uliochagua</button>
+        {/* Show auto-generated thumbnail */}
+        {isVideo && thumbPreview && (
+          <div className="flex items-center gap-3 bg-white/5 rounded-xl p-3">
+            <img src={thumbPreview} alt="Cover" className="w-14 h-20 object-cover rounded-lg" />
+            <div>
+              <p className="text-white text-sm font-semibold">✅ Cover imeundwa</p>
+              <p className="text-gray-400 text-xs">Picha ya jalada imewekwa moja kwa moja</p>
             </div>
-          )}
-          {isVideo && <button type="button" onClick={() => setIsMuted(v => !v)} className="w-full rounded-xl border border-white/10 bg-black/30 p-3 text-left text-xs font-bold">
-            {isMuted ? '🔇 Sauti ya video imezimwa kwenye preview' : '🔊 Sauti ya video imewashwa kwenye preview'} · Gusa kubadilisha
-          </button>}
-          <p className="text-[10px] leading-relaxed text-gray-500">Kumbuka: sauti ya video na audio uliyochagua huchanganywa ndani ya faili jipya la video wakati wa kuchapisha. Hakikisha una haki ya kutumia muziki unaopakia.</p>
-        </section>
-        <section className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-extrabold text-sm">✍️ Maelezo ya post</h3>
-            <span className="text-[10px] text-gray-500">{title.length}/220</span>
           </div>
-          <textarea value={title} maxLength={220} onChange={e => setTitle(e.target.value)} placeholder="Andika caption yako... ongeza maelezo ya video" rows={4}
-            className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-3 text-white text-sm outline-none focus:border-pink-400 resize-none" />
-          <div>
-            <p className="text-[11px] text-gray-400 mb-2">Hashtags za kuongeza kwenye post</p>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {['ForYou', 'TikSexy', 'Tanzania', 'Trending', 'Dance'].map(tag => (
-                <button key={tag} type="button" onClick={() => addHashtag(tag)} className="rounded-full border border-pink-400/20 bg-pink-500/10 px-3 py-1.5 text-[11px] font-bold text-pink-200">#{tag}</button>
-              ))}
-            </div>
-            <input value={hashtags} onChange={e => setHashtags(e.target.value)} placeholder="#Tanzania #TikSexy" className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm outline-none focus:border-pink-400" />
-          </div>
-        </section>
-
-
-
-        <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3 text-sm text-gray-200">
+        )}
+        <textarea value={title} onChange={e => setTitle(e.target.value)} placeholder="Andika maelezo ya post yako..." rows={4}
+          className="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-white text-base outline-none focus:border-primary/60 resize-none" />
+        <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-gray-200">
           <input type="checkbox" checked={showInTiksexy} onChange={e => setShowInTiksexy(e.target.checked)} className="h-4 w-4 accent-pink-500" />
-          <span><strong className="block">Onyesha kwenye TikSexy feed</strong><span className="text-[10px] text-gray-400">Post itaonekana kwenye TikSexy ikiwa chaguo hili limewashwa.</span></span>
+          <span>Onyesha post hii kwenye TikSexy feed</span>
         </label>
-
+        {/* Mute + Add Music — WORKING implementation */}
+        {isVideo && (
+          <div className="flex gap-2">
+            <button onClick={() => { const newMuted = !isMuted; setIsMuted(newMuted); if (videoPreviewRef.current) videoPreviewRef.current.muted = newMuted; }}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border flex-1 transition-all ${
+                isMuted ? 'bg-red-500/20 text-red-400 border-red-500/40' : 'bg-white/5 text-gray-400 border-white/10'
+              }`}>
+              <span>🔇</span> {isMuted ? 'Sauti: IMEZIMWA' : 'Zima Sauti'}
+            </button>
+            <label className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border flex-1 cursor-pointer transition-all ${
+              audioFile ? 'bg-green-500/20 text-green-400 border-green-500/40' : 'bg-white/5 text-gray-400 border-white/10'
+            }`}>
+              <span>🎵</span> {audioFile ? audioFile.name.slice(0, 14) + '...' : 'Ongeza Mziki'}
+              <input ref={audioRef} type="file" accept="audio/*" className="hidden" onChange={e => {
+                const f = e.target.files?.[0] || null;
+                setAudioFile(f);
+              }} />
+            </label>
+          </div>
+        )}
+        {/* Photo: show audio button too */}
+        {!isVideo && (
+          <label className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+            audioFile ? 'bg-green-500/20 text-green-400 border-green-500/40' : 'bg-white/5 text-gray-400 border-white/10'
+          }`}>
+            <span>🎵</span> {audioFile ? audioFile.name.slice(0, 20) + '...' : 'Ongeza Mziki kwenye Photo'}
+            <input type="file" accept="audio/*" className="hidden" onChange={e => setAudioFile(e.target.files?.[0] || null)} />
+          </label>
+        )}
+        {audioFile && (
+          <div className="flex items-center gap-2 bg-green-500/10 rounded-xl p-2 border border-green-500/20">
+            <audio src={URL.createObjectURL(audioFile)} controls className="flex-1" style={{ height: '32px' }} />
+            <button onClick={() => setAudioFile(null)} className="text-red-400"><X className="w-4 h-4" /></button>
+          </div>
+        )}
         {uploading && (
-          <div className="bg-[#170b18] rounded-2xl p-4 border border-pink-500/20">
+          <div className="bg-[#1a0a1a] rounded-2xl p-4">
             <div className="flex justify-between text-sm mb-2">
-              <span className="text-white font-semibold">{processing ? '⏳ Inachakata...' : '📤 Inapakia...'}</span>
-              <span className="text-pink-300 font-black">{processing ? 'Karibu imalizike' : `${progress}%`}</span>
+              <span className="text-white font-semibold">{processing ? '⏳ Inachakata (Processing)...' : '📤 Inapakia...'}</span>
+              <span className="text-primary font-black">{processing ? 'Uploading...' : `${progress}%`}</span>
             </div>
-            <div className="h-2 bg-black/50 rounded-full overflow-hidden"><div className="h-full gradient-pink rounded-full transition-all" style={{ width: `${Math.max(2, progress)}%` }} /></div>
-            <div className="flex justify-between mt-1 text-[10px] text-gray-500"><span>{uploadedMB.toFixed(1)} MB / {(file.size / 1024 / 1024).toFixed(1)} MB</span><span>{progress}%</span></div>
+            {!processing && (
+              <>
+                <div className="h-2 bg-[#2a0a2a] rounded-full overflow-hidden">
+                  <div className="h-full gradient-pink rounded-full transition-all" style={{ width: `${Math.max(2, progress)}%` }} />
+                </div>
+                <div className="flex justify-between mt-1">
+                  <p className="text-gray-500 text-xs">{uploadedMB.toFixed(1)} MB / {(file.size / 1024 / 1024).toFixed(1)} MB</p>
+                  <p className="text-gray-600 text-xs">{progress}%</p>
+                </div>
+              </>
+            )}
+            {processing && (
+              <div className="flex items-center gap-2 mt-1">
+                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                <p className="text-gray-400 text-xs">Inaweka kwenye seva... tafadhali subiri</p>
+              </div>
+            )}
           </div>
         )}
       </div>
