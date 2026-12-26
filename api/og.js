@@ -385,6 +385,7 @@ export default async function handler(req, res) {
   const shareKind = query.shareKind || requestQuery.get('shareKind') || '';
   const shareId = query.shareId || requestQuery.get('shareId') || '';
   const profileId = query.profileId || requestQuery.get('profileId') || '';
+  const sharedProfileId = query.sharedProfileId || requestQuery.get('sharedProfileId') || '';
   const sharePath = shareKind && shareId ? '/p/' + String(shareKind) + '/' + String(shareId) : reqUrl;
   const share = getShortShare(String(sharePath), host, protocol, shareKind, shareId);
   const embedId = query.embedId || requestQuery.get('embedId') || '';
@@ -448,25 +449,23 @@ export default async function handler(req, res) {
     return serveSharePreview(req, res, share.shortUrl);
   }
 
-  // Shared profile URLs are rewritten here for crawlers and people. People are
-  // redirected back to the SPA route; crawlers receive the profile OG card.
-  if (profileId && !isBot) {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Location', '/profile/' + encodeURIComponent(String(profileId)) + '?shared=1');
-    return res.status(302).end();
-  }
-
-  // Profile previews display the avatar and username only, never the phone number.
-  const profileMatch = profileId
-    ? [String(profileId)]
-    : new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/profile\/([^/]+)\/?$/);
-  if (isBot && profileMatch) {
-    const profile = await fetchPublicProfile(decodeURIComponent(profileMatch[1]));
+  // Dedicated profile share route avoids rewriting /profile/:id back into
+  // this handler (which caused a redirect loop for normal visitors).
+  const resolvedProfileId = sharedProfileId || profileId;
+  if (resolvedProfileId) {
+    if (!isBot) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Location', '/profile/' + encodeURIComponent(String(resolvedProfileId)));
+      return res.status(302).end();
+    }
+    const profile = await fetchPublicProfile(decodeURIComponent(String(resolvedProfileId)));
     if (profile) {
-      const profileCanonical = new URL('/profile/' + encodeURIComponent(profile.id || profileMatch[1]), protocol + '://' + host).toString();
+      const profileCanonical = new URL('/profile/' + encodeURIComponent(profile.id || resolvedProfileId), protocol + '://' + host).toString();
       return renderProfilePreview(profile, profileCanonical, res);
     }
+    return serveSharePreview(req, res, protocol + '://' + host + '/share/profile/' + encodeURIComponent(String(resolvedProfileId)));
   }
+
 
   if (isBot) {
     // New share links carry the post's public preview fields. Render them
