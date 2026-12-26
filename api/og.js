@@ -100,7 +100,7 @@ function getShortShare(reqUrl, host, protocol, explicitKind = '', explicitId = '
     if (!['v', 'm', 't', 'l'].includes(kind) || !rawId) return null;
     let id;
     try { id = decodeURIComponent(rawId); } catch { return null; }
-    if (!id || id.length > 200 || /[\\u0000-\\u001f]/.test(id)) return null;
+    if (!id || id.length > 200) return null;
     const route = kind === 'm' ? '/malaya' : kind === 't' ? '/tiksexy' : kind === 'l' ? '/live' : '/video';
     const encodedId = encodeURIComponent(id);
     return {
