@@ -232,12 +232,17 @@ function renderPostPreview(post, share, res) {
   const description = (post.description || title || 'Tazama post hii ndani ya SEXY LIVE ROOM') + ' • Imewekwa na ' + creator;
   const media = Array.isArray(post.media_urls) ? post.media_urls : [];
   const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
-  const videoUrl = [post.media_url, ...media].find(url => typeof url === 'string' && videoPattern.test(url)) || '';
-  // Prefer the original uploaded photo over a compressed thumbnail.
-  // Video cards use the post poster because social crawlers need an image URL.
-  const originalPhoto = [post.media_url, ...media].find(url => typeof url === 'string' && /^https:\/\//i.test(url) && !videoPattern.test(url));
+  const mediaCandidates = [post.media_url, ...media].filter(url => typeof url === 'string' && /^https:\/\//i.test(url));
+  const detectedVideoUrl = mediaCandidates.find(url => videoPattern.test(url)) || '';
+  // Some uploaded video URLs are signed/CDN URLs without a visible file extension.
+  // The database post type is the authoritative fallback for classifying them.
+  const isVideoPost = ['video', 'tiksexy', 'admin_video'].includes(String(post.type || '').toLowerCase());
+  const videoUrl = detectedVideoUrl || (isVideoPost ? mediaCandidates[0] || '' : '');
+  // Prefer a public poster/thumbnail. If it is missing, use any separate image
+  // attached to the post before falling back to the site's default artwork.
+  const originalPhoto = mediaCandidates.find(url => !videoPattern.test(url) && url !== videoUrl);
   const fallbackImage = 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
-  const candidateImage = videoUrl ? post.thumbnail_url : (originalPhoto || post.thumbnail_url);
+  const candidateImage = videoUrl ? (post.thumbnail_url || originalPhoto) : (originalPhoto || post.thumbnail_url);
   // Social crawlers need an absolute, publicly reachable HTTPS image URL.
   const imageUrl = typeof candidateImage === 'string' && /^https:\/\//i.test(candidateImage)
     ? candidateImage
