@@ -768,7 +768,7 @@ export default function ViewProfile() {
     setLoading(false);
   }
 
-  const profileShareLink = `${window.location.origin}/profile/${id}?shared=1`;
+  const profileShareLink = `${window.location.origin}/share/profile/${encodeURIComponent(id)}`;
 
   function handleProfileBack() {
     const historyIndex = (window.history.state as any)?.idx;
@@ -808,7 +808,7 @@ export default function ViewProfile() {
         if (decoded?.data) {
           try {
             const target = new URL(decoded.data, window.location.origin);
-            if (target.origin !== window.location.origin || !/^\/profile\/[^/]+\/?$/.test(target.pathname)) {
+            if (target.origin !== window.location.origin || !/^\/(?:profile|share\/profile)\/[^/]+\/?$/.test(target.pathname)) {
               setQrScanError('QR hii si link ya profile ya SEXY LIVE ROOM.');
             } else {
               stopped = true;
@@ -864,7 +864,7 @@ export default function ViewProfile() {
         return;
       }
       const target = new URL(decoded.data, window.location.origin);
-      if (target.origin !== window.location.origin || !/^\/profile\/[^/]+\/?$/.test(target.pathname)) {
+      if (target.origin !== window.location.origin || !/^\/(?:profile|share\/profile)\/[^/]+\/?$/.test(target.pathname)) {
         setQrScanError('QR hii si link ya profile ya SEXY LIVE ROOM.');
         return;
       }
