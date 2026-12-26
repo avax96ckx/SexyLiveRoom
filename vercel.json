@@ -4,12 +4,16 @@
       "source": "/profile/:id",
       "has": [
         {
-          "type": "header",
-          "key": "user-agent",
-          "value": "(facebookexternalhit|facebookcatalog|twitterbot|telegrambot|whatsapp|discordbot|linkedinbot|slackbot|googlebot|bingbot|applebot)"
+          "type": "query",
+          "key": "shared",
+          "value": "1"
         }
       ],
       "destination": "/api/og?profileId=:id"
+    },
+    {
+      "source": "/s/:id",
+      "destination": "/api/og?serviceId=:id"
     },
     {
       "source": "/p/:kind/:id",
