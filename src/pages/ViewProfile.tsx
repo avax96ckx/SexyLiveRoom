@@ -879,7 +879,7 @@ export default function ViewProfile() {
   async function shareProfile() {
     const displayName = profile?.username || 'SEXY LIVE ROOM user';
     const link = profileShareLink;
-    const shareText = `Angalia profile ya ${displayName} kwenye SEXY LIVE ROOM.`;
+    const shareText = `Wasiliana nami kwenye SEXY LIVE ROOM nikupe utamu. Angalia profile ya ${displayName}.`;
     try {
       if (navigator.share) await navigator.share({ title: displayName, text: shareText, url: link });
       else { await navigator.clipboard.writeText(`${shareText} ${link}`); toast.success('Jina na link ya profile vimenakiliwa!'); }
