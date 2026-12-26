@@ -86,7 +86,7 @@ ${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
 function getShortShare(reqUrl, host, protocol) {
   try {
     const url = new URL(reqUrl, protocol + '://' + host);
-    const match = url.pathname.match(/^\\/p\\/(v|m|t|l)\\/([^/]+)\\/?$/);
+    const match = url.pathname.match(/^\/p\/(v|m|t|l)\/([^/]+)\/?$/);
     if (!match) return null;
     const id = decodeURIComponent(match[2]);
     if (!id || id.length > 200) return null;
