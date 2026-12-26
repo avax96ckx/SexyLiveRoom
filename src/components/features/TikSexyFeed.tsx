@@ -1160,31 +1160,35 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   useEffect(() => { loadFeed(); }, []);
   useEffect(() => { if (user) loadFollowingFeed(); }, [user]);
 
-  // Jump to specific post if initialPostId provided (from saved items or shared link)
+  // A shared TikSexy link must load its post independently of the current feed.
+  // This also works when the feed is empty, filtered, or the post is not in the
+  // first page returned by loadFeed().
   useEffect(() => {
-    if (!initialPostId || posts.length === 0) return;
-    // Search for the post in current list
-    const idx = posts.findIndex(p => p.id === initialPostId);
-    if (idx >= 0) {
-      setActiveIdx(idx);
+    if (!initialPostId) return;
+    let cancelled = false;
+    const existingIndex = posts.findIndex(p => p.id === initialPostId);
+    if (existingIndex >= 0) {
+      setActiveIdx(existingIndex);
       return;
     }
-    // Post not in current list - fetch it and prepend
     supabase.from('content_posts')
       .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
       .eq('id', initialPostId)
       .maybeSingle()
       .then(({ data }) => {
-        if (!data) return;
+        if (cancelled || !data) return;
         setPosts(prev => {
           const alreadyIn = prev.findIndex(p => p.id === initialPostId);
-          if (alreadyIn >= 0) { setActiveIdx(alreadyIn); return prev; }
-          const next = [data as TikPost, ...prev.filter(p => p.id !== initialPostId)];
+          if (alreadyIn >= 0) {
+            setActiveIdx(alreadyIn);
+            return prev;
+          }
           setActiveIdx(0);
-          return next;
+          return [data as TikPost, ...prev];
         });
       });
-  }, [initialPostId, posts.length]);
+    return () => { cancelled = true; };
+  }, [initialPostId]);
 
   async function loadFeed() {
     // Fetch the three feed sources concurrently instead of waiting for each
