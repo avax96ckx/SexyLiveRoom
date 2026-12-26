@@ -692,7 +692,10 @@ function BackButtonHandler() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const isSharedPost = ['/video', '/malaya', '/tiksexy'].includes(location.pathname) && !!params.get('post');
+    const isSharedContentPost = ['/video', '/malaya', '/tiksexy'].includes(location.pathname) && !!params.get('post');
+    const isSharedLive = location.pathname === '/live' && !!params.get('opt');
+    const isSharedProfile = location.pathname.startsWith('/profile/') && params.get('shared') === '1';
+    const isSharedPost = isSharedContentPost || isSharedLive || isSharedProfile;
     sharedPostRef.current = isSharedPost;
 
     if (isSharedPost) {
