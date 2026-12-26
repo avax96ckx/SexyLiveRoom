@@ -166,7 +166,7 @@ function renderLivePreview(option, share, res) {
 <title>${title}</title><meta name="description" content="${desc}"><link rel="canonical" href="${canonical}">
 <meta property="og:site_name" content="SEXY LIVE ROOM"><meta property="og:type" content="article">
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${canonical}">
-<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:alt" content="${title}">
+<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${title}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${image}">
 </head><body><main><img src="${image}" alt=""><h1>${title}</h1><p>${desc}</p><a href="${escapeHtml(share.targetUrl)}">Fungua Live ndani ya SEXY LIVE ROOM</a></main></body></html>`;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -214,6 +214,7 @@ function renderProfilePreview(profile, canonicalUrl, res) {
 <meta property="og:url" content="${safeUrl}">
 <meta property="og:image" content="${image}">
 <meta property="og:image:secure_url" content="${image}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="1200">
 <meta property="og:image:alt" content="Picha ya profaili ya ${escapeHtml(username)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
@@ -260,6 +261,7 @@ function renderPostPreview(post, share, res) {
 <meta property="og:video:type" content="${videoMime}">
 <meta property="og:video:width" content="720">
 <meta property="og:video:height" content="1280">
+<meta property="og:video:thumbnail" content="${safeImage}">
 
 <meta name="twitter:player" content="${playerUrl}">
 <meta name="twitter:player:width" content="720">
