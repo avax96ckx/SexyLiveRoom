@@ -140,7 +140,7 @@ async function fetchPublicLiveOption(id) {
   if (!supabaseUrl || !anonKey) return null;
   const endpoint = new URL('/rest/v1/live_options', supabaseUrl);
   endpoint.searchParams.set('id', 'eq.' + id);
-  endpoint.searchParams.set('select', 'id,name,type,cover_url,price,is_online,is_active,uploader:uploader_id(username)');
+  endpoint.searchParams.set('select', '*');
   endpoint.searchParams.set('limit', '1');
   try {
     const response = await fetch(endpoint.toString(), { headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey, Accept: 'application/json' } });
@@ -156,8 +156,10 @@ async function fetchPublicLiveOption(id) {
 function renderLivePreview(option, share, res) {
   const name = option.name || 'SEXY LIVE ROOM';
   const creator = option.uploader?.username || 'SEXY LIVE ROOM';
-  const description = (option.type === 'live_room' ? 'Ingia Live sasa: ' : 'Tazama Live sasa: ') + name + ' • ' + (option.is_online ? 'IKO LIVE SASA' : 'Fungua sasa ndani ya SEXY LIVE ROOM');
-  const imageUrl = /^https:\/\//i.test(option.cover_url || '') ? option.cover_url : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const actionText = option.type === 'live_room' ? 'Ingia Live sasa' : 'Tazama Live sasa';
+  const detail = String(option.description || option.bio || '').trim();
+  const description = [actionText + ': ' + name, detail, option.is_online ? 'IKO LIVE SASA' : 'Fungua sasa ndani ya SEXY LIVE ROOM'].filter(Boolean).join(' • ');
+  const imageUrl = [option.cover_url, option.thumbnail_url, option.image_url].find(url => typeof url === 'string' && /^https:\/\//i.test(url)) || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const title = escapeHtml(name + ' | ' + creator + ' - SEXY LIVE ROOM');
   const desc = escapeHtml(description);
   const image = escapeHtml(imageUrl);
