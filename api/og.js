@@ -175,6 +175,52 @@ function renderLivePreview(option, share, res) {
   return res.status(200).send(html);
 }
 
+async function fetchPublicService(id) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !anonKey) return null;
+  const endpoint = new URL('/rest/v1/services', supabaseUrl);
+  endpoint.searchParams.set('id', 'eq.' + id);
+  endpoint.searchParams.set('select', '*');
+  endpoint.searchParams.set('type', 'eq.admin_service');
+  endpoint.searchParams.set('is_active', 'eq.true');
+  endpoint.searchParams.set('limit', '1');
+  try {
+    const response = await fetch(endpoint.toString(), {
+      headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey, Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows[0] || null : null;
+  } catch (error) {
+    console.error('[og] Public service lookup failed:', error?.message || error);
+    return null;
+  }
+}
+
+function renderServicePreview(service, shortUrl, targetUrl, res) {
+  const name = service.name || 'Huduma ya SEXY LIVE ROOM';
+  const description = service.description || 'Angalia huduma hii ndani ya SEXY LIVE ROOM.';
+  const imageUrl = [service.thumbnail_url, service.image_url].find(url => typeof url === 'string' && /^https:\/\//i.test(url))
+    || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const title = escapeHtml(name + ' | Huduma za Admin - SEXY LIVE ROOM');
+  const desc = escapeHtml(description.slice(0, 500));
+  const image = escapeHtml(imageUrl);
+  const canonical = escapeHtml(shortUrl);
+  const target = escapeHtml(targetUrl);
+  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><meta name="description" content="${desc}"><link rel="canonical" href="${canonical}">
+<meta property="og:site_name" content="SEXY LIVE ROOM"><meta property="og:type" content="article">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${canonical}">
+<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${title}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${image}">
+</head><body><main><img src="${image}" alt=""><h1>${title}</h1><p>${desc}</p><a href="${target}">Fungua huduma ndani ya SEXY LIVE ROOM</a></main></body></html>`;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('X-Served-By', 'slr-admin-service-preview');
+  return res.status(200).send(html);
+}
+
 async function fetchPublicProfile(id) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
@@ -362,6 +408,22 @@ export default async function handler(req, res) {
     return serveReactSPA(res);
   }
 
+  const serviceId = query.serviceId || requestQuery.get('serviceId') || '';
+  if (serviceId) {
+    if (!isBot) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Location', '/admin-services?service=' + encodeURIComponent(String(serviceId)));
+      return res.status(302).end();
+    }
+    const service = await fetchPublicService(String(serviceId));
+    if (service) {
+      const origin = protocol + '://' + host;
+      const shortUrl = origin + '/s/' + encodeURIComponent(String(serviceId));
+      return renderServicePreview(service, shortUrl, origin + '/admin-services?service=' + encodeURIComponent(String(serviceId)), res);
+    }
+    return serveSharePreview(req, res, protocol + '://' + host + '/s/' + encodeURIComponent(String(serviceId)));
+  }
+
   // Short links open the exact post for people, while crawlers receive
   // server-rendered Open Graph metadata for the same post.
   if (share) {
@@ -382,6 +444,14 @@ export default async function handler(req, res) {
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
     return serveSharePreview(req, res, share.shortUrl);
+  }
+
+  // Shared profile URLs are rewritten here for crawlers and people. People are
+  // redirected back to the SPA route; crawlers receive the profile OG card.
+  if (profileId && !isBot) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Location', '/profile/' + encodeURIComponent(String(profileId)) + '?shared=1');
+    return res.status(302).end();
   }
 
   // Profile previews display the avatar and username only, never the phone number.
