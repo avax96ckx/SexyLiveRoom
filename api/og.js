@@ -352,6 +352,38 @@ ${videoTags}
   return res.status(200).send(html);
 }
 
+
+async function renderEntityMetadataPreview(type, id, path, canonicalUrl, req, res) {
+  try {
+    const params = new URLSearchParams({ path, type, id: String(id) });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const response = await fetch(`${OG_META_URL}?${params.toString()}`, {
+      headers: {
+        'User-Agent': req.headers['user-agent'] || 'SEXY-LIVE-ROOM-Preview',
+        Accept: 'text/html',
+        'x-forwarded-host': req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app',
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!response.ok) return false;
+    let html = await response.text();
+    if (!/property=["']og:title["']/i.test(html) || !/property=["']og:image["']/i.test(html)) return false;
+    const safeCanonical = escapeHtml(canonicalUrl);
+    html = html.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
+    html = html.replace(/(<link[^>]+rel=["']canonical["'][^>]+href=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+    res.setHeader('X-Served-By', 'slr-og-meta-entity-preview');
+    res.status(200).send(html);
+    return true;
+  } catch (error) {
+    console.error('[og] Entity metadata lookup failed:', error?.message || error);
+    return false;
+  }
+}
+
 async function renderLegacyPreview(share, req, res) {
   try {
     const path = share.route + '?post=' + encodeURIComponent(share.id);
@@ -422,18 +454,15 @@ export default async function handler(req, res) {
 
   const serviceId = query.serviceId || requestQuery.get('serviceId') || '';
   if (serviceId) {
+    const target = '/admin-services?service=' + encodeURIComponent(String(serviceId));
+    const canonical = protocol + '://' + host + '/s/' + encodeURIComponent(String(serviceId));
     if (!isBot) {
       res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Location', '/admin-services?service=' + encodeURIComponent(String(serviceId)));
+      res.setHeader('Location', target);
       return res.status(302).end();
     }
-    const service = await fetchPublicService(String(serviceId));
-    if (service) {
-      const origin = protocol + '://' + host;
-      const shortUrl = origin + '/s/' + encodeURIComponent(String(serviceId));
-      return renderServicePreview(service, shortUrl, origin + '/admin-services?service=' + encodeURIComponent(String(serviceId)), res);
-    }
-    return serveSharePreview(req, res, protocol + '://' + host + '/s/' + encodeURIComponent(String(serviceId)));
+    if (await renderEntityMetadataPreview('admin_service', serviceId, target, canonical, req, res)) return;
+    return serveSharePreview(req, res, canonical);
   }
 
   // Short links open the exact post for people, while crawlers receive
@@ -448,8 +477,15 @@ export default async function handler(req, res) {
       return res.status(302).end();
     }
     if (share.kind === 'l') {
-      const option = await fetchPublicLiveOption(share.id);
-      if (option) return renderLivePreview(option, share, res);
+      const target = '/live?opt=' + encodeURIComponent(share.id);
+      if (await renderEntityMetadataPreview('live', share.id, target, share.shortUrl, req, res)) return;
+      return serveSharePreview(req, res, share.shortUrl);
+    }
+    if (share.kind === 't') {
+      const target = '/tiksexy?post=' + encodeURIComponent(share.id);
+      if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
+      const post = await fetchPublicPost(share.id);
+      if (post) return renderPostPreview(post, share, res);
       return serveSharePreview(req, res, share.shortUrl);
     }
     const post = await fetchPublicPost(share.id);
@@ -462,17 +498,15 @@ export default async function handler(req, res) {
   // this handler (which caused a redirect loop for normal visitors).
   const resolvedProfileId = sharedProfileId || profileId;
   if (resolvedProfileId) {
+    const target = '/profile/' + encodeURIComponent(String(resolvedProfileId)) + '?shared=1';
+    const canonical = protocol + '://' + host + '/share/profile/' + encodeURIComponent(String(resolvedProfileId));
     if (!isBot) {
       res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Location', '/profile/' + encodeURIComponent(String(resolvedProfileId)) + '?shared=1');
+      res.setHeader('Location', target);
       return res.status(302).end();
     }
-    const profile = await fetchPublicProfile(decodeURIComponent(String(resolvedProfileId)));
-    if (profile) {
-      const profileCanonical = new URL('/share/profile/' + encodeURIComponent(profile.id || resolvedProfileId), protocol + '://' + host).toString();
-      return renderProfilePreview(profile, profileCanonical, res);
-    }
-    return serveSharePreview(req, res, protocol + '://' + host + '/share/profile/' + encodeURIComponent(String(resolvedProfileId)));
+    if (await renderEntityMetadataPreview('profile', resolvedProfileId, target, canonical, req, res)) return;
+    return serveSharePreview(req, res, canonical);
   }
 
 
