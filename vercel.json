@@ -1,15 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/profile/:id",
-      "has": [
-        {
-          "type": "query",
-          "key": "shared",
-          "value": "1"
-        }
-      ],
-      "destination": "/api/og?profileId=:id"
+      "source": "/share/profile/:id",
+      "destination": "/api/og?sharedProfileId=:id"
     },
     {
       "source": "/s/:id",
