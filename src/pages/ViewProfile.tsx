@@ -768,7 +768,13 @@ export default function ViewProfile() {
     setLoading(false);
   }
 
-  const profileShareLink = `${window.location.origin}/profile/${id}`;
+  const profileShareLink = `${window.location.origin}/profile/${id}?shared=1`;
+
+  function handleProfileBack() {
+    const historyIndex = (window.history.state as any)?.idx;
+    if (typeof historyIndex === 'number' && historyIndex > 0) navigate(-1);
+    else navigate('/', { replace: true });
+  }
 
   useEffect(() => {
     let active = true;
@@ -965,7 +971,7 @@ export default function ViewProfile() {
           <img src={profile.cover_url} alt="Cover" className="w-full h-full object-cover" /> :
           <div className="w-full h-full" style={{ background: 'linear-gradient(135deg, rgba(255,20,147,0.5), rgba(155,31,232,0.5))' }} />}
         <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-3 pt-3">
-          <button onClick={() => navigate(-1)} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(8px)' }}>
+          <button onClick={handleProfileBack} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(8px)' }}>
             <ArrowLeft className="w-5 h-5 text-white" />
           </button>
           <div className="flex gap-2">
