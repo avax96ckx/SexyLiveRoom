@@ -695,7 +695,8 @@ function BackButtonHandler() {
     const isSharedContentPost = ['/video', '/malaya', '/tiksexy'].includes(location.pathname) && !!params.get('post');
     const isSharedLive = location.pathname === '/live' && !!params.get('opt');
     const isSharedProfile = location.pathname.startsWith('/profile/') && params.get('shared') === '1';
-    const isSharedPost = isSharedContentPost || isSharedLive || isSharedProfile;
+    const isSharedService = location.pathname === '/admin-services' && !!params.get('service');
+    const isSharedPost = isSharedContentPost || isSharedLive || isSharedProfile || isSharedService;
     sharedPostRef.current = isSharedPost;
 
     if (isSharedPost) {
