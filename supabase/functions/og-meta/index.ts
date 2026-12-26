@@ -41,7 +41,7 @@ serve(async (req) => {
       if (!type || type === 'home') {
         if (path.startsWith('/malaya')) type = 'malaya'
         else if (path.startsWith('/video')) type = 'video'
-        else if (path.startsWith('/tiksexy')) type = 'post'
+        else if (path.startsWith('/tiksexy')) type = 'tiksexy'
       }
     }
 
@@ -151,7 +151,7 @@ serve(async (req) => {
           description = `Angalia profaili ya ${prof.username}${badges ? ` ${badges}` : ''} kwenye SEXY LIVE ROOM`
           image = prof.avatar_url || image
           ogType = 'profile'
-          shareUrl = `${siteOrigin}/profile/${id}`
+          shareUrl = `${siteOrigin}/profile/${encodeURIComponent(id)}?shared=1`
         }
       } catch (e) { console.error('profile fetch error:', e) }
     }
@@ -160,7 +160,7 @@ serve(async (req) => {
     if (type === 'live') {
       try {
         const resp = await fetch(
-          `${supabaseUrl}/rest/v1/live_options?id=eq.${id}&select=name,cover_url,type,price,whatsapp`, 
+          `${supabaseUrl}/rest/v1/live_options?id=eq.${encodeURIComponent(id)}&select=*`,
           { headers: dbHeaders }
         )
         const optData = await resp.json()
@@ -172,9 +172,54 @@ serve(async (req) => {
             ? `Ingia Live Room ya ${opt.name} sasa kwenye SEXY LIVE ROOM! Usipigie kicwa.`
             : `Piga Video Call na ${opt.name} kwenye SEXY LIVE ROOM!${opt.price > 0 ? ` Bei: TZS ${parseFloat(opt.price).toLocaleString()}` : ' 🆓 Bure'}`
           image = opt.cover_url || image
-          shareUrl = `${siteOrigin}/live`
+          shareUrl = `${siteOrigin}/live?opt=${encodeURIComponent(id)}`
         }
       } catch (e) { console.error('live fetch error:', e) }
+    }
+
+    // TIKSEXY post: use the exact post's thumbnail/photo and creator metadata.
+    if (type === 'tiksexy') {
+      try {
+        const resp = await fetch(
+          `${supabaseUrl}/rest/v1/content_posts?id=eq.${encodeURIComponent(id)}&select=title,media_url,thumbnail_url,description,media_urls,thumb_urls,created_at,uploader:uploader_id(username)`,
+          { headers: dbHeaders }
+        )
+        const rows = await resp.json()
+        const post = Array.isArray(rows) ? rows[0] : null
+        if (post) {
+          const creator = post.uploader?.username || 'SEXY LIVE ROOM'
+          title = post.title ? `${post.title} - ${creator} | TIKSEXY` : `TIKSEXY - ${creator}`
+          description = post.description || `Tazama post ya ${creator} kwenye TikSexy.`
+          const media = Array.isArray(post.media_urls) ? post.media_urls : (post.media_url ? [post.media_url] : [])
+          const thumbs = Array.isArray(post.thumb_urls) ? post.thumb_urls : []
+          const videoPattern = /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i
+          const candidates = [post.thumbnail_url, ...thumbs, ...media].filter((v: unknown) => typeof v === 'string' && /^https?:\\/\\//i.test(v as string))
+          image = candidates.find((v: string) => !videoPattern.test(v)) || siteOgImage
+          ogType = 'article'
+          shareUrl = `${siteOrigin}/tiksexy?post=${encodeURIComponent(id)}`
+          if (post.created_at) datePublished = post.created_at
+        }
+      } catch (e) { console.error('tiksexy fetch error:', e) }
+    }
+
+    // ADMIN SERVICE
+    if (type === 'admin_service') {
+      try {
+        const resp = await fetch(
+          `${supabaseUrl}/rest/v1/services?id=eq.${encodeURIComponent(id)}&type=eq.admin_service&is_active=eq.true&select=name,description,image_url,thumbnail_url,price`,
+          { headers: dbHeaders }
+        )
+        const rows = await resp.json()
+        const service = Array.isArray(rows) ? rows[0] : null
+        if (service) {
+          title = `${service.name || 'Huduma'} - SEXY LIVE ROOM`
+          description = service.description || `Angalia huduma ya ${service.name || 'SEXY LIVE ROOM'}.`
+          image = service.thumbnail_url || service.image_url || siteOgImage
+          if (Number(service.price || 0) > 0) description += ` Bei: TZS ${Number(service.price).toLocaleString('en-US')}.`
+          ogType = 'article'
+          shareUrl = `${siteOrigin}/admin-services?service=${encodeURIComponent(id)}`
+        }
+      } catch (e) { console.error('admin service fetch error:', e) }
     }
 
     // SEXYROOM
