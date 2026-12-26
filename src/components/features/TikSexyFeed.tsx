@@ -1164,7 +1164,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   // This also works when the feed is empty, filtered, or the post is not in the
   // first page returned by loadFeed().
   useEffect(() => {
-    if (!initialPostId) return;
+    if (!initialPostId || loading) return;
     let cancelled = false;
     const existingIndex = posts.findIndex(p => p.id === initialPostId);
     if (existingIndex >= 0) {
@@ -1188,7 +1188,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
         });
       });
     return () => { cancelled = true; };
-  }, [initialPostId, posts.length]);
+  }, [initialPostId, posts.length, loading]);
 
   async function loadFeed() {
     // Fetch the three feed sources concurrently instead of waiting for each
