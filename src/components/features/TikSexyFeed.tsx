@@ -628,7 +628,7 @@ export function FeedItem({
 
   async function handleShare() {
     const postType = (post as any).type || 'video';
-    const shareKind = postType === 'malaya' ? 'm' : postType === 'video' ? 'v' : 't';
+    const shareKind = 't'; // TikSexy shares must always open the TikSexy feed post viewer.
     const shareUrl = `${window.location.origin}/p/${shareKind}/${encodeURIComponent(post.id)}`;
     const creator = post.uploader?.username || 'SEXY LIVE ROOM';
     const rawDescription = (post as any).description || post.title || 'Angalia post hii ndani ya SEXY LIVE ROOM.';
