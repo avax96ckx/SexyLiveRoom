@@ -1188,7 +1188,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
         });
       });
     return () => { cancelled = true; };
-  }, [initialPostId]);
+  }, [initialPostId, posts.length]);
 
   async function loadFeed() {
     // Fetch the three feed sources concurrently instead of waiting for each
