@@ -192,7 +192,7 @@ serve(async (req) => {
           description = post.description || `Tazama post ya ${creator} kwenye TikSexy.`
           const media = Array.isArray(post.media_urls) ? post.media_urls : (post.media_url ? [post.media_url] : [])
           const thumbs = Array.isArray(post.thumb_urls) ? post.thumb_urls : []
-          const videoPattern = /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i
+          const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i
           const candidates = [post.thumbnail_url, ...thumbs, ...media].filter((v: unknown) => typeof v === 'string' && /^https?:\\/\\//i.test(v as string))
           image = candidates.find((v: string) => !videoPattern.test(v)) || siteOgImage
           ogType = 'article'
