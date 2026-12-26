@@ -158,8 +158,13 @@ function renderLivePreview(option, share, res) {
   const creator = option.uploader?.username || 'SEXY LIVE ROOM';
   const actionText = option.type === 'live_room' ? 'Ingia Live sasa' : 'Tazama Live sasa';
   const detail = String(option.description || option.bio || '').trim();
-  const description = [actionText + ': ' + name, detail, option.is_online ? 'IKO LIVE SASA' : 'Fungua sasa ndani ya SEXY LIVE ROOM'].filter(Boolean).join(' • ');
-  const imageUrl = [option.cover_url, option.thumbnail_url, option.image_url].find(url => typeof url === 'string' && /^https:\/\//i.test(url)) || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const priceText = Number(option.price || 0) > 0 ? 'Bei: TZS ' + Number(option.price).toLocaleString('en-US') : 'Huduma inapatikana ndani ya SEXY LIVE ROOM';
+  const description = [actionText + ': ' + name, detail, priceText, option.is_online ? 'IKO LIVE SASA' : 'Tazama maelezo na uwasiliane sasa'].filter(Boolean).join(' • ');
+  const rawImage = [option.cover_url, option.thumbnail_url, option.image_url].find(url => typeof url === 'string' && url.trim()) || '';
+  const imageUrl = /^https:\/\//i.test(rawImage) ? rawImage
+    : rawImage.startsWith('/') ? 'https://sexy-live-room.vercel.app' + rawImage
+    : rawImage ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + rawImage.replace(/^\/+/, '')
+    : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const title = escapeHtml(name + ' | ' + creator + ' - SEXY LIVE ROOM');
   const desc = escapeHtml(description);
   const image = escapeHtml(imageUrl);
@@ -249,7 +254,11 @@ function renderProfilePreview(profile, canonicalUrl, res) {
   const username = profile.username || 'SEXY LIVE ROOM user';
   const title = escapeHtml(username + ' | Profaili ya SEXY LIVE ROOM');
   const description = escapeHtml('Wasiliana nami kwenye SEXY LIVE ROOM nikupe utamu. Angalia profaili ya ' + username + '.');
-  const image = /^https:\/\//i.test(profile.avatar_url || '') ? escapeHtml(profile.avatar_url) : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const avatarValue = String(profile.avatar_url || profile.avatar || '').trim();
+  const avatarUrl = /^https:\/\//i.test(avatarValue) ? avatarValue
+    : avatarValue.startsWith('/') ? 'https://sexy-live-room.vercel.app' + avatarValue
+    : avatarValue ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + avatarValue.replace(/^\/+/, '') : '';
+  const image = escapeHtml(/^https:\/\//i.test(avatarUrl) ? avatarUrl : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png');
   const safeUrl = escapeHtml(canonicalUrl);
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -455,12 +464,12 @@ export default async function handler(req, res) {
   if (resolvedProfileId) {
     if (!isBot) {
       res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Location', '/profile/' + encodeURIComponent(String(resolvedProfileId)));
+      res.setHeader('Location', '/profile/' + encodeURIComponent(String(resolvedProfileId)) + '?shared=1');
       return res.status(302).end();
     }
     const profile = await fetchPublicProfile(decodeURIComponent(String(resolvedProfileId)));
     if (profile) {
-      const profileCanonical = new URL('/profile/' + encodeURIComponent(profile.id || resolvedProfileId), protocol + '://' + host).toString();
+      const profileCanonical = new URL('/share/profile/' + encodeURIComponent(profile.id || resolvedProfileId), protocol + '://' + host).toString();
       return renderProfilePreview(profile, profileCanonical, res);
     }
     return serveSharePreview(req, res, protocol + '://' + host + '/share/profile/' + encodeURIComponent(String(resolvedProfileId)));
