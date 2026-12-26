@@ -83,15 +83,31 @@ ${safeImageTag ? `<meta name="twitter:image" content="${safeImageTag}">` : ''}
 }
 
 
-function getShortShare(reqUrl, host, protocol) {
+function getShortShare(reqUrl, host, protocol, explicitKind = '', explicitId = '') {
   try {
     const url = new URL(reqUrl, protocol + '://' + host);
-    const match = url.pathname.match(/^\/p\/(v|m|t|l)\/([^/]+)\/?$/);
-    if (!match) return null;
-    const id = decodeURIComponent(match[2]);
-    if (!id || id.length > 200) return null;
-    const route = match[1] === 'm' ? '/malaya' : match[1] === 't' ? '/tiksexy' : match[1] === 'l' ? '/live' : '/video';
-    return { id, kind: match[1], route, shortUrl: url.origin + '/p/' + match[1] + '/' + encodeURIComponent(id), targetUrl: url.origin + route + (match[1] === 'l' ? '?opt=' : '?post=') + encodeURIComponent(id) };
+    // Vercel rewrites /p/:kind/:id to /api/og. Prefer rewrite query values
+    // instead of relying on path-regex parsing after the rewrite.
+    let kind = String(explicitKind || '');
+    let rawId = String(explicitId || '');
+    if (!kind || !rawId) {
+      const parts = url.pathname.split('/').filter(Boolean);
+      if (parts.length === 3 && parts[0] === 'p') {
+        kind = parts[1];
+        rawId = parts[2];
+      }
+    }
+    if (!['v', 'm', 't', 'l'].includes(kind) || !rawId) return null;
+    let id;
+    try { id = decodeURIComponent(rawId); } catch { return null; }
+    if (!id || id.length > 200 || /[\\u0000-\\u001f]/.test(id)) return null;
+    const route = kind === 'm' ? '/malaya' : kind === 't' ? '/tiksexy' : kind === 'l' ? '/live' : '/video';
+    const encodedId = encodeURIComponent(id);
+    return {
+      id, kind, route,
+      shortUrl: url.origin + '/p/' + kind + '/' + encodedId,
+      targetUrl: url.origin + route + (kind === 'l' ? '?opt=' : '?post=') + encodedId
+    };
   } catch {
     return null;
   }
@@ -220,8 +236,12 @@ function renderPostPreview(post, share, res) {
   // Prefer the original uploaded photo over a compressed thumbnail.
   // Video cards use the post poster because social crawlers need an image URL.
   const originalPhoto = [post.media_url, ...media].find(url => typeof url === 'string' && /^https:\/\//i.test(url) && !videoPattern.test(url));
-  const imageUrl = (videoUrl ? post.thumbnail_url : (originalPhoto || post.thumbnail_url))
-    || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const fallbackImage = 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const candidateImage = videoUrl ? post.thumbnail_url : (originalPhoto || post.thumbnail_url);
+  // Social crawlers need an absolute, publicly reachable HTTPS image URL.
+  const imageUrl = typeof candidateImage === 'string' && /^https:\/\//i.test(candidateImage)
+    ? candidateImage
+    : fallbackImage;
   const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
   const safeDescription = escapeHtml(description.slice(0, 500));
   const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl) ? imageUrl : '');
@@ -253,7 +273,9 @@ function renderPostPreview(post, share, res) {
 <meta property="og:image" content="${safeImage}">
 <meta property="og:image:secure_url" content="${safeImage}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:alt" content="${safeTitle}">
+<meta name="twitter:image:alt" content="${safeTitle}">
 ${videoTags}
 <meta name="twitter:card" content="${safeVideo ? 'player' : 'summary_large_image'}">
 <meta name="twitter:title" content="${safeTitle}">
@@ -309,7 +331,7 @@ export default async function handler(req, res) {
   const shareId = query.shareId || requestQuery.get('shareId') || '';
   const profileId = query.profileId || requestQuery.get('profileId') || '';
   const sharePath = shareKind && shareId ? '/p/' + String(shareKind) + '/' + String(shareId) : reqUrl;
-  const share = getShortShare(String(sharePath), host, protocol);
+  const share = getShortShare(String(sharePath), host, protocol, shareKind, shareId);
   const embedId = query.embedId || requestQuery.get('embedId') || '';
   const embedMatch = embedId ? [String(embedId)] : new URL(reqUrl, protocol + '://' + host).pathname.match(/^\/embed\/v\/([^/]+)\/?$/);
 
