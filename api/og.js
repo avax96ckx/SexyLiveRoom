@@ -156,7 +156,7 @@ async function fetchPublicLiveOption(id) {
 function renderLivePreview(option, share, res) {
   const name = option.name || 'SEXY LIVE ROOM';
   const creator = option.uploader?.username || 'SEXY LIVE ROOM';
-  const description = (option.type === 'live_room' ? 'Jiunge na Live Room: ' : 'Huduma ya Live: ') + name + ' • ' + (option.is_online ? 'IKO LIVE SASA' : 'Angalia huduma hii ndani ya SEXY LIVE ROOM');
+  const description = (option.type === 'live_room' ? 'Ingia Live sasa: ' : 'Tazama Live sasa: ') + name + ' • ' + (option.is_online ? 'IKO LIVE SASA' : 'Fungua sasa ndani ya SEXY LIVE ROOM');
   const imageUrl = /^https:\/\//i.test(option.cover_url || '') ? option.cover_url : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const title = escapeHtml(name + ' | ' + creator + ' - SEXY LIVE ROOM');
   const desc = escapeHtml(description);
@@ -200,7 +200,7 @@ async function fetchPublicProfile(id) {
 function renderProfilePreview(profile, canonicalUrl, res) {
   const username = profile.username || 'SEXY LIVE ROOM user';
   const title = escapeHtml(username + ' | Profaili ya SEXY LIVE ROOM');
-  const description = escapeHtml('Angalia picha na profaili ya ' + username + ' ndani ya SEXY LIVE ROOM.');
+  const description = escapeHtml('Wasiliana nami kwenye SEXY LIVE ROOM nikupe utamu. Angalia profaili ya ' + username + '.');
   const image = /^https:\/\//i.test(profile.avatar_url || '') ? escapeHtml(profile.avatar_url) : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const safeUrl = escapeHtml(canonicalUrl);
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
