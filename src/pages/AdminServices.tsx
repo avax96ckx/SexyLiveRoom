@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
 import { ArrowLeft, Plus, Edit3, Trash2, Upload, X, ArrowUp, ArrowDown, EyeOff, Gift, Share2 } from 'lucide-react';
@@ -117,6 +117,7 @@ function ServiceGiftModal({ svcName, uploaderId, myProfile, onClose }: {
 
 export default function AdminServices() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { isAdmin, user, profile } = useAuth();
   const [services, setServices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -135,16 +136,18 @@ export default function AdminServices() {
 
   useEffect(() => { fetchServices(); }, [user?.id]);
 
+  useEffect(() => {
+    const serviceId = searchParams.get('service');
+    if (!serviceId || loading) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(`service-${serviceId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchParams, loading, services.length]);
+
   async function shareService(svc: any, e?: React.MouseEvent) {
     e?.stopPropagation();
-    const base = `${window.location.origin}/services?service=${encodeURIComponent(svc.id)}`;
-    const preview = new URLSearchParams({
-      og_title: svc.name || 'Huduma ya SEXY LIVE ROOM',
-      og_creator: 'SEXY LIVE ROOM',
-      og_desc: (svc.description || 'Angalia huduma hii ndani ya SEXY LIVE ROOM').slice(0, 240),
-      og_image: svc.thumbnail_url || svc.image_url || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png',
-    });
-    const url = `${base}&${preview.toString()}`;
+    const url = `${window.location.origin}/s/${encodeURIComponent(svc.id)}`;
     try {
       if (navigator.share) await navigator.share({ title: svc.name || 'SEXY LIVE ROOM', text: svc.description || 'Angalia huduma hii.', url });
       else { await navigator.clipboard.writeText(url); toast.success('Link ya huduma imenakiliwa!'); }
@@ -337,7 +340,7 @@ export default function AdminServices() {
               const isFree = price <= 0;
               const canGetFree = isFree || isPaid;
               return (
-                <div key={svc.id} className="border-b border-[#1a0a1a]">
+                <div key={svc.id} id={`service-${svc.id}`} className="border-b border-[#1a0a1a]">
                   {/* Header */}
                   <div className="flex items-center gap-2 px-4 py-2">
                     <div className="flex-1 min-w-0">
