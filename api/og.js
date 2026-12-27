@@ -153,6 +153,47 @@ async function fetchPublicLiveOption(id) {
   }
 }
 
+
+function renderUnifiedSharePreview({ title, creator, description, imageUrl, videoUrl = '', canonicalUrl, targetUrl, kind = 'v' }, res) {
+  const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
+  const safeDescription = escapeHtml(String(description || '').slice(0, 500));
+  const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl || '') ? imageUrl : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png');
+  const safeVideo = escapeHtml(/^https:\/\//i.test(videoUrl || '') ? videoUrl : '');
+  const safeCanonical = escapeHtml(canonicalUrl);
+  const safeTarget = escapeHtml(targetUrl);
+  const videoMime = /\.m3u8(?:[?#]|$)/i.test(videoUrl || '') ? 'application/x-mpegURL' : 'video/mp4';
+  const playerUrl = kind === 'v' ? new URL('/embed/v/' + encodeURIComponent(String(targetUrl).split('/').pop()), canonicalUrl).toString() : '';
+  const videoTags = safeVideo ? `
+<meta property="og:video" content="${safeVideo}">
+<meta property="og:video:url" content="${safeVideo}">
+<meta property="og:video:secure_url" content="${safeVideo}">
+<meta property="og:video:type" content="${videoMime}">
+<meta property="og:video:width" content="720"><meta property="og:video:height" content="1280">
+<meta property="og:video:thumbnail" content="${safeImage}">
+${playerUrl ? `<meta name="twitter:player" content="${escapeHtml(playerUrl)}"><meta name="twitter:player:width" content="720"><meta name="twitter:player:height" content="1280"><meta name="twitter:player:stream" content="${safeVideo}"><meta name="twitter:player:stream:content_type" content="${videoMime}">` : ''}` : '';
+  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle}</title><meta name="description" content="${safeDescription}">
+<link rel="canonical" href="${safeCanonical}">
+<meta property="og:site_name" content="SEXY LIVE ROOM">
+<meta property="og:type" content="${safeVideo ? 'video.other' : 'article'}">
+<meta property="og:title" content="${safeTitle}"><meta property="og:description" content="${safeDescription}">
+<meta property="og:url" content="${safeCanonical}">
+<meta property="og:image" content="${safeImage}"><meta property="og:image:secure_url" content="${safeImage}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${safeTitle}">
+${videoTags}
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${safeTitle}">
+<meta name="twitter:description" content="${safeDescription}"><meta name="twitter:image" content="${safeImage}">
+</head><body><main><img src="${safeImage}" alt=""><h1>${safeTitle}</h1><p>${safeDescription}</p>
+${safeVideo ? `<video controls playsinline preload="metadata" poster="${safeImage}" src="${safeVideo}"></video>` : ''}
+<a href="${safeTarget}">Fungua ndani ya SEXY LIVE ROOM</a></main></body></html>`;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  res.setHeader('X-Served-By', 'slr-unified-share-preview');
+  return res.status(200).send(html);
+}
+
 function renderLivePreview(option, share, res) {
   const name = option.name || 'SEXY LIVE ROOM';
   const creator = option.uploader?.username || 'SEXY LIVE ROOM';
@@ -164,22 +205,8 @@ function renderLivePreview(option, share, res) {
   const imageUrl = /^https:\/\//i.test(rawImage) ? rawImage
     : rawImage.startsWith('/') ? 'https://sexy-live-room.vercel.app' + rawImage
     : rawImage ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + rawImage.replace(/^\/+/, '')
-    : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
-  const title = escapeHtml(name + ' | ' + creator + ' - SEXY LIVE ROOM');
-  const desc = escapeHtml(description);
-  const image = escapeHtml(imageUrl);
-  const canonical = escapeHtml(share.shortUrl);
-  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title><meta name="description" content="${desc}"><link rel="canonical" href="${canonical}">
-<meta property="og:site_name" content="SEXY LIVE ROOM"><meta property="og:type" content="article">
-<meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${canonical}">
-<meta property="og:image" content="${image}"><meta property="og:image:secure_url" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${title}">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${image}">
-</head><body><main><img src="${image}" alt=""><h1>${title}</h1><p>${desc}</p><a href="${escapeHtml(share.targetUrl)}">Fungua Live ndani ya SEXY LIVE ROOM</a></main></body></html>`;
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
-  res.setHeader('X-Served-By', 'slr-live-share-preview');
-  return res.status(200).send(html);
+    : '';
+  return renderUnifiedSharePreview({ title: name, creator, description, imageUrl, canonicalUrl: share.shortUrl, targetUrl: share.targetUrl, kind: 'l' }, res);
 }
 
 async function fetchPublicService(id) {
@@ -260,33 +287,7 @@ function renderProfilePreview(profile, canonicalUrl, res) {
   const avatarValue = String(profile.avatar_url || profile.avatar || '').trim();
   const avatarUrl = /^https:\/\//i.test(avatarValue) ? avatarValue
     : avatarValue.startsWith('/') ? 'https://sexy-live-room.vercel.app' + avatarValue
-    : avatarValue ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + avatarValue.replace(/^\/+/, '') : '';
-  const image = escapeHtml(/^https:\/\//i.test(avatarUrl) ? avatarUrl : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png');
-  const safeUrl = escapeHtml(canonicalUrl);
-  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title><meta name="description" content="${description}">
-<link rel="canonical" href="${safeUrl}">
-<meta property="og:site_name" content="SEXY LIVE ROOM">
-<meta property="og:type" content="profile">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${description}">
-<meta property="og:url" content="${safeUrl}">
-<meta property="og:image" content="${image}">
-<meta property="og:image:secure_url" content="${image}">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="1200">
-<meta property="og:image:alt" content="Picha ya profaili ya ${escapeHtml(username)}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${title}">
-<meta name="twitter:description" content="${description}">
-<meta name="twitter:image" content="${image}">
-</head><body><main><img src="${image}" alt="Picha ya profaili"><h1>${title}</h1><p>${description}</p><a href="${safeUrl}">Fungua profaili ndani ya SEXY LIVE ROOM</a></main></body></html>`;
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
-  res.setHeader('X-Served-By', 'slr-profile-share-preview');
-  return res.status(200).send(html);
-}
-
+    : avatarValue ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_
 function renderPostPreview(post, share, res) {
   const title = post.title || 'SEXY LIVE ROOM';
   const creator = post.uploader?.username || 'SEXY LIVE ROOM';
@@ -295,39 +296,17 @@ function renderPostPreview(post, share, res) {
   const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
   const mediaCandidates = [post.media_url, ...media].filter(url => typeof url === 'string' && /^https:\/\//i.test(url));
   const detectedVideoUrl = mediaCandidates.find(url => videoPattern.test(url)) || '';
-  // Some uploaded video URLs are signed/CDN URLs without a visible file extension.
-  // The database post type is the authoritative fallback for classifying them.
   const isVideoPost = ['video', 'tiksexy', 'admin_video'].includes(String(post.type || '').toLowerCase());
   const videoUrl = detectedVideoUrl || (isVideoPost ? mediaCandidates[0] || '' : '');
-  // Prefer a public poster/thumbnail. If it is missing, use any separate image
-  // attached to the post before falling back to the site's default artwork.
   const originalPhoto = mediaCandidates.find(url => !videoPattern.test(url) && url !== videoUrl);
-  const fallbackImage = 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const candidateImage = videoUrl ? (post.thumbnail_url || originalPhoto) : (originalPhoto || post.thumbnail_url);
-  // Social crawlers need an absolute, publicly reachable HTTPS image URL.
-  const imageUrl = typeof candidateImage === 'string' && /^https:\/\//i.test(candidateImage)
-    ? candidateImage
-    : fallbackImage;
-  const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
-  const safeDescription = escapeHtml(description.slice(0, 500));
-  const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl) ? imageUrl : '');
-  const safeVideo = escapeHtml(/^https:\/\//i.test(videoUrl) ? videoUrl : '');
-  const videoMime = /\.m3u8(?:[?#]|$)/i.test(videoUrl) ? 'application/x-mpegURL' : 'video/mp4';
-  const playerUrl = new URL('/embed/v/' + encodeURIComponent(share.id), share.shortUrl).toString();
-  const videoTags = safeVideo ? `
-<meta property="og:video" content="${safeVideo}">
-<meta property="og:video:url" content="${safeVideo}">
-<meta property="og:video:secure_url" content="${safeVideo}">
-<meta property="og:video:type" content="${videoMime}">
-<meta property="og:video:width" content="720">
-<meta property="og:video:height" content="1280">
-<meta property="og:video:thumbnail" content="${safeImage}">
-
-<meta name="twitter:player" content="${playerUrl}">
-<meta name="twitter:player:width" content="720">
-<meta name="twitter:player:height" content="1280">
-<meta name="twitter:player:stream" content="${safeVideo}">
-<meta name="twitter:player:stream:content_type" content="${videoMime}">` : '';
+  const imageUrl = typeof candidateImage === 'string' && /^https:\/\//i.test(candidateImage) ? candidateImage : '';
+  return renderUnifiedSharePreview({
+    title, creator, description, imageUrl, videoUrl,
+    canonicalUrl: share.shortUrl, targetUrl: share.targetUrl, kind: share.kind
+  }, res);
+}
+nt="${videoMime}">` : '';
   const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${safeTitle}</title><meta name="description" content="${safeDescription}">
