@@ -179,7 +179,7 @@ export function persistSaveData(v: boolean) {
   try { localStorage.setItem('tiksexy_save_data', v ? '1' : '0'); } catch {}
 }
 
-export const isVideoFile = (url: string) => /\.(mp4|webm|mov|avi|mkv|3gp|m4v)/i.test(url || '');
+export const isVideoFile = (url: string) => /\.(mp4|webm|mov|avi|mkv|3gp|m4v|m3u8)/i.test(url || '');
 
 // ─── TikSexyLogo ──────────────────────────────────────────────────────────────
 export function TikSexyLogo({ size = 32 }: { size?: number }) {
