@@ -464,8 +464,8 @@ export default async function handler(req, res) {
       res.setHeader('Location', target);
       return res.status(302).end();
     }
-    const service = await fetchPublicService(String(serviceId));
-    if (service) return renderServicePreview(service, canonical, target, res);
+    // Use the same original metadata backend as the working Malaya/Video previews.
+    // The newer Supabase project does not contain the app's content/live tables.
     if (await renderEntityMetadataPreview('admin_service', serviceId, target, canonical, req, res)) return;
     return serveSharePreview(req, res, canonical);
   }
@@ -483,17 +483,14 @@ export default async function handler(req, res) {
     }
     if (share.kind === 'l') {
       const target = '/live?opt=' + encodeURIComponent(share.id);
-      const option = await fetchPublicLiveOption(share.id);
-      if (option) return renderLivePreview(option, share, res);
+      // Keep Live on the same metadata source as the known-working share previews.
       if (await renderEntityMetadataPreview('live', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
     if (share.kind === 't') {
       const target = '/tiksexy?post=' + encodeURIComponent(share.id);
-      // Match Malaya and Video exactly: load the original content_posts row
-      // with fetchPublicPost and render it through the proven post preview.
-      const post = await fetchPublicPost(share.id);
-      if (post) return renderPostPreview(post, share, res);
+      // Match the working Malaya/Video flow: resolve metadata through the
+      // original app backend, which owns the TikSexy content records.
       if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
@@ -514,8 +511,8 @@ export default async function handler(req, res) {
       res.setHeader('Location', target);
       return res.status(302).end();
     }
-    const profile = await fetchPublicProfile(String(resolvedProfileId));
-    if (profile) return renderProfilePreview(profile, canonical, res);
+    // Resolve profile metadata through the original app backend, matching
+    // the same working metadata flow used by Malaya and Video.
     if (await renderEntityMetadataPreview('profile', resolvedProfileId, target, canonical, req, res)) return;
     return serveSharePreview(req, res, canonical);
   }
