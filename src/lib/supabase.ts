@@ -268,6 +268,7 @@ export const globalUploadTracker = {
     fileName: string;
     fileSize: number;
     progress: number;
+    uploadedBytes: number;
     section: string;
     userId: string;
     username: string;
@@ -282,6 +283,7 @@ export const globalUploadTracker = {
 
   // Active XHR references — used to abort on pause
   xhrMap: new Map<string, XMLHttpRequest>(),
+  progressPersistAt: new Map<string, number>(),
 
   listeners: new Set<() => void>(),
   recovered: [] as Array<{
@@ -317,7 +319,7 @@ export const globalUploadTracker = {
     if (!user?.id) throw new Error("Ingia tena kabla ya kurejesha upload.");
     const session = {
       sessionId, fileName: item.file_name, fileSize: Number(item.file_size), progress: Number(item.progress || 0),
-      section: item.section, userId: user.id, username: "", contentType: item.content_type,
+      uploadedBytes: Number(item.uploaded_bytes || 0), section: item.section, userId: user.id, username: "", contentType: item.content_type,
       startedAt: Date.now(), cancelled: false, paused: false, abortController: new AbortController(), resumeInfo: null,
     };
     this.sessions.set(sessionId, session);
@@ -341,7 +343,7 @@ export const globalUploadTracker = {
   register(sessionId: string, info: { fileName: string; fileSize: number; section: string; userId: string; username: string; contentType: string }) {
     this.sessions.set(sessionId, {
       sessionId, ...info,
-      progress: 0, startedAt: Date.now(),
+      progress: 0, uploadedBytes: 0, startedAt: Date.now(),
       cancelled: false, paused: false,
       abortController: new AbortController(),
       resumeInfo: null,
@@ -357,9 +359,10 @@ export const globalUploadTracker = {
   updateProgress(sessionId: string, pct: number, uploadedBytes?: number) {
     const s = this.sessions.get(sessionId);
     if (s) {
-      s.progress = pct;
+      s.progress = Math.max(0, Math.min(100, pct));
       const now = Date.now();
-      const loaded = uploadedBytes ?? 0;
+      const loaded = Math.max(0, Math.min(s.fileSize, uploadedBytes ?? Math.round(s.fileSize * pct / 100)));
+      s.uploadedBytes = loaded;
       const prev = this.speedMap.get(sessionId);
       if (prev && now - prev.lastTime >= 500) {
         const deltaBytes = loaded - prev.lastBytes;
@@ -371,11 +374,18 @@ export const globalUploadTracker = {
       }
       this.notify();
     }
-    supabase.from('upload_sessions').update({
-      progress: pct, uploaded_bytes: uploadedBytes ?? 0,
-      status: pct >= 100 ? 'completed' : 'uploading',
-      completed_at: pct >= 100 ? new Date().toISOString() : null,
-    }).eq('id', sessionId).then(() => {}).catch(() => {});
+    // Keep the UI responsive: progress events can fire many times per second.
+    // Persist at most once per 1.2s, but always save the final 100% state.
+    const now = Date.now();
+    const lastPersist = this.progressPersistAt.get(sessionId) || 0;
+    if (pct >= 100 || now - lastPersist >= 1200) {
+      this.progressPersistAt.set(sessionId, now);
+      supabase.from('upload_sessions').update({
+        progress: pct, uploaded_bytes: uploadedBytes ?? 0,
+        status: pct >= 100 ? 'completed' : 'uploading',
+        completed_at: pct >= 100 ? new Date().toISOString() : null,
+      }).eq('id', sessionId).then(() => {}).catch(() => {});
+    }
   },
 
   complete(sessionId: string, mediaUrl?: string, contentPostId?: string) {
@@ -396,6 +406,7 @@ export const globalUploadTracker = {
       this.xhrMap.get(sessionId)?.abort();
       this.sessions.delete(sessionId);
       this.speedMap.delete(sessionId);
+      this.progressPersistAt.delete(sessionId);
       this.xhrMap.delete(sessionId);
       // Reject a queued promise as well; otherwise callers can wait forever.
       const queued = this.queue.filter(q => q.sessionId === sessionId);
@@ -434,6 +445,7 @@ export const globalUploadTracker = {
     const userId = this.sessions.get(sessionId)?.userId;
     this.sessions.delete(sessionId);
     this.speedMap.delete(sessionId);
+    this.progressPersistAt.delete(sessionId);
     this.xhrMap.delete(sessionId);
     this.notify();
     supabase.from('upload_sessions').update({ status: 'failed', completed_at: new Date().toISOString() })
@@ -468,7 +480,7 @@ async function _xhrUpload(
   sessionId: string,
   contentType: string
 ): Promise<string> {
-  const TUS_CHUNK_SIZE = 6 * 1024 * 1024;
+  // Smaller TUS chunks provide frequent, visible progress updates on slow connections.\n  const TUS_CHUNK_SIZE = 2 * 1024 * 1024;
 
   // Storage uploads must target the real Supabase project, even when
   // database/auth traffic uses an OnSpace backend proxy.
