@@ -36,14 +36,16 @@ function serveReactSPA(res) {
 
 
 function hasPostSpecificOgImage(html) {
-  const match = String(html || '').match(/<meta\\b(?=[^>]*\\bproperty=["']og:image["'])[^>]*\\bcontent=["']([^"']+)["'][^>]*>/i)
-    || String(html || '').match(/<meta\\b(?=[^>]*\\bcontent=["'][^"']+["'])[^>]*\\bproperty=["']og:image["'][^>]*>/i);
-  if (!match) return false;
-  const tag = match[0];
-  const content = tag.match(/\\bcontent=["']([^"']+)["']/i)?.[1] || '';
-  if (!content || !/^https:\\/\\//i.test(content)) return false;
-  // This is the site's shared fallback artwork, not an image belonging to a post.
-  return !/og-image_1786125988124\\.png/i.test(content);
+  const tags = String(html || '').match(/<meta\\b[^>]*>/gi) || [];
+  for (const tag of tags) {
+    if (!/\\bproperty\\s*=\\s*["']og:image["']/i.test(tag)) continue;
+    const content = tag.match(/\\bcontent\\s*=\\s*["']([^"']+)["']/i)?.[1] || '';
+    if (!content || !/^https:\\/\\//i.test(content)) continue;
+    // Reject only the known shared site artwork; keep post-specific images.
+    if (/og-image_1786125988124\\.png/i.test(content)) continue;
+    return true;
+  }
+  return false;
 }
 
 function escapeHtml(value) {
