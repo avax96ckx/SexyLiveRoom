@@ -30,6 +30,16 @@ export default function Index() {
   const location = useLocation();
   const { user, profile, requireAuth, showAuthModal, setShowAuthModal } = useAuth();
   const [settings, setSettings] = useState<AppSettings>({});
+  const [activeHomeTheme, setActiveHomeTheme] = useState('classic_grid');
+  useEffect(() => {
+    let alive = true;
+    const loadHomeTheme = async () => { const { data } = await supabase.from('site_settings').select('active_home_theme').eq('id', 'global_config').maybeSingle(); if (alive && data?.active_home_theme) setActiveHomeTheme(data.active_home_theme); };
+    loadHomeTheme();
+    const channel = supabase.channel('public-home-theme').on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings', filter: 'id=eq.global_config' }, (payload: any) => { const value = payload.new?.active_home_theme; if (typeof value === 'string' && value) setActiveHomeTheme(value); }).subscribe();
+    const onVisible = () => { if (!document.hidden) loadHomeTheme(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); supabase.removeChannel(channel); };
+  }, []);
   useEffect(() => {
     const handleSettingsUpdate = (event: Event) => {
       const detail = (event as CustomEvent<Record<string, string>>).detail;
@@ -678,7 +688,7 @@ export default function Index() {
   );
 
   return (
-    <div className="page-container">
+    <div className="page-container home-theme-page" data-home-theme={activeHomeTheme}>
       <TopBar />
       {(settings.feature_mode_home || 'ads') === 'ads' && <AdSlot placement="home" />}
 
