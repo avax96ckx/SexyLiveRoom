@@ -35,6 +35,17 @@ function serveReactSPA(res) {
 }
 
 
+function hasPostSpecificOgImage(html) {
+  const match = String(html || '').match(/<meta\\b(?=[^>]*\\bproperty=["']og:image["'])[^>]*\\bcontent=["']([^"']+)["'][^>]*>/i)
+    || String(html || '').match(/<meta\\b(?=[^>]*\\bcontent=["'][^"']+["'])[^>]*\\bproperty=["']og:image["'][^>]*>/i);
+  if (!match) return false;
+  const tag = match[0];
+  const content = tag.match(/\\bcontent=["']([^"']+)["']/i)?.[1] || '';
+  if (!content || !/^https:\\/\\//i.test(content)) return false;
+  // This is the site's shared fallback artwork, not an image belonging to a post.
+  return !/og-image_1786125988124\\.png/i.test(content);
+}
+
 function escapeHtml(value) {
   return String(value || '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -372,7 +383,7 @@ async function renderEntityMetadataPreview(type, id, path, canonicalUrl, req, re
     clearTimeout(timeout);
     if (!response.ok) return false;
     let html = await response.text();
-    if (!/property=["']og:title["']/i.test(html) || !/property=["']og:image["']/i.test(html)) return false;
+    if (!/property=["']og:title["']/i.test(html) || !hasPostSpecificOgImage(html)) return false;
     const safeCanonical = escapeHtml(canonicalUrl);
     html = html.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
     html = html.replace(/(<link[^>]+rel=["']canonical["'][^>]+href=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
@@ -400,7 +411,7 @@ async function renderLegacyPreview(share, req, res) {
     clearTimeout(timeout);
     if (!response.ok) return false;
     let html = await response.text();
-    if (!/property=["']og:title["']/i.test(html)) return false;
+    if (!/property=["']og:title["']/i.test(html) || !hasPostSpecificOgImage(html)) return false;
     html = html.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'][^>]*>)/i, '$1' + share.shortUrl + '$3');
     html = html.replace(/(<link[^>]+rel=["']canonical["'][^>]+href=["'])[^"']*(["'][^>]*>)/i, '$1' + share.shortUrl + '$3');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
