@@ -125,61 +125,6 @@ export default function Index() {
 
   useEffect(() => {
     if (!showGlobalSearch) return;
-    const q = globalSearch.trim();
-    if (!q) { setGlobalResults([]); setSearchLoading(false); return; }
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      setSearchLoading(true);
-      const pattern = `%${q.replace(/[,%()]/g, ' ').trim()}%`;
-      try {
-        const tasks: Promise<any>[] = [];
-        if (searchCategory === 'all' || searchCategory === 'posts') {
-          tasks.push(supabase.from('content_posts')
-            .select('id,type,source,title,description,caption,location,thumbnail_url,media_url,created_at')
-            .or(`title.ilike.${pattern},description.ilike.${pattern},caption.ilike.${pattern},location.ilike.${pattern}`)
-            .order('created_at', { ascending: false }).limit(18).then(({ data, error }) => ({ kind: 'post', data: error ? [] : data || [] })));
-        }
-        if (searchCategory === 'all' || searchCategory === 'people') {
-          tasks.push(supabase.from('user_profiles')
-            .select('id,username,avatar_url,bio,is_vip,is_business,is_admin,blue_tick')
-            .or(`username.ilike.${pattern},bio.ilike.${pattern}`)
-            .eq('account_status', 'active').limit(12)
-            .then(({ data, error }) => ({ kind: 'person', data: error ? [] : data || [] })));
-        }
-        if (searchCategory === 'all' || searchCategory === 'services') {
-          tasks.push(supabase.from('services')
-            .select('id,name,description,image_url,thumbnail_url,price,type')
-            .or(`name.ilike.${pattern},description.ilike.${pattern}`)
-            .eq('is_active', true).limit(10)
-            .then(({ data, error }) => ({ kind: 'service', data: error ? [] : data || [] })));
-          tasks.push(supabase.from('live_options')
-            .select('id,title,name,description,cover_url,thumbnail_url')
-            .eq('is_active', true)
-            .or(`title.ilike.${pattern},name.ilike.${pattern},description.ilike.${pattern}`)
-            .limit(8).then(({ data, error }) => ({ kind: 'live', data: error ? [] : data || [] })));
-        }
-        const groups = await Promise.all(tasks);
-        if (cancelled) return;
-        const merged = groups.flatMap(g => (g.data || []).map((item: any) => ({ ...item, _kind: g.kind })));
-        const normalized = q.toLocaleLowerCase();
-        merged.sort((a, b) => {
-          const av = String(a.username || a.title || a.name || a.description || '').toLocaleLowerCase();
-          const bv = String(b.username || b.title || b.name || b.description || '').toLocaleLowerCase();
-          return Number(bv.startsWith(normalized)) - Number(av.startsWith(normalized));
-        });
-        setGlobalResults(merged);
-      } catch (error) {
-        console.error('[GlobalSearch]', error);
-        if (!cancelled) setGlobalResults([]);
-      } finally {
-        if (!cancelled) setSearchLoading(false);
-      }
-    }, 170);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [globalSearch, showGlobalSearch, searchCategory]);
-
-  useEffect(() => {
-    if (!showGlobalSearch) return;
     const timer = window.setTimeout(() => searchInputRef.current?.focus(), 60);
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setShowGlobalSearch(false); };
     window.addEventListener('keydown', onKey);
@@ -959,9 +904,11 @@ export default function Index() {
                     const isPerson = item._kind === 'person';
                     const isService = item._kind === 'service';
                     const isLive = item._kind === 'live';
+                    const isChatMessage = item._kind === 'chat_message';
+                    const isRoomMessage = item._kind === 'room_message';
                     const title = item.username || item.title || item.name || (isChatMessage ? 'Ujumbe wa Chat' : isRoomMessage ? 'SexChatRoom' : 'Bila jina');
                     const image = item.avatar_url || item.thumbnail_url || item.image_url || item.cover_url || item.media_url;
-                    const isChatMessage = item._kind === 'chat_message'; const isRoomMessage = item._kind === 'room_message'; const subtitle = isChatMessage || isRoomMessage ? (item.content || 'Ujumbe') : isPerson ? (item.is_business ? 'Business Account' : item.is_admin ? 'Admin' : 'Member') : isService ? (item.description || 'Huduma') : isLive ? (item.type || 'Live') : (item.description || item.location || (item.type === 'video' ? 'Video' : item.section === 'tiksexy' ? 'TikSexy' : 'Post'));
+                    const subtitle = isChatMessage || isRoomMessage ? (item.content || 'Ujumbe') : isPerson ? (item.is_business ? 'Business Account' : item.is_admin ? 'Admin' : 'Member') : isService ? (item.description || 'Huduma') : isLive ? (item.type || 'Live') : (item.description || item.location || (item.type === 'video' ? 'Video' : item.section === 'tiksexy' ? 'TikSexy' : 'Post'));
                     return (
                       <button key={`${item._kind}-${item.id || index}`} onClick={() => openSearchResult(item)} className="w-full flex items-center gap-3 p-3 rounded-2xl text-left bg-white/[0.045] border border-white/[0.07] hover:bg-white/[0.08] active:scale-[0.99] transition-all">
                         <div className="w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br from-[#35102d] to-[#171126] flex-shrink-0 flex items-center justify-center">
