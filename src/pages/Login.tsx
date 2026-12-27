@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone } from '@/lib/supabase';
+import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone, deviceManagementRpc } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { getDeviceInfo } from '@/lib/deviceManager';
 import { Eye, EyeOff, Phone, Lock, User, Loader2 } from 'lucide-react';
@@ -50,7 +50,7 @@ export default function Login() {
       setLoading(false); return;
     }
     const device = getDeviceInfo(successUser.id);
-    const { data: deviceAccess, error: deviceError } = await supabase.rpc('register_my_device', {
+    const { data: deviceAccess, error: deviceError } = await deviceManagementRpc('register_my_device', {
       p_device_id: device.deviceId,
       p_device_name: device.deviceName,
       p_browser: device.browser,
