@@ -9,7 +9,7 @@ function send(res, status, body) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   return res.status(status).json(body);
 }
-async function requireAdmin(req) {
+async function requireUser(req) {
   if (!APP_URL || !APP_ANON_KEY) throw new Error('Server auth haijasanidiwa: APP_SUPABASE_URL na APP_SUPABASE_ANON_KEY zinahitajika.');
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Bearer ')) throw new Error('UNAUTHORIZED');
@@ -19,13 +19,13 @@ async function requireAdmin(req) {
   });
   if (!userRes.ok) throw new Error('UNAUTHORIZED');
   const user = await userRes.json();
-  const profileRes = await fetch(APP_URL.replace(/\/$/, '') + '/rest/v1/user_profiles?id=eq.' + encodeURIComponent(user.id) + '&select=is_admin', {
+  const profileRes = await fetch(APP_URL.replace(/\/$/, '') + '/rest/v1/user_profiles?id=eq.' + encodeURIComponent(user.id) + '&select=is_admin,is_vip,is_business,account_status', {
     headers: { apikey: APP_ANON_KEY, Authorization: 'Bearer ' + token }
   });
   if (!profileRes.ok) throw new Error('ADMIN_CHECK_FAILED');
   const profiles = await profileRes.json();
-  if (!profiles?.[0]?.is_admin) throw new Error('FORBIDDEN');
-  return { user, token };
+  if (!profiles?.[0]) throw new Error('FORBIDDEN');
+  return { user, token, profile: profiles[0] };
 }
 async function getSettings(token) {
   const url = APP_URL.replace(/\/$/, '') + '/rest/v1/app_settings?key=in.(bunny_library_id,bunny_cdn_hostname,video_storage_destination)&select=key,value';
@@ -37,7 +37,9 @@ async function getSettings(token) {
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
   try {
-    const { user, token } = await requireAdmin(req);
+    const { user, token, profile } = await requireUser(req);
+    if (req.method === 'GET' && !profile.is_admin) throw new Error('FORBIDDEN');
+    if (req.method === 'POST' && (profile.account_status === 'blocked' || (!profile.is_admin && !profile.is_vip && !profile.is_business))) throw new Error('FORBIDDEN');
     const settings = await getSettings(token);
     if (req.method === 'GET') {
       return send(res, 200, {
