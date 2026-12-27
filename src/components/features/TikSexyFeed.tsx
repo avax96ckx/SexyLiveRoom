@@ -396,7 +396,7 @@ export function FeedItem({
   // that do not provide native HLS. Existing Supabase MP4 playback is unchanged.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !isActive || !isVideo || !/\\.m3u8(?:[?#]|$)/i.test(mediaUrl)) return;
+    if (!video || !isActive || !isVideo || !/\.m3u8(?:[?#]|$)/i.test(mediaUrl)) return;
     if (Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
       hls.loadSource(mediaUrl);
