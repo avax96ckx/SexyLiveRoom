@@ -483,21 +483,26 @@ export default async function handler(req, res) {
     }
     if (share.kind === 'l') {
       const target = '/live?opt=' + encodeURIComponent(share.id);
+      // Resolve the actual live cover through the original app metadata source
+      // first. The connected Supabase project has no live_options records.
+      if (await renderEntityMetadataPreview('live', share.id, target, share.shortUrl, req, res)) return;
       const option = await fetchPublicLiveOption(share.id);
       if (option) return renderLivePreview(option, share, res);
-      // Keep Live on the same metadata source as the known-working share previews.
-      if (await renderEntityMetadataPreview('live', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
     if (share.kind === 't') {
       const target = '/tiksexy?post=' + encodeURIComponent(share.id);
+      // Use the same original metadata backend as Malaya and Video.
+      if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
       const tikSexyPost = await fetchPublicPost(share.id);
       if (tikSexyPost) return renderPostPreview(tikSexyPost, share, res);
-      // Match the working Malaya/Video flow: resolve metadata through the
-      // original app backend, which owns the TikSexy content records.
-      if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
+    // Resolve Malaya and Video by their exact IDs through the original app
+    // metadata backend before attempting the newer Supabase content tables.
+    const entityType = share.kind === 'm' ? 'malaya' : 'video';
+    const entityPath = share.route + '?post=' + encodeURIComponent(share.id);
+    if (await renderEntityMetadataPreview(entityType, share.id, entityPath, share.shortUrl, req, res)) return;
     const post = await fetchPublicPost(share.id);
     if (post) return renderPostPreview(post, share, res);
     if (await renderLegacyPreview(share, req, res)) return;
