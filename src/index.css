@@ -577,3 +577,97 @@ input, textarea, select {
   .tiksexy-main-area { width:100%; }
   .tiksexy-mobile-nav { min-height:56px; }
 }
+
+
+/* ── Cross-device polish (presentation only; no application logic changes) ── */
+:root {
+  --slr-content-max: 1400px;
+  --slr-card-radius: 16px;
+  --slr-soft-shadow: 0 10px 32px rgba(0,0,0,.22);
+}
+body { font-size: clamp(14px, .35vw + 13px, 16px); }
+h1 { font-size: clamp(1.65rem, 3.4vw, 2.65rem); line-height: 1.12; }
+h2 { font-size: clamp(1.35rem, 2.5vw, 2rem); line-height: 1.2; }
+h3 { font-size: clamp(1.1rem, 1.7vw, 1.4rem); line-height: 1.25; }
+.content-box {
+  border-radius: var(--slr-card-radius);
+  box-shadow: var(--slr-soft-shadow);
+  min-width: 0;
+}
+img, video, iframe {
+  max-width: 100%;
+}
+video, img {
+  object-position: center;
+}
+input, textarea, select {
+  min-height: 42px;
+}
+:where(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #ff69b4;
+  outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .content-box { transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+  .content-box:hover {
+    border-color: rgba(255,20,147,.55);
+    box-shadow: 0 14px 38px rgba(0,0,0,.3);
+  }
+  .btn-primary:hover, .btn-outline:hover { transform: translateY(-1px); }
+}
+@media (min-width: 768px) {
+  .page-container {
+    width: min(100%, var(--slr-content-max));
+    margin-inline: auto;
+  }
+  .modal-overlay {
+    align-items: center;
+    padding: 24px;
+  }
+  .modal-sheet {
+    width: min(100%, 500px);
+    max-width: 500px;
+    max-height: min(88dvh, 820px);
+    overflow-y: auto;
+    border-radius: 22px;
+    box-shadow: 0 24px 80px rgba(0,0,0,.55);
+  }
+  .grid[class*="grid-cols-4"],
+  .grid[class*="grid-cols-5"],
+  .grid[class*="grid-cols-6"] {
+    align-items: stretch;
+  }
+}
+@media (min-width: 1024px) {
+  .page-container { padding-top: 20px; }
+}
+@media (max-width: 767px) {
+  .page-container {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .content-box { box-shadow: 0 5px 18px rgba(0,0,0,.18); }
+  .modal-overlay { align-items: flex-end; }
+  .modal-sheet {
+    width: 100%;
+    max-width: 500px;
+    margin-inline: auto;
+    border-radius: 22px 22px 0 0;
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+  /* Let fixed-column Tailwind grids collapse naturally on narrow phones. */
+  .grid[class*="grid-cols-4"],
+  .grid[class*="grid-cols-5"],
+  .grid[class*="grid-cols-6"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 360px) {
+  .grid[class*="grid-cols-3"],
+  .grid[class*="grid-cols-4"],
+  .grid[class*="grid-cols-5"],
+  .grid[class*="grid-cols-6"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
