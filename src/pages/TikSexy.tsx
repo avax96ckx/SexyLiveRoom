@@ -132,7 +132,6 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
     const storageDestination = isVideo ? await getVideoStorageDestination() : 'supabase';
     let mediaUrl = '';
     let thumbUrl = '';
-    let bunnyEmbedUrl = '';
     if (storageDestination === 'bunny') {
       const bunny = await uploadBunnyStreamVideo(file, title.trim() || file.name, p => {
         setProgress(Math.round(p));
@@ -140,7 +139,6 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
       });
       mediaUrl = bunny.mediaUrl;
       thumbUrl = bunny.thumbnailUrl;
-      bunnyEmbedUrl = bunny.embedUrl;
     } else {
       mediaUrl = await uploadFile('content', path, file, p => { setProgress(Math.round(p)); setUploadedMB(file.size * p / 100 / 1024 / 1024); });
       if (isVideo) {
@@ -168,7 +166,7 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
     }
     const { error: postError } = await supabase.from('content_posts').insert({
       type: isVideo ? 'video' : 'malaya', title: title.trim() || undefined,
-      media_url: mediaUrl, media_urls: bunnyEmbedUrl ? [mediaUrl, bunnyEmbedUrl] : [mediaUrl], thumbnail_url: thumbUrl || undefined,
+      media_url: mediaUrl, media_urls: [mediaUrl], thumbnail_url: thumbUrl || undefined,
       uploader_id: user.id, is_free: true, price: 0, views: 0,
       show_in_tiksexy: showInTiksexy,
       source: 'tiksexy',
