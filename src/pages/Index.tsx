@@ -10,7 +10,7 @@ import BottomNav from '@/components/layout/BottomNav';
 import AuthModal from '@/components/features/AuthModal';
 import BlueTick from '@/components/features/BlueTick';
 import AdSlot from '@/components/features/AdSlot';
-import { ChevronRight, Plus, Copy, Gift, Download, MessageCircle, Crown, Share2, Play, Bell, ArrowDownCircle, Upload } from 'lucide-react';
+import { ChevronRight, Plus, Copy, Gift, Download, MessageCircle, Crown, Share2, Search, X, Play, Bell, ArrowDownCircle, Upload, UserRound, Video, Radio, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
 // TikSexy icon (same as BottomNav)
@@ -50,6 +50,89 @@ export default function Index() {
   const [loading, setLoading] = useState(true);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
   const [vipExpiryWarning, setVipExpiryWarning] = useState(false);
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [globalResults, setGlobalResults] = useState<any[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchCategory, setSearchCategory] = useState('all');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Telegram-style instant search across public content, members and services.
+  useEffect(() => {
+    if (!showGlobalSearch) return;
+    const q = globalSearch.trim();
+    if (!q) { setGlobalResults([]); setSearchLoading(false); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      const pattern = `%${q.replace(/[,%()]/g, ' ').trim()}%`;
+      try {
+        const tasks: Promise<any>[] = [];
+        if (searchCategory === 'all' || searchCategory === 'posts') {
+          tasks.push(supabase.from('content_posts')
+            .select('id,type,source,title,description,caption,location,thumbnail_url,media_url,created_at')
+            .or(`title.ilike.${pattern},description.ilike.${pattern},caption.ilike.${pattern},location.ilike.${pattern}`)
+            .order('created_at', { ascending: false }).limit(18).then(({ data, error }) => ({ kind: 'post', data: error ? [] : data || [] })));
+        }
+        if (searchCategory === 'all' || searchCategory === 'people') {
+          tasks.push(supabase.from('user_profiles')
+            .select('id,username,avatar_url,bio,is_vip,is_business,is_admin,blue_tick')
+            .or(`username.ilike.${pattern},bio.ilike.${pattern}`)
+            .eq('account_status', 'active').limit(12)
+            .then(({ data, error }) => ({ kind: 'person', data: error ? [] : data || [] })));
+        }
+        if (searchCategory === 'all' || searchCategory === 'services') {
+          tasks.push(supabase.from('services')
+            .select('id,name,description,image_url,thumbnail_url,price,type')
+            .or(`name.ilike.${pattern},description.ilike.${pattern}`)
+            .eq('is_active', true).limit(10)
+            .then(({ data, error }) => ({ kind: 'service', data: error ? [] : data || [] })));
+          tasks.push(supabase.from('live_options')
+            .select('id,title,name,description,cover_url,thumbnail_url')
+            .eq('is_active', true)
+            .or(`title.ilike.${pattern},name.ilike.${pattern},description.ilike.${pattern}`)
+            .limit(8).then(({ data, error }) => ({ kind: 'live', data: error ? [] : data || [] })));
+        }
+        const groups = await Promise.all(tasks);
+        if (cancelled) return;
+        const merged = groups.flatMap(g => (g.data || []).map((item: any) => ({ ...item, _kind: g.kind })));
+        const normalized = q.toLocaleLowerCase();
+        merged.sort((a, b) => {
+          const av = String(a.username || a.title || a.name || a.description || '').toLocaleLowerCase();
+          const bv = String(b.username || b.title || b.name || b.description || '').toLocaleLowerCase();
+          return Number(bv.startsWith(normalized)) - Number(av.startsWith(normalized));
+        });
+        setGlobalResults(merged);
+      } catch (error) {
+        console.error('[GlobalSearch]', error);
+        if (!cancelled) setGlobalResults([]);
+      } finally {
+        if (!cancelled) setSearchLoading(false);
+      }
+    }, 170);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [globalSearch, showGlobalSearch, searchCategory]);
+
+  useEffect(() => {
+    if (!showGlobalSearch) return;
+    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 60);
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setShowGlobalSearch(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { window.clearTimeout(timer); window.removeEventListener('keydown', onKey); };
+  }, [showGlobalSearch]);
+
+  const openSearchResult = (item: any) => {
+    setShowGlobalSearch(false);
+    if (item._kind === 'person') { navigate(`/profile/${item.id}`); return; }
+    if (item._kind === 'service') { navigate('/admin-services'); return; }
+    if (item._kind === 'live') { navigate('/live'); return; }
+    if (item._kind === 'post') {
+      if (item.source === 'tiksexy') navigate(`/tiksexy?post=${item.id}`);
+      else if (item.type === 'video') navigate(`/video?post=${item.id}`);
+      else if (item.type === 'live') navigate('/live');
+      else navigate(`/malaya?post=${item.id}`);
+    }
+  };
 
   // Listen for real-time settings updates (from admin panel) - applies INSTANTLY
   useEffect(() => {
@@ -624,7 +707,9 @@ export default function Index() {
             {profile?.is_business && <span className="text-xs text-yellow-400 font-semibold">💼 Business Account</span>}
             {!user && <p className="text-gray-400 text-sm">Bonyeza kuingia</p>}
           </div>
-          <Share2 className="w-5 h-5 text-gray-400" onClick={e => { e.stopPropagation(); requireAuth(handleShare); }} />
+          <button type="button" aria-label="Tafuta kwenye Sexy Live Room" title="Tafuta" onClick={e => { e.stopPropagation(); setShowGlobalSearch(true); }} className="w-11 h-11 rounded-full flex items-center justify-center text-white bg-white/10 border border-white/10 hover:bg-primary/20 hover:border-primary/40 active:scale-95 transition-all">
+            <Search className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Balance Card */}
@@ -769,6 +854,60 @@ export default function Index() {
         <div className="h-4" />
       </div>
 
+      {showGlobalSearch && (
+        <div className="fixed inset-0 z-[250] bg-[#07040b]/95 backdrop-blur-xl flex flex-col" role="dialog" aria-modal="true" aria-label="Tafuta kwenye Sexy Live Room">
+          <div className="w-full max-w-2xl mx-auto flex flex-col min-h-0 flex-1">
+            <div className="px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3 border-b border-white/10">
+              <div className="flex items-center gap-3 mb-4">
+                <button onClick={() => setShowGlobalSearch(false)} className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-white" aria-label="Rudi"><X className="w-5 h-5" /></button>
+                <div className="flex-1 min-w-0"><p className="text-white font-black text-lg">Tafuta kila kitu</p><p className="text-gray-500 text-xs">Watu, video, picha, TikSexy na huduma</p></div>
+                <Sparkles className="w-5 h-5 text-primary" />
+              </div>
+              <div className="relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-primary" />
+                <input ref={searchInputRef} value={globalSearch} onChange={e => setGlobalSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && globalResults[0]) openSearchResult(globalResults[0]); }} placeholder="Andika chochote kutafuta..." autoComplete="off" className="w-full h-14 pl-12 pr-12 rounded-2xl bg-white/10 border border-primary/40 text-white text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 placeholder:text-gray-500" />
+                {globalSearch && <button onClick={() => { setGlobalSearch(''); searchInputRef.current?.focus(); }} className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/10 text-gray-300 flex items-center justify-center"><X className="w-4 h-4" /></button>}
+              </div>
+              <div className="flex gap-2 overflow-x-auto pt-3 pb-1">
+                {[['all','Vyote'],['posts','Posts'],['people','Watu'],['services','Huduma']].map(([key,label]) => (
+                  <button key={key} onClick={() => setSearchCategory(key)} className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all ${searchCategory === key ? 'bg-primary text-white shadow-lg shadow-pink-500/20' : 'bg-white/5 text-gray-400 border border-white/10'}`}>{label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto px-3 py-3">
+              {!globalSearch.trim() ? (
+                <div className="py-16 text-center"><div className="w-16 h-16 rounded-2xl bg-primary/15 border border-primary/20 flex items-center justify-center mx-auto mb-4"><Search className="w-8 h-8 text-primary" /></div><p className="text-white font-bold">Tafuta kwenye tovuti nzima</p><p className="text-gray-500 text-sm mt-1">Matokeo yataanza kuonekana unapoandika.</p></div>
+              ) : searchLoading && globalResults.length === 0 ? (
+                <div className="py-12 flex flex-col items-center gap-3"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /><p className="text-gray-400 text-sm">Inatafuta...</p></div>
+              ) : globalResults.length === 0 ? (
+                <div className="py-14 text-center"><Search className="w-9 h-9 text-gray-600 mx-auto mb-3" /><p className="text-white font-bold">Hakuna matokeo bado</p><p className="text-gray-500 text-sm mt-1">Jaribu neno jingine au angalia tahajia.</p></div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-1 pb-1"><p className="text-gray-400 text-xs font-semibold">MATOKEO {globalResults.length}{globalResults.length >= 18 ? '+' : ''}</p>{searchLoading && <span className="text-primary text-[10px]">Inasasisha…</span>}</div>
+                  {globalResults.map((item, index) => {
+                    const isPerson = item._kind === 'person';
+                    const isService = item._kind === 'service';
+                    const isLive = item._kind === 'live';
+                    const title = item.username || item.title || item.name || 'Bila jina';
+                    const image = item.avatar_url || item.thumbnail_url || item.image_url || item.cover_url || item.media_url;
+                    const subtitle = isPerson ? (item.is_business ? 'Business Account' : item.is_admin ? 'Admin' : 'Member') : isService ? (item.description || 'Huduma') : isLive ? (item.description || 'Live') : (item.description || item.caption || item.location || (item.type === 'video' ? 'Video' : item.source === 'tiksexy' ? 'TikSexy' : 'Post'));
+                    return (
+                      <button key={`${item._kind}-${item.id || index}`} onClick={() => openSearchResult(item)} className="w-full flex items-center gap-3 p-3 rounded-2xl text-left bg-white/[0.045] border border-white/[0.07] hover:bg-white/[0.08] active:scale-[0.99] transition-all">
+                        <div className="w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br from-[#35102d] to-[#171126] flex-shrink-0 flex items-center justify-center">
+                          {image ? <img src={image} alt="" loading="lazy" className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : isPerson ? <UserRound className="w-6 h-6 text-pink-300" /> : isLive ? <Radio className="w-6 h-6 text-pink-300" /> : isService ? <Sparkles className="w-6 h-6 text-pink-300" /> : <Video className="w-6 h-6 text-pink-300" />}
+                        </div>
+                        <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><p className="text-white text-sm font-bold truncate">{title}</p>{isPerson && item.blue_tick && <span className="text-sky-400 text-xs">✓</span>}{isPerson && item.is_vip && <span className="text-yellow-400 text-[9px] font-black">VIP</span>}</div><p className="text-gray-400 text-xs truncate mt-1">{subtitle}</p><p className="text-primary/80 text-[10px] mt-1">{isPerson ? 'MTU' : isService ? 'HUDUMA' : isLive ? 'LIVE' : item.source === 'tiksexy' ? 'TIKSEXY' : String(item.type || 'POST').toUpperCase()}</p></div>
+                        <ChevronRight className="w-4 h-4 text-gray-500 flex-shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div className="px-4 py-3 border-t border-white/10 text-center text-[10px] text-gray-600">SEXY LIVE ROOM · SEARCH</div>
+          </div>
+        </div>
+      )}
       <BottomNav />
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
     </div>
