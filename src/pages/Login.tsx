@@ -433,22 +433,7 @@ export default function Login() {
             </svg>
             {isLogin ? 'Tumia Google email kuingia' : 'Tumia Google email kujisajili'}
           </button>
-              <input type="email" placeholder="Email address" value={emailAddress} onChange={e => setEmailAddress(e.target.value)}
-                className="w-full rounded-xl px-4 py-3 text-white text-sm focus:outline-none"
-                style={{ background: 'rgba(10,3,15,0.9)', border: '1px solid rgba(255,20,147,0.25)' }} autoComplete="email" />
-              <input type="password" placeholder="Password (angalau herufi 6)" value={emailPassword}
-                onChange={e => setEmailPassword(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleEmailAuth(); }}
-                className="w-full rounded-xl px-4 py-3 text-white text-sm focus:outline-none"
-                style={{ background: 'rgba(10,3,15,0.9)', border: '1px solid rgba(255,20,147,0.25)' }}
-                autoComplete={emailMode === 'login' ? 'current-password' : 'new-password'} />
-              <button type="button" onClick={handleEmailAuth} disabled={emailLoading}
-                className="w-full py-3 rounded-xl font-black text-white disabled:opacity-60"
-                style={{ background: 'linear-gradient(135deg,#FF1493,#C2185B)' }}>
-                {emailLoading ? 'Tafadhali subiri...' : emailMode === 'login' ? 'INGIA KWA EMAIL' : 'JISAJILI KWA EMAIL'}
-              </button>
-            </div>
-          )}
+
         </div>
 
         <p className="text-center text-gray-500 text-sm mt-6">
