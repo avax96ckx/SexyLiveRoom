@@ -177,24 +177,25 @@ serve(async (req) => {
       } catch (e) { console.error('live fetch error:', e) }
     }
 
-    // TIKSEXY post: use the exact post's thumbnail/photo and creator metadata.
+    // TIKSEXY post - deliberately uses the same proven content_posts fields
+    // and image selection order as Malaya, so the original post photo is used.
     if (type === 'tiksexy') {
       try {
         const resp = await fetch(
-          `${supabaseUrl}/rest/v1/content_posts?id=eq.${encodeURIComponent(id)}&select=title,media_url,thumbnail_url,description,media_urls,thumb_urls,created_at,uploader:uploader_id(username)`,
+          `${supabaseUrl}/rest/v1/content_posts?id=eq.${encodeURIComponent(id)}&select=title,media_url,thumbnail_url,description,location,type,region,media_urls,thumb_urls,created_at`,
           { headers: dbHeaders }
         )
-        const rows = await resp.json()
-        const post = Array.isArray(rows) ? rows[0] : null
+        const postData = await resp.json()
+        const post = Array.isArray(postData) ? postData[0] : null
         if (post) {
-          const creator = post.uploader?.username || 'SEXY LIVE ROOM'
-          title = post.title ? `${post.title} - ${creator} | TIKSEXY` : `TIKSEXY - ${creator}`
-          description = post.description || `Tazama post ya ${creator} kwenye TikSexy.`
-          const media = Array.isArray(post.media_urls) ? post.media_urls : (post.media_url ? [post.media_url] : [])
-          const thumbs = Array.isArray(post.thumb_urls) ? post.thumb_urls : []
-          const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i
-          const candidates = [post.thumbnail_url, ...thumbs, ...media].filter((v: unknown) => typeof v === 'string' && /^https?:\\/\\//i.test(v as string))
-          image = candidates.find((v: string) => !videoPattern.test(v)) || siteOgImage
+          title = post.title ? `${post.title} - TIKSEXY | SEXY LIVE ROOM` : 'TIKSEXY - SEXY LIVE ROOM'
+          description = post.description || `Tazama post hii kwenye TIKSEXY.${post.location ? ` 📍 ${post.location}` : ''}`
+          const mediaUrls = Array.isArray(post.media_urls) && post.media_urls.length ? post.media_urls : (post.media_url ? [post.media_url] : [])
+          const thumbUrls = Array.isArray(post.thumb_urls) ? post.thumb_urls : []
+          image = post.thumbnail_url || thumbUrls[0] || mediaUrls[0] || image
+          if (image && /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(image)) {
+            image = thumbUrls[0] || post.thumbnail_url || siteOgImage
+          }
           ogType = 'article'
           shareUrl = `${siteOrigin}/tiksexy?post=${encodeURIComponent(id)}`
           if (post.created_at) datePublished = post.created_at
