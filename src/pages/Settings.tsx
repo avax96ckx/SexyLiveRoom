@@ -440,9 +440,9 @@ export default function Settings() {
               </div>
             ) : myDevices.map((device: any) => {
               const parsed = getDeviceDisplay(device.user_agent);
-              const deviceName = device.device_name && !device.device_name.includes('awali') && !device.device_name.includes('kisichotambulika') ? device.device_name : parsed.deviceName;
+              const deviceName = device.device_name && !device.device_name.includes('awali') && !device.device_name.includes('kisichotambulika') && !device.device_name.includes('kilichozuiwa') ? device.device_name : parsed.deviceName;
               const browser = device.browser && device.browser !== 'Browser haijatambuliwa' ? device.browser : parsed.browser;
-              const os = device.os && device.os !== 'Mfumo haujatambuliwa' ? device.os : parsed.os;
+              const os = device.os && device.os !== 'Mfumo haujatambuliwa' && device.os !== 'Unknown' ? device.os : parsed.os;
               const resolvedType = device.device_type === 'unknown' ? parsed.deviceType : device.device_type;
               const DeviceIcon = resolvedType === 'mobile' ? Smartphone : resolvedType === 'tablet' ? Tablet : Monitor;
               const busy = deviceBusy === device.device_id;
