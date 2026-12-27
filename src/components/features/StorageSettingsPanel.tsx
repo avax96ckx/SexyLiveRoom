@@ -117,7 +117,6 @@ export default function StorageSettingsPanel() {
     try {
       let mediaUrl = '';
       let thumbUrl = '';
-      let extraUrls: string[] = [];
       if (target === 'bunny') {
         const headers = await authHeaders();
         const response = await fetch('/api/bunny', { method: 'POST', headers, body: JSON.stringify({ title: title.trim() }) });
@@ -126,7 +125,6 @@ export default function StorageSettingsPanel() {
         await uploadTus(file, created, setProgress);
         mediaUrl = created.hlsUrl;
         thumbUrl = created.thumbnailUrl;
-        extraUrls = [created.embedUrl];
       } else {
         const ext = file.name.split('.').pop() || 'mp4';
         mediaUrl = await uploadFile('content', 'video/admin/' + user.id + '/' + Date.now() + '.' + ext, file, setProgress);
@@ -134,7 +132,7 @@ export default function StorageSettingsPanel() {
       if (!mediaUrl) throw new Error('Video imepakiwa lakini CDN hostname haijatoa HLS URL. Kagua Storage Settings.');
       const { error } = await supabase.from('content_posts').insert({
         type: 'video', title: title.trim(), description: '', media_url: mediaUrl,
-        media_urls: [mediaUrl, ...extraUrls], thumbnail_url: thumbUrl || null,
+        media_urls: [mediaUrl], thumbnail_url: thumbUrl || null,
         uploader_id: user.id, is_free: true, price: 0, views: 0, source: target === 'bunny' ? 'bunny_stream' : 'supabase',
       });
       if (error) throw new Error('Video imepakiwa lakini kuhifadhi post kumeshindwa: ' + error.message);
@@ -165,7 +163,7 @@ export default function StorageSettingsPanel() {
       {file && <p className="text-gray-400 text-xs">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p>}
       {uploading && <div className="space-y-1"><div className="flex justify-between text-xs text-gray-400"><span>Inapakia...</span><b>{Math.round(progress)}%</b></div><div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-primary transition-all" style={{width:progress+'%'}}/></div></div>}
       <button onClick={startUpload} disabled={uploading || !file || !title.trim()} className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50">{uploading?<><Loader2 className="w-4 h-4 animate-spin"/>Inapakia...</>:<><Upload className="w-4 h-4"/>Pakia Video</>}</button>
-      <p className="text-[11px] text-gray-500">Video za zamani za Supabase zinaendelea kutumia player wa kawaida. Video za Bunny zinahifadhiwa kama HLS na adaptive streaming.</p>
+      <p className="text-[11px] text-gray-500">Video za zamani za Supabase zinaendelea kutumia player wa kawaida. Bunny huhifadhi HLS playlist na thumbnail; ruhusu CORS ya tovuti yako kwenye Bunny Stream Library.</p>
     </section>
   </div>;
 }
