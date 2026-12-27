@@ -61,6 +61,64 @@ export function getSupabaseStorageApiBaseUrl(): string {
   return 'https://' + getSupabaseProjectRef() + '.supabase.co/storage/v1';
 }
 
+export type DeviceManagementRpcName =
+  | 'register_my_device'
+  | 'list_my_devices'
+  | 'remove_my_device'
+  | 'set_my_device_blocked'
+  | 'check_my_device_session';
+
+/**
+ * Device-management RPCs use the project's canonical Supabase REST endpoint.
+ * The normal app client may use an OnSpace proxy URL whose PostgREST schema
+ * cache can lag behind the actual Supabase project's schema cache.
+ */
+export async function deviceManagementRpc<T = any>(
+  functionName: DeviceManagementRpcName,
+  args: Record<string, unknown> = {},
+): Promise<{ data: T | null; error: { code?: string; message: string; details?: string; hint?: string } | null }> {
+  try {
+    const { data: authData, error: authError } = await supabase.auth.getSession();
+    if (authError) {
+      return { data: null, error: { code: 'SESSION_ERROR', message: authError.message } };
+    }
+    const accessToken = authData.session?.access_token;
+    if (!accessToken) {
+      return { data: null, error: { code: 'NO_SESSION', message: 'Hakuna session hai ya tokeni ya kuingia. Ingia tena.' } };
+    }
+
+    const endpoint = 'https://' + getSupabaseProjectRef() + '.supabase.co/rest/v1/rpc/' + functionName;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: 'Bearer ' + accessToken,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(args),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      return {
+        data: null,
+        error: {
+          code: payload?.code || 'HTTP_' + response.status,
+          message: payload?.message || payload?.error || response.statusText || 'Ombi la vifaa limeshindwa.',
+          details: payload?.details,
+          hint: payload?.hint,
+        },
+      };
+    }
+    return { data: payload as T, error: null };
+  } catch (error: any) {
+    return {
+      data: null,
+      error: { code: 'DEVICE_RPC_NETWORK_ERROR', message: error?.message || 'Imeshindikana kuwasiliana na Supabase.' },
+    };
+  }
+}
+
 export async function createPaymentProofSignedUrl(path: string, expiresIn = 3600): Promise<string> {
   if (!path) throw new Error('Njia ya picha ya uthibitisho haipo.');
   const { data: { session } } = await supabase.auth.getSession();
