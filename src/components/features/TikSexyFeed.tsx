@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Hls from 'hls.js';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Heart, MessageCircle, Share2, Gift, Plus, Download, WifiOff, Bookmark, X, Search, Play, Volume2, VolumeX } from 'lucide-react';
@@ -390,6 +391,20 @@ export function FeedItem({
   const mediaUrl = post.media_url || post.media_urls?.[0] || '';
   const isVideo = isVideoFile(mediaUrl);
   const thumb = post.thumbnail_url;
+
+  // Bunny Stream videos are stored as HLS playlists; attach hls.js on browsers
+  // that do not provide native HLS. Existing Supabase MP4 playback is unchanged.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !isActive || !isVideo || !/\\.m3u8(?:[?#]|$)/i.test(mediaUrl)) return;
+    if (Hls.isSupported()) {
+      const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls.loadSource(mediaUrl);
+      hls.attachMedia(video);
+      return () => hls.destroy();
+    }
+    if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = mediaUrl;
+  }, [mediaUrl, isActive, isVideo]);
 
   useEffect(() => {
     if (!isActive || isVideo || !autoSwap) return;
