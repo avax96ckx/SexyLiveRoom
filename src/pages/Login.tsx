@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone, deviceManagementRpc } from '@/lib/supabase';
+import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone, isAdminEmail, deviceManagementRpc } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { getDeviceInfo } from '@/lib/deviceManager';
 import { Eye, EyeOff, Phone, Lock, User, Loader2 } from 'lucide-react';
