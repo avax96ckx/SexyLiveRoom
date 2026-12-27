@@ -340,41 +340,42 @@ async function renderEntityMetadataPreview(type, id, path, canonicalUrl, req, re
     const params = new URLSearchParams({ path, type, id: String(id) });
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
-    const response = await fetch(`${OG_META_URL}?${params.toString()}`, {
-      headers: {
-        'User-Agent': req.headers['user-agent'] || 'SEXY-LIVE-ROOM-Preview',
-        Accept: 'text/html',
-        'x-forwarded-host': req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app',
-      },
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+    let response;
+    try {
+      response = await fetch(OG_META_URL + '?' + params.toString(), {
+        headers: {
+          'User-Agent': req.headers['user-agent'] || 'SEXY-LIVE-ROOM-Preview',
+          Accept: 'text/html',
+          'x-forwarded-host': req.headers['x-forwarded-host'] || req.headers.host || 'sexy-live-room.vercel.app',
+        },
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!response.ok) return false;
     const sourceHtml = await response.text();
     const readMeta = (property) => {
-      const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, '\\    let html = await response.text();
-    if (!/property=["']og:title["']/i.test(html) || !/property=["']og:image["']/i.test(html)) return false;
-    const safeCanonical = escapeHtml(canonicalUrl);
-    html = html.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
-    html = html.replace(/(<link[^>]+rel=["']canonical["'][^>]+href=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
-    res.setHeader('X-Served-By', 'slr-og-meta-entity-preview');
-    res.status(200).send(html);
-    return true;');
-      const match = sourceHtml.match(new RegExp('<meta[^>]+property=["\\']' + escaped + '["\\'][^>]+content=["\\']([^"\\']*)["\\']', 'i'))
-        || sourceHtml.match(new RegExp('<meta[^>]+content=["\\']([^"\\']*)["\\'][^>]+property=["\\']' + escaped + '["\\']', 'i'));
-      return match ? match[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>') : '';
+      const tags = sourceHtml.match(/<meta\b[^>]*>/gi) || [];
+      for (const tag of tags) {
+        const propertyMatch = tag.match(/\bproperty=["']([^"']+)["']/i);
+        if (!propertyMatch || propertyMatch[1].toLowerCase() !== property.toLowerCase()) continue;
+        const contentMatch = tag.match(/\bcontent=["']([^"']*)["']/i);
+        if (contentMatch) return contentMatch[1]
+          .replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      }
+      return '';
     };
-    const title = readMeta('og:title') || '';
-    const description = readMeta('og:description') || '';
-    const imageUrl = readMeta('og:image') || '';
+    const title = readMeta('og:title');
+    const description = readMeta('og:description') || title;
+    const imageUrl = readMeta('og:image');
     if (!title || !imageUrl || !/^https:\/\//i.test(imageUrl)) return false;
     const targetUrl = new URL(path, canonicalUrl).toString();
     renderUnifiedSharePreview({
-      title: title.replace(/\\s*\\|\\s*SEXY LIVE ROOM.*$/i, ''),
+      title: title.replace(/\s*\|\s*SEXY LIVE ROOM.*$/i, ''),
       creator: 'SEXY LIVE ROOM',
-      description: description || title,
+      description,
       imageUrl,
       canonicalUrl,
       targetUrl,
