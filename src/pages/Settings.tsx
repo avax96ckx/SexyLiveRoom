@@ -6,8 +6,9 @@ import { supabase } from '@/lib/supabase';
 import { globalUploadTracker } from '@/lib/supabase';
 import { AppSettings } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
-import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package } from 'lucide-react';
+import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package, Monitor, Smartphone, Tablet, Shield, ShieldOff, Trash2, Clock, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
+import { getDeviceDisplay } from '@/lib/deviceManager';
 import jsQR from 'jsqr';
 
 export default function Settings() {
@@ -20,6 +21,10 @@ export default function Settings() {
   const [myCompletedUploads, setMyCompletedUploads] = useState<any[]>([]);
   const [uploadViewTab, setUploadViewTab] = useState<'active' | 'done'>('active');
   const [showCallHistory, setShowCallHistory] = useState(false);
+  const [showDevices, setShowDevices] = useState(false);
+  const [myDevices, setMyDevices] = useState<any[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [deviceBusy, setDeviceBusy] = useState<string | null>(null);
   const [callHistory, setCallHistory] = useState<any[]>([]);
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [qrInput, setQrInput] = useState('');
@@ -60,6 +65,54 @@ export default function Settings() {
     }, 3000);
     return () => { globalUploadTracker.listeners.delete(listener); clearInterval(animInterval); clearInterval(poll); };
   }, [isBusiness, showUploadView, user]);
+
+  async function loadMyDevices() {
+    if (!user) return;
+    setDevicesLoading(true);
+    const { data, error } = await supabase.rpc('list_my_devices');
+    if (error) {
+      console.error('[Devices] Load failed:', error);
+      toast.error('Imeshindikana kupata vifaa. Jaribu tena.');
+    } else {
+      setMyDevices(Array.isArray(data) ? data : []);
+    }
+    setDevicesLoading(false);
+  }
+
+  async function removeDevice(device: any) {
+    const label = device.device_name || 'kifaa hiki';
+    if (!window.confirm(`Una uhakika unataka kuondoa ${label}? Kifaa hicho kitatolewa kwenye akaunti.`)) return;
+    setDeviceBusy(device.device_id);
+    const { data, error } = await supabase.rpc('remove_my_device', { p_device_id: device.device_id });
+    setDeviceBusy(null);
+    if (error) { toast.error('Imeshindikana kuondoa kifaa: ' + error.message); return; }
+    if (data?.was_current || device.is_current) {
+      await logout();
+      navigate('/login', { replace: true });
+      toast.success('Kifaa hiki kimetolewa kwenye akaunti.');
+      return;
+    }
+    toast.success('Kifaa kimeondolewa. Kitatoka chenyewe kikijaribu kuwasiliana na server.');
+    await loadMyDevices();
+  }
+
+  async function changeDeviceBlock(device: any, blocked: boolean) {
+    setDeviceBusy(device.device_id);
+    const { error } = await supabase.rpc('set_my_device_blocked', {
+      p_device_id: device.device_id,
+      p_blocked: blocked,
+    });
+    setDeviceBusy(null);
+    if (error) { toast.error('Imeshindikana kubadilisha zuio: ' + error.message); return; }
+    if (blocked && device.is_current) {
+      await logout();
+      navigate('/login', { replace: true });
+      toast.success('Kifaa hiki kimezuiwa na kimetoka kwenye akaunti.');
+      return;
+    }
+    toast.success(blocked ? 'Kifaa kimezuiwa. Hakiwezi kuingia tena kwa utambulisho huu.' : 'Zuio limeondolewa. Kifaa kinaweza kuingia tena.');
+    await loadMyDevices();
+  }
 
   async function fetchCallHistory() {
     if (!user) return;
@@ -241,6 +294,7 @@ export default function Settings() {
     { icon: BookMarked, label: language === 'sw' ? 'Zilizohifadhiwa' : 'Saved Items', color: 'text-green-400', action: () => navigate('/saved') },
     { icon: Images, label: '🖼️ Gallery & Downloads', color: 'text-purple-400', action: () => navigate('/downloads') },
     { icon: Phone, label: '📞 Historia ya Simu', color: 'text-green-400', action: () => { setShowCallHistory(true); fetchCallHistory(); } },
+    ...(user ? [{ icon: Monitor, label: 'Vifaa Vyangu', color: 'text-cyan-400', action: () => { setShowDevices(true); void loadMyDevices(); } }] : []),
     { icon: Gift, label: '🎁 Gift Card / Zawadi', color: 'text-orange-400', action: () => navigate('/gift') },
     { icon: QrCode, label: '📷 Scan QR Code', color: 'text-blue-400', action: () => setShowQRScanner(true) },
     ...(isBusiness ? [{ icon: UploadCloud, label: '📤 Uploads Zangu', color: 'text-primary', action: () => setShowUploadView(true) }] : []),
@@ -355,6 +409,80 @@ export default function Settings() {
         </div>
         <div className="h-8" />
       </div>
+
+      {/* ── My Devices / Telegram-style device manager ── */}
+      {showDevices && (
+        <div className="fixed inset-0 z-[80] bg-[#08040d] flex flex-col">
+          <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-10 border-b border-white/10">
+            <button onClick={() => setShowDevices(false)} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-white font-bold text-xl">Vifaa Vyangu</h1>
+              <p className="text-gray-500 text-xs">{myDevices.length} kifaa/session kwenye akaunti</p>
+            </div>
+            <button onClick={() => void loadMyDevices()} disabled={devicesLoading} className="p-2 rounded-xl bg-white/5 text-gray-300">
+              <RefreshCw className={`w-5 h-5 ${devicesLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+          <div className="px-4 py-3">
+            <div className="rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.06] p-3">
+              <div className="flex items-center gap-2 text-cyan-300 font-bold text-sm"><Shield className="w-4 h-4" /> Usalama wa akaunti</div>
+              <p className="text-gray-400 text-xs leading-relaxed mt-1">Orodha hii hutumia sessions halisi za kuingia. Ukiondoa kifaa, session yake inafutwa; kikijaribu kutumia akaunti tena kitatakiwa kuingia upya. Ukikiblock, utambulisho wake utazuiwa hadi uondoe zuio.</p>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto px-4 pb-8 space-y-3">
+            {devicesLoading && myDevices.length === 0 ? (
+              <div className="py-16 text-center text-gray-500"><RefreshCw className="w-8 h-8 mx-auto mb-3 animate-spin" />Inapakia vifaa...</div>
+            ) : myDevices.length === 0 ? (
+              <div className="py-16 text-center text-gray-500">
+                <Monitor className="w-14 h-14 mx-auto mb-3 opacity-30" />
+                <p className="text-white font-semibold">Hakuna kifaa kilichoonekana</p>
+                <p className="text-xs mt-1">Vifaa vitaonekana baada ya kuingia kwenye akaunti.</p>
+              </div>
+            ) : myDevices.map((device: any) => {
+              const parsed = getDeviceDisplay(device.user_agent);
+              const deviceName = device.device_name && !device.device_name.includes('awali') && !device.device_name.includes('kisichotambulika') ? device.device_name : parsed.deviceName;
+              const browser = device.browser && device.browser !== 'Browser haijatambuliwa' ? device.browser : parsed.browser;
+              const os = device.os && device.os !== 'Mfumo haujatambuliwa' ? device.os : parsed.os;
+              const DeviceIcon = device.device_type === 'mobile' ? Smartphone : device.device_type === 'tablet' ? Tablet : Monitor;
+              const busy = deviceBusy === device.device_id;
+              return (
+                <div key={device.device_id} className={`rounded-2xl border p-4 ${device.is_current ? 'border-cyan-400/40 bg-cyan-400/[0.06]' : device.is_blocked ? 'border-red-500/30 bg-red-500/[0.05]' : 'border-white/10 bg-white/[0.035]'}`}>
+                  <div className="flex items-start gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center shrink-0">
+                      <DeviceIcon className="w-6 h-6 text-cyan-300" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-white font-bold text-sm">{deviceName}</p>
+                        {device.is_current && <span className="text-[9px] rounded-full bg-cyan-400/15 text-cyan-300 px-2 py-1 font-black">KIFAA HIKI</span>}
+                        {device.is_blocked && <span className="text-[9px] rounded-full bg-red-500/15 text-red-300 px-2 py-1 font-black">IMEZUIWA</span>}
+                      </div>
+                      <p className="text-gray-400 text-xs mt-1">{browser} · {os}</p>
+                      <p className="text-gray-500 text-[11px] mt-2 flex items-center gap-1"><Clock className="w-3 h-3" /> Mara ya mwisho: {device.last_seen ? new Date(device.last_seen).toLocaleString('sw-TZ') : 'Haijulikani'}</p>
+                      {device.ip_address && <p className="text-gray-600 text-[10px] mt-1 flex items-center gap-1"><MapPin className="w-3 h-3" /> IP: {device.ip_address}</p>}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-4">
+                    {device.is_blocked ? (
+                      <button disabled={busy} onClick={() => void changeDeviceBlock(device, false)} className="rounded-xl bg-green-500/15 border border-green-500/20 text-green-300 py-2.5 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                        <ShieldOff className="w-4 h-4" /> Ondoa Block
+                      </button>
+                    ) : (
+                      <button disabled={busy} onClick={() => void changeDeviceBlock(device, true)} className="rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 py-2.5 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                        <Shield className="w-4 h-4" /> Block Kifaa
+                      </button>
+                    )}
+                    <button disabled={busy} onClick={() => void removeDevice(device)} className="rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 py-2.5 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50">
+                      <Trash2 className="w-4 h-4" /> Ondoa Kifaa
+                    </button>
+                  </div>
+                  {busy && <p className="text-center text-primary text-[10px] mt-2">Inatekeleza...</p>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── QR Scanner Modal ── */}
       {showQRScanner && (
