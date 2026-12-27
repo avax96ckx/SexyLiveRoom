@@ -33,9 +33,9 @@ export default function Index() {
   const [activeHomeTheme, setActiveHomeTheme] = useState('classic_grid');
   useEffect(() => {
     let alive = true;
-    const loadHomeTheme = async () => { const { data } = await supabase.from('site_settings').select('active_home_theme').eq('id', 'global_config').maybeSingle(); if (alive && data?.active_home_theme) setActiveHomeTheme(data.active_home_theme); };
+    const loadHomeTheme = async () => { const { data, error } = await supabase.from('app_settings').select('value').eq('key', 'home_active_theme').maybeSingle(); if (error) { console.warn('[HomeTheme] Could not load theme:', error.message); return; } if (alive && typeof data?.value === 'string') setActiveHomeTheme(data.value); };
     loadHomeTheme();
-    const channel = supabase.channel('public-home-theme').on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings', filter: 'id=eq.global_config' }, (payload: any) => { const value = payload.new?.active_home_theme; if (typeof value === 'string' && value) setActiveHomeTheme(value); }).subscribe();
+    const channel = supabase.channel('public-home-theme').on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings', filter: 'key=eq.home_active_theme' }, (payload: any) => { const value = payload.new?.value; if (typeof value === 'string' && value) setActiveHomeTheme(value); }).subscribe();
     const onVisible = () => { if (!document.hidden) loadHomeTheme(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); supabase.removeChannel(channel); };
