@@ -154,7 +154,7 @@ async function fetchPublicLiveOption(id) {
 }
 
 
-function renderUnifiedSharePreview({ title, creator, description, imageUrl, videoUrl = '', canonicalUrl, targetUrl, kind = 'v' }, res) {
+function renderUnifiedSharePreview({ title, creator, description, imageUrl, videoUrl = '', canonicalUrl, targetUrl, kind = 'v', embedId = '' }, res) {
   const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
   const safeDescription = escapeHtml(String(description || '').slice(0, 500));
   const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl || '') ? imageUrl : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png');
@@ -162,7 +162,7 @@ function renderUnifiedSharePreview({ title, creator, description, imageUrl, vide
   const safeCanonical = escapeHtml(canonicalUrl);
   const safeTarget = escapeHtml(targetUrl);
   const videoMime = /\.m3u8(?:[?#]|$)/i.test(videoUrl || '') ? 'application/x-mpegURL' : 'video/mp4';
-  const playerUrl = kind === 'v' ? new URL('/embed/v/' + encodeURIComponent(String(targetUrl).split('/').pop()), canonicalUrl).toString() : '';
+  const playerUrl = kind === 'v' && embedId ? new URL('/embed/v/' + encodeURIComponent(String(embedId)), canonicalUrl).toString() : '';
   const videoTags = safeVideo ? `
 <meta property="og:video" content="${safeVideo}">
 <meta property="og:video:url" content="${safeVideo}">
@@ -303,7 +303,7 @@ function renderPostPreview(post, share, res) {
   const imageUrl = typeof candidateImage === 'string' && /^https:\/\//i.test(candidateImage) ? candidateImage : '';
   return renderUnifiedSharePreview({
     title, creator, description, imageUrl, videoUrl,
-    canonicalUrl: share.shortUrl, targetUrl: share.targetUrl, kind: share.kind
+    canonicalUrl: share.shortUrl, targetUrl: share.targetUrl, kind: share.kind, embedId: share.id
   }, res);
 }
 nt="${videoMime}">` : '';
@@ -350,7 +350,9 @@ async function renderEntityMetadataPreview(type, id, path, canonicalUrl, req, re
     });
     clearTimeout(timeout);
     if (!response.ok) return false;
-    let html = await response.text();
+    const sourceHtml = await response.text();
+    const readMeta = (property) => {
+      const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, '\\    let html = await response.text();
     if (!/property=["']og:title["']/i.test(html) || !/property=["']og:image["']/i.test(html)) return false;
     const safeCanonical = escapeHtml(canonicalUrl);
     html = html.replace(/(<meta[^>]+property=["']og:url["'][^>]+content=["'])[^"']*(["'][^>]*>)/i, '$1' + safeCanonical + '$3');
@@ -359,6 +361,27 @@ async function renderEntityMetadataPreview(type, id, path, canonicalUrl, req, re
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
     res.setHeader('X-Served-By', 'slr-og-meta-entity-preview');
     res.status(200).send(html);
+    return true;');
+      const match = sourceHtml.match(new RegExp('<meta[^>]+property=["\\']' + escaped + '["\\'][^>]+content=["\\']([^"\\']*)["\\']', 'i'))
+        || sourceHtml.match(new RegExp('<meta[^>]+content=["\\']([^"\\']*)["\\'][^>]+property=["\\']' + escaped + '["\\']', 'i'));
+      return match ? match[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>') : '';
+    };
+    const title = readMeta('og:title') || '';
+    const description = readMeta('og:description') || '';
+    const imageUrl = readMeta('og:image') || '';
+    if (!title || !imageUrl || !/^https:\/\//i.test(imageUrl)) return false;
+    const targetUrl = new URL(path, canonicalUrl).toString();
+    renderUnifiedSharePreview({
+      title: title.replace(/\\s*\\|\\s*SEXY LIVE ROOM.*$/i, ''),
+      creator: 'SEXY LIVE ROOM',
+      description: description || title,
+      imageUrl,
+      canonicalUrl,
+      targetUrl,
+      kind: type === 'live' ? 'l' : type === 'video' ? 'v' : type === 'tiksexy' ? 't' : 'm',
+      embedId: id
+    }, res);
+    res.setHeader('X-Served-By', 'slr-unified-share-preview');
     return true;
   } catch (error) {
     console.error('[og] Entity metadata lookup failed:', error?.message || error);
