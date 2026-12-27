@@ -41,8 +41,10 @@ function hasPostSpecificOgImage(html) {
     if (!/\bproperty\s*=\s*["']og:image["']/i.test(tag)) continue;
     const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1] || '';
     if (!content || !/^https:\/\//i.test(content)) continue;
-    // Reject only the known shared site artwork; keep post-specific images.
-    if (/og-image_1786125988124\.png/i.test(content)) continue;
+    // Never accept the site's generic artwork as a post preview image.
+    let imagePath = '';
+    try { imagePath = new URL(content).pathname.toLowerCase(); } catch { continue; }
+    if (/og-image|\/seo\/|\/logo(?:[-.]|\/)|favicon|default[-_]?image/i.test(imagePath)) continue;
     return true;
   }
   return false;
