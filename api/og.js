@@ -282,12 +282,23 @@ async function fetchPublicProfile(id) {
 
 function renderProfilePreview(profile, canonicalUrl, res) {
   const username = profile.username || 'SEXY LIVE ROOM user';
-  const title = escapeHtml(username + ' | Profaili ya SEXY LIVE ROOM');
-  const description = escapeHtml('Wasiliana nami kwenye SEXY LIVE ROOM nikupe utamu. Angalia profaili ya ' + username + '.');
   const avatarValue = String(profile.avatar_url || profile.avatar || '').trim();
-  const avatarUrl = /^https:\/\//i.test(avatarValue) ? avatarValue
-    : avatarValue.startsWith('/') ? 'https://sexy-live-room.vercel.app' + avatarValue
-    : avatarValue ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_
+  const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const imageUrl = /^https:\/\//i.test(avatarValue) ? avatarValue
+    : avatarValue.startsWith('/') ? new URL(avatarValue, canonicalUrl).toString()
+    : avatarValue && supabaseUrl ? supabaseUrl + '/storage/v1/object/public/' + avatarValue.replace(/^\/+/, '')
+    : '';
+  return renderUnifiedSharePreview({
+    title: username,
+    creator: 'Profaili',
+    description: 'Angalia profaili ya ' + username + ' kwenye SEXY LIVE ROOM.',
+    imageUrl,
+    canonicalUrl,
+    targetUrl: new URL('/profile/' + encodeURIComponent(String(profile.id)) + '?shared=1', canonicalUrl).toString(),
+    kind: 'profile',
+  }, res);
+}
+
 function renderPostPreview(post, share, res) {
   const title = post.title || 'SEXY LIVE ROOM';
   const creator = post.uploader?.username || 'SEXY LIVE ROOM';
@@ -305,33 +316,6 @@ function renderPostPreview(post, share, res) {
     title, creator, description, imageUrl, videoUrl,
     canonicalUrl: share.shortUrl, targetUrl: share.targetUrl, kind: share.kind, embedId: share.id
   }, res);
-}
-nt="${videoMime}">` : '';
-  const html = `<!doctype html><html lang="sw"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${safeTitle}</title><meta name="description" content="${safeDescription}">
-<link rel="canonical" href="${share.shortUrl}">
-<meta property="og:site_name" content="SEXY LIVE ROOM">
-<meta property="og:type" content="${safeVideo ? 'video.other' : 'article'}">
-<meta property="og:title" content="${safeTitle}">
-<meta property="og:description" content="${safeDescription}">
-<meta property="og:url" content="${share.shortUrl}">
-<meta property="og:image" content="${safeImage}">
-<meta property="og:image:secure_url" content="${safeImage}">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:alt" content="${safeTitle}">
-<meta name="twitter:image:alt" content="${safeTitle}">
-${videoTags}
-<meta name="twitter:card" content="${safeVideo ? 'player' : 'summary_large_image'}">
-<meta name="twitter:title" content="${safeTitle}">
-<meta name="twitter:description" content="${safeDescription}">
-<meta name="twitter:image" content="${safeImage}">
-</head><body><main><h1>${safeTitle}</h1><p>${safeDescription}</p>${safeVideo ? `<video controls playsinline preload="metadata" poster="${safeImage}" src="${safeVideo}"></video>` : ''}<p><a href="${share.targetUrl}">Fungua post ndani ya SEXY LIVE ROOM</a></p></main></body></html>`;
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
-  res.setHeader('X-Served-By', 'slr-short-post-preview');
-  return res.status(200).send(html);
 }
 
 
@@ -470,6 +454,8 @@ export default async function handler(req, res) {
     // Use the same original metadata backend as the working Malaya/Video previews.
     // The newer Supabase project does not contain the app's content/live tables.
     if (await renderEntityMetadataPreview('admin_service', serviceId, target, canonical, req, res)) return;
+    const service = await fetchPublicService(String(serviceId));
+    if (service) return renderServicePreview(service, canonical, target, res);
     return serveSharePreview(req, res, canonical);
   }
 
@@ -526,6 +512,8 @@ export default async function handler(req, res) {
     // Resolve profile metadata through the original app backend, matching
     // the same working metadata flow used by Malaya and Video.
     if (await renderEntityMetadataPreview('profile', resolvedProfileId, target, canonical, req, res)) return;
+    const profile = await fetchPublicProfile(String(resolvedProfileId));
+    if (profile) return renderProfilePreview(profile, canonical, res);
     return serveSharePreview(req, res, canonical);
   }
 
