@@ -8,7 +8,7 @@ import path from 'path';
 
 const BOT_PATTERN = /facebookexternalhit|facebookcatalog|twitterbot|telegrambot|whatsapp|discordbot|linkedinbot|slackbot|googlebot|bingbot|applebot|ia_archiver|mj12bot|yandexbot|baidu|sogou|exabot|scrapy|python-requests|curl\/|wget\/|WhatsApp|Facebook|Twitter|Telegram|Instagram|Pinterest|Snapchat|TikTok/i;
 
-const OG_META_URL = 'https://yvqxffvlzrtrqcdsgkfj.supabase.co/functions/v1/og-meta';
+const OG_META_URL = 'https://akbbwymyporonqewakbb.backend.onspace.ai/functions/v1/og-meta';
 
 function serveReactSPA(res) {
   try {
