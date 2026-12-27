@@ -106,6 +106,7 @@ export default function StorageSettingsPanel() {
     setSaving(false);
     if (error) return toast.error('Mipangilio haijahifadhiwa: ' + error.message);
     toast.success('Storage Settings zimehifadhiwa.');
+    setTarget(config.destination);
     refresh().catch(e => toast.error(e.message));
   };
 
