@@ -192,7 +192,7 @@ function renderLivePreview(option, share, res) {
   const detail = String(option.description || option.bio || '').trim();
   const priceText = Number(option.price || 0) > 0 ? 'Bei: TZS ' + Number(option.price).toLocaleString('en-US') : 'Huduma inapatikana ndani ya SEXY LIVE ROOM';
   const description = [actionText + ': ' + name, detail, priceText, option.is_online ? 'IKO LIVE SASA' : 'Tazama maelezo na uwasiliane sasa'].filter(Boolean).join(' • ');
-  const rawImage = [option.cover_url, option.thumbnail_url, option.image_url].find(url => typeof url === 'string' && url.trim()) || '';
+  const rawImage = [option.thumbnail_url, ...(Array.isArray(option.thumb_urls) ? option.thumb_urls : []), option.cover_url, option.image_url].find(url => typeof url === 'string' && url.trim() && !/\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url)) || '';
   const imageUrl = /^https:\/\//i.test(rawImage) ? rawImage
     : rawImage.startsWith('/') ? 'https://sexy-live-room.vercel.app' + rawImage
     : rawImage ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + rawImage.replace(/^\/+/, '')
@@ -240,7 +240,7 @@ async function fetchPublicService(id) {
 function renderServicePreview(service, shortUrl, targetUrl, res) {
   const name = service.name || 'Huduma ya SEXY LIVE ROOM';
   const description = service.description || 'Angalia huduma hii ndani ya SEXY LIVE ROOM.';
-  const rawImage = [service.thumbnail_url, service.image_url].find(url => typeof url === 'string' && url.trim()) || '';
+  const rawImage = [service.thumbnail_url, ...(Array.isArray(service.thumb_urls) ? service.thumb_urls : []), service.image_url].find(url => typeof url === 'string' && url.trim() && !/\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url)) || '';
   const imageUrl = /^https:\/\//i.test(rawImage) ? rawImage
     : rawImage.startsWith('/') ? 'https://sexy-live-room.vercel.app' + rawImage
     : rawImage ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + rawImage.replace(/^\/+/, '')
@@ -270,7 +270,7 @@ async function fetchPublicProfile(id) {
   const endpoint = new URL('/rest/v1/user_profiles', supabaseUrl);
   endpoint.searchParams.set('id', 'eq.' + id);
   // Public share cards intentionally omit phone, email and private account fields.
-  endpoint.searchParams.set('select', 'id,username,avatar_url,blue_tick,is_vip,is_business');
+  endpoint.searchParams.set('select', 'id,username,avatar_url,thumbnail_url,thumb_urls,blue_tick,is_vip,is_business');
   endpoint.searchParams.set('limit', '1');
   try {
     const response = await fetch(endpoint.toString(), {
@@ -289,7 +289,7 @@ function renderProfilePreview(profile, canonicalUrl, res) {
   const username = profile.username || 'SEXY LIVE ROOM user';
   const title = escapeHtml(username + ' | Profaili ya SEXY LIVE ROOM');
   const description = escapeHtml('Wasiliana nami kwenye SEXY LIVE ROOM nikupe utamu. Angalia profaili ya ' + username + '.');
-  const avatarValue = String(profile.avatar_url || profile.avatar || '').trim();
+  const avatarValue = String(profile.thumbnail_url || (Array.isArray(profile.thumb_urls) ? profile.thumb_urls.find(url => typeof url === 'string' && url.trim()) : '') || profile.avatar_url || profile.avatar || '').trim();
   const avatarUrl = /^https:\/\//i.test(avatarValue) ? avatarValue
     : avatarValue.startsWith('/') ? 'https://sexy-live-room.vercel.app' + avatarValue
     : avatarValue ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + avatarValue.replace(/^\/+/, '') : '';
