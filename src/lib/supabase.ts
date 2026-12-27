@@ -480,7 +480,8 @@ async function _xhrUpload(
   sessionId: string,
   contentType: string
 ): Promise<string> {
-  // Smaller TUS chunks provide frequent, visible progress updates on slow connections.\n  const TUS_CHUNK_SIZE = 2 * 1024 * 1024;
+  // Smaller TUS chunks provide frequent, visible progress updates on slow connections.
+  const TUS_CHUNK_SIZE = 2 * 1024 * 1024;
 
   // Storage uploads must target the real Supabase project, even when
   // database/auth traffic uses an OnSpace backend proxy.
