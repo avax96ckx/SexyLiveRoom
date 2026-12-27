@@ -1,13 +1,35 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Use the standalone Supabase project directly. Do not route authentication,
+// database, realtime, or storage traffic through the OnSpace backend proxy.
+const SUPABASE_PROJECT_REF = 'yvqxffvlzrtrqcdsgkfj';
+const SUPABASE_PROJECT_URL = 'https://yvqxffvlzrtrqcdsgkfj.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_LukAaIu9-aH299dciwEt_Q_D4I2TNd9';
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('❌ MISSING ENV VARS: VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY not set!');
+function legacyKeyBelongsToThisProject(key: string): boolean {
+  try {
+    const payload = key.split('.')[1];
+    if (!payload) return false;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    return decoded?.ref === SUPABASE_PROJECT_REF && decoded?.role === 'anon';
+  } catch {
+    return false;
+  }
 }
 
-console.log('✅ Supabase init:', supabaseUrl?.substring(0, 30));
+const configuredPublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const configuredLegacyAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Never reuse an OnSpace-issued anon key: it belongs to a different API host/project.
+const supabaseAnonKey =
+  configuredPublishableKey?.startsWith('sb_publishable_')
+    ? configuredPublishableKey
+    : configuredLegacyAnonKey && legacyKeyBelongsToThisProject(configuredLegacyAnonKey)
+      ? configuredLegacyAnonKey
+      : SUPABASE_PUBLISHABLE_KEY;
+const supabaseUrl = SUPABASE_PROJECT_URL;
+
+console.log('✅ Standalone Supabase connected:', SUPABASE_PROJECT_REF);
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -22,39 +44,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 // Resolve the actual Supabase project even when app API traffic uses an
 // OnSpace backend hostname. Storage requests must use the project's own host.
 function getSupabaseProjectRef(): string {
-  // Prefer the project ref embedded in a legacy Supabase JWT anon key.
-  // VITE_SUPABASE_URL may point at an OnSpace proxy hostname, which is not
-  // necessarily the actual Supabase Storage project host.
-  let projectRef = '';
-  try {
-    const payload = supabaseAnonKey.split('.')[1];
-    if (payload) {
-      const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-      const decoded = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
-      if (typeof decoded.ref === 'string') projectRef = decoded.ref;
-    }
-  } catch {}
-
-  // If the configured key is a modern sb_publishable key, fall back to URL.
-  if (!projectRef) {
-    try {
-      const host = new URL(supabaseUrl).hostname;
-      projectRef = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)?.[1] || '';
-    } catch {}
-  }
-
-  // Support OnSpace backend hostnames only as the final fallback.
-  if (!projectRef) {
-    try {
-      const host = new URL(supabaseUrl).hostname;
-      projectRef = host.match(/^([a-z0-9-]+)\.backend\.onspace\.ai$/i)?.[1] || '';
-    } catch {}
-  }
-
-  if (!projectRef || !/^[a-z0-9-]+$/i.test(projectRef)) {
-    throw new Error('Imeshindwa kutambua Supabase project ref. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY.');
-  }
-  return projectRef;
+  return SUPABASE_PROJECT_REF;
 }
 
 export function getSupabaseStorageApiBaseUrl(): string {
