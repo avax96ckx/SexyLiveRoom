@@ -8,7 +8,7 @@ import path from 'path';
 
 const BOT_PATTERN = /facebookexternalhit|facebookcatalog|twitterbot|telegrambot|whatsapp|discordbot|linkedinbot|slackbot|googlebot|bingbot|applebot|ia_archiver|mj12bot|yandexbot|baidu|sogou|exabot|scrapy|python-requests|curl\/|wget\/|WhatsApp|Facebook|Twitter|Telegram|Instagram|Pinterest|Snapchat|TikTok/i;
 
-const OG_META_URL = 'https://akbbwymyporonqewakbb.backend.onspace.ai/functions/v1/og-meta';
+const OG_META_URL = 'https://yvqxffvlzrtrqcdsgkfj.supabase.co/functions/v1/og-meta';
 
 function serveReactSPA(res) {
   try {
@@ -478,12 +478,10 @@ export default async function handler(req, res) {
     }
     if (share.kind === 'l') {
       const target = '/live?opt=' + encodeURIComponent(share.id);
-      const target = '/live?opt=' + encodeURIComponent(share.id);
       if (await renderEntityMetadataPreview('live', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
     if (share.kind === 't') {
-      const target = '/tiksexy?post=' + encodeURIComponent(share.id);
       const target = '/tiksexy?post=' + encodeURIComponent(share.id);
       if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
