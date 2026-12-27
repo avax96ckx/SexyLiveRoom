@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone } from '@/lib/supabase';
 import { toast } from 'sonner';
+import { getDeviceInfo } from '@/lib/deviceManager';
 import { Eye, EyeOff, Phone, Lock, User, Loader2 } from 'lucide-react';
 
 export default function Login() {
@@ -47,6 +48,20 @@ export default function Login() {
       await supabase.auth.signOut();
       toast.error('Akaunti yako imezuiwa. Wasiliana na admin.');
       setLoading(false); return;
+    }
+    const device = getDeviceInfo(successUser.id);
+    const { data: deviceAccess, error: deviceError } = await supabase.rpc('register_my_device', {
+      p_device_id: device.deviceId,
+      p_device_name: device.deviceName,
+      p_browser: device.browser,
+      p_os: device.os,
+      p_device_type: device.deviceType,
+    });
+    if (!deviceError && deviceAccess?.allowed === false) {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      toast.error('Kifaa hiki kimezuiwa kwenye akaunti hii. Tumia kifaa kingine au fungua zuio.');
+      setLoading(false);
+      return;
     }
     authLogin(successUser, prof);
     toast.success('Karibu! Umeingia kwa mafanikio.');
