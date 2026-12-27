@@ -36,13 +36,13 @@ function serveReactSPA(res) {
 
 
 function hasPostSpecificOgImage(html) {
-  const tags = String(html || '').match(/<meta\\b[^>]*>/gi) || [];
+  const tags = String(html || '').match(/<meta\b[^>]*>/gi) || [];
   for (const tag of tags) {
-    if (!/\\bproperty\\s*=\\s*["']og:image["']/i.test(tag)) continue;
-    const content = tag.match(/\\bcontent\\s*=\\s*["']([^"']+)["']/i)?.[1] || '';
-    if (!content || !/^https:\\/\\//i.test(content)) continue;
+    if (!/\bproperty\s*=\s*["']og:image["']/i.test(tag)) continue;
+    const content = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1] || '';
+    if (!content || !/^https:\/\//i.test(content)) continue;
     // Reject only the known shared site artwork; keep post-specific images.
-    if (/og-image_1786125988124\\.png/i.test(content)) continue;
+    if (/og-image_1786125988124\.png/i.test(content)) continue;
     return true;
   }
   return false;
