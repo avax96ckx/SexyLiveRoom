@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone, isAdminEmail, deviceManagementRpc } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { getDeviceInfo } from '@/lib/deviceManager';
-import { Eye, EyeOff, Phone, Lock, User, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Phone, Lock, User, Loader2, ArrowLeft, Mail } from 'lucide-react';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -20,7 +20,6 @@ export default function Login() {
   const [username, setUsername] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [showEmailAuth, setShowEmailAuth] = useState(false);
   const [emailMode, setEmailMode] = useState<'login' | 'signup'>('login');
   const [emailAddress, setEmailAddress] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
@@ -251,6 +250,94 @@ export default function Login() {
   const isLogin = mode === 'login';
   const isSignup = mode === 'signup';
 
+  // Email login/signup is a separate full-screen page, not an inline panel.
+  if (showEmailAuth) {
+    return (
+      <div className="min-h-screen flex flex-col" style={{ background: '#0a030f' }}>
+        <div className="flex-1 flex flex-col justify-center px-6 py-8 max-w-md mx-auto w-full">
+          <button type="button" onClick={() => setShowEmailAuth(false)}
+            className="flex items-center gap-2 text-gray-300 mb-6 self-start">
+            <ArrowLeft className="w-5 h-5" /> Rudi kwenye ukurasa wa kuingia
+          </button>
+
+          <div className="text-center mb-8">
+            <div className="text-6xl mb-3">💋</div>
+            <h2 className="text-white font-black text-2xl" style={{ textShadow: '0 0 30px #FF1493, 0 0 60px #FF1493' }}>
+              SEXY LIVE ROOM
+            </h2>
+            <p className="text-gray-400 text-sm mt-2">
+              {emailMode === 'login' ? 'Ingia kwa kutumia Google email' : 'Jisajili kwa kutumia Google email'}
+            </p>
+          </div>
+
+          <div className="flex rounded-2xl p-1 mb-6" style={{ background: 'rgba(30,10,30,0.9)', border: '1px solid rgba(255,20,147,0.2)' }}>
+            <button type="button" onClick={() => setEmailMode('login')}
+              className="flex-1 py-2.5 rounded-xl font-bold text-sm"
+              style={emailMode === 'login' ? { background: 'linear-gradient(135deg,#FF1493,#C2185B)', color: 'white' } : { color: '#9ca3af' }}>
+              INGIA
+            </button>
+            <button type="button" onClick={() => setEmailMode('signup')}
+              className="flex-1 py-2.5 rounded-xl font-bold text-sm"
+              style={emailMode === 'signup' ? { background: 'linear-gradient(135deg,#FF1493,#C2185B)', color: 'white' } : { color: '#9ca3af' }}>
+              JISAJILI
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            {emailMode === 'signup' && (
+              <div className="relative">
+                <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                <input type="text" placeholder="Jina lako kamili" value={emailName} onChange={e => setEmailName(e.target.value)}
+                  className="w-full rounded-2xl pl-12 pr-4 py-3.5 text-white text-sm focus:outline-none"
+                  style={{ background: 'rgba(26,8,26,0.9)', border: '1px solid rgba(255,20,147,0.25)' }} autoComplete="name" />
+              </div>
+            )}
+            <div className="relative">
+              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <input type="email" placeholder="Google email address" value={emailAddress} onChange={e => setEmailAddress(e.target.value)}
+                className="w-full rounded-2xl pl-12 pr-4 py-3.5 text-white text-sm focus:outline-none"
+                style={{ background: 'rgba(26,8,26,0.9)', border: '1px solid rgba(255,20,147,0.25)' }} autoComplete="email" />
+            </div>
+            <div className="relative">
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <input type="password" placeholder="Password (angalau herufi 6)" value={emailPassword}
+                onChange={e => setEmailPassword(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleEmailAuth(); }}
+                className="w-full rounded-2xl pl-12 pr-4 py-3.5 text-white text-sm focus:outline-none"
+                style={{ background: 'rgba(26,8,26,0.9)', border: '1px solid rgba(255,20,147,0.25)' }}
+                autoComplete={emailMode === 'login' ? 'current-password' : 'new-password'} />
+            </div>
+            <button type="button" onClick={handleEmailAuth} disabled={emailLoading}
+              className="w-full py-4 rounded-2xl font-black text-white text-lg disabled:opacity-60"
+              style={{ background: 'linear-gradient(135deg,#FF1493,#C2185B)', boxShadow: '0 8px 25px rgba(255,20,147,0.35)' }}>
+              {emailLoading ? <span className="flex items-center justify-center gap-2"><Loader2 className="w-5 h-5 animate-spin" />Tafadhali subiri...</span>
+                : emailMode === 'login' ? '🔐 INGIA' : '🎉 JISAJILI SASA'}
+            </button>
+          </div>
+
+          <p className="text-center text-gray-500 text-sm mt-6">
+            {emailMode === 'login' ? 'Bado huna akaunti? ' : 'Una akaunti tayari? '}
+            <button type="button" onClick={() => setEmailMode(emailMode === 'login' ? 'signup' : 'login')}
+              className="text-primary font-bold hover:underline">
+              {emailMode === 'login' ? 'Jisajili bure' : 'Ingia'}
+            </button>
+          </p>
+
+          <div className="mt-4 p-3 rounded-xl text-center" style={{ background: 'rgba(255,20,147,0.05)', border: '1px solid rgba(255,20,147,0.1)' }}>
+            <p className="text-gray-500 text-xs">
+              💡 Tatizo la kuingia? Wasiliana na msaada kupitia{' '}
+              <button onClick={async () => {
+                const { data } = await supabase.from('app_settings').select('value').eq('key', 'whatsapp_support').single();
+                const num = ((data?.value) || '+255655299602').replace(/\\D/g, '');
+                window.open(`https://wa.me/${num}`, '_blank');
+              }} className="text-green-400 underline">WhatsApp</button>
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col" style={{ background: '#0a030f' }}>
       <div className="flex-1 flex flex-col justify-center px-6 py-8 max-w-md mx-auto w-full">
@@ -334,32 +421,17 @@ export default function Login() {
             <div className="flex-1 h-px" style={{ background: 'rgba(255,20,147,0.2)' }} />
           </div>
 
-          <button onClick={() => setShowEmailAuth(v => !v)} disabled={loading || emailLoading}
+          <button onClick={() => { setEmailMode(mode); setShowEmailAuth(true); }} disabled={loading || emailLoading}
             className="w-full py-3.5 rounded-2xl font-semibold text-white flex items-center justify-center gap-3 transition-all active:scale-95"
             style={{ background: 'rgba(26,8,26,0.9)', border: '1px solid rgba(255,255,255,0.15)' }}>
-            <span className="text-xl">✉️</span>
-            Tumia email kuingia/kujisajili
+            <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+            </svg>
+            {isLogin ? 'Tumia Google email kuingia' : 'Tumia Google email kujisajili'}
           </button>
-
-          {showEmailAuth && (
-            <div className="mt-3 p-4 rounded-2xl space-y-3" style={{ background: 'rgba(26,8,26,0.95)', border: '1px solid rgba(255,20,147,0.3)' }}>
-              <div className="flex rounded-xl p-1" style={{ background: 'rgba(10,3,15,0.9)' }}>
-                <button type="button" onClick={() => setEmailMode('login')}
-                  className="flex-1 py-2 rounded-lg text-sm font-bold"
-                  style={emailMode === 'login' ? { background: 'linear-gradient(135deg,#FF1493,#C2185B)', color: '#fff' } : { color: '#9ca3af' }}>
-                  INGIA
-                </button>
-                <button type="button" onClick={() => setEmailMode('signup')}
-                  className="flex-1 py-2 rounded-lg text-sm font-bold"
-                  style={emailMode === 'signup' ? { background: 'linear-gradient(135deg,#FF1493,#C2185B)', color: '#fff' } : { color: '#9ca3af' }}>
-                  JISAJILI
-                </button>
-              </div>
-              {emailMode === 'signup' && (
-                <input type="text" placeholder="Jina lako kamili" value={emailName} onChange={e => setEmailName(e.target.value)}
-                  className="w-full rounded-xl px-4 py-3 text-white text-sm focus:outline-none"
-                  style={{ background: 'rgba(10,3,15,0.9)', border: '1px solid rgba(255,20,147,0.25)' }} autoComplete="name" />
-              )}
               <input type="email" placeholder="Email address" value={emailAddress} onChange={e => setEmailAddress(e.target.value)}
                 className="w-full rounded-xl px-4 py-3 text-white text-sm focus:outline-none"
                 style={{ background: 'rgba(10,3,15,0.9)', border: '1px solid rgba(255,20,147,0.25)' }} autoComplete="email" />
