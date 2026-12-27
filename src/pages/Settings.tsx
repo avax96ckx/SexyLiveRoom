@@ -443,7 +443,8 @@ export default function Settings() {
               const deviceName = device.device_name && !device.device_name.includes('awali') && !device.device_name.includes('kisichotambulika') ? device.device_name : parsed.deviceName;
               const browser = device.browser && device.browser !== 'Browser haijatambuliwa' ? device.browser : parsed.browser;
               const os = device.os && device.os !== 'Mfumo haujatambuliwa' ? device.os : parsed.os;
-              const DeviceIcon = device.device_type === 'mobile' ? Smartphone : device.device_type === 'tablet' ? Tablet : Monitor;
+              const resolvedType = device.device_type === 'unknown' ? parsed.deviceType : device.device_type;
+              const DeviceIcon = resolvedType === 'mobile' ? Smartphone : resolvedType === 'tablet' ? Tablet : Monitor;
               const busy = deviceBusy === device.device_id;
               return (
                 <div key={device.device_id} className={`rounded-2xl border p-4 ${device.is_current ? 'border-cyan-400/40 bg-cyan-400/[0.06]' : device.is_blocked ? 'border-red-500/30 bg-red-500/[0.05]' : 'border-white/10 bg-white/[0.035]'}`}>
