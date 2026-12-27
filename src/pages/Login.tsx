@@ -45,7 +45,7 @@ export default function Login() {
     }
     const prof = await getOrCreateProfile(successUser, trimPhone);
     if (prof?.is_blocked) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       toast.error('Akaunti yako imezuiwa. Wasiliana na admin.');
       setLoading(false); return;
     }
