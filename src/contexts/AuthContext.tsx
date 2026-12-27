@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User } from '@supabase/supabase-js';
-import { supabase, isAdminPhone, isAdminEmail } from '@/lib/supabase';
+import { supabase, isAdminPhone, isAdminEmail, deviceManagementRpc } from '@/lib/supabase';
 import { UserProfile } from '@/types';
 import { getDeviceInfo } from '@/lib/deviceManager';
 
@@ -164,7 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const device = getDeviceInfo(user.id);
     const register = async () => {
       try {
-        const { data, error } = await supabase.rpc('register_my_device', {
+        const { data, error } = await deviceManagementRpc('register_my_device', {
           p_device_id: device.deviceId,
           p_device_name: device.deviceName,
           p_browser: device.browser,
@@ -183,7 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!active || checking || document.visibilityState !== 'visible') return;
       checking = true;
       try {
-        const { data, error } = await supabase.rpc('check_my_device_session');
+        const { data, error } = await deviceManagementRpc('check_my_device_session');
         if (active && !error && data === false) {
           await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
