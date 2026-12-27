@@ -118,7 +118,7 @@ serve(async (req) => {
     if (type === 'video') {
       try {
         const resp = await fetch(
-          `${supabaseUrl}/rest/v1/content_posts?id=eq.${id}&select=title,thumbnail_url,media_url,section,description,created_at`, 
+          `${supabaseUrl}/rest/v1/content_posts?id=eq.${id}&select=title,thumbnail_url,thumb_urls,media_url,media_urls,section,description,created_at`, 
           { headers: dbHeaders }
         )
         const postData = await resp.json()
@@ -126,9 +126,15 @@ serve(async (req) => {
         if (post) {
           title = post.title ? `🎬 ${post.title} - SEXY LIVE ROOM` : '🎬 Video - SEXY LIVE ROOM'
           description = post.description || `Tazama video hii sasa kwenye SEXY LIVE ROOM!${post.section ? ` 📂 ${post.section}` : ''}`
-          // Prefer thumbnail (image), never use video URL as og:image
-          image = post.thumbnail_url || siteOgImage
-          if (image && /\.(mp4|webm|mov|avi|mkv)/i.test(image)) image = siteOgImage
+          // Prefer the post's own thumbnail fields; never substitute site artwork
+          // when a post-specific image is absent.
+          const thumbUrls = Array.isArray(post.thumb_urls) ? post.thumb_urls : []
+          const mediaUrls = Array.isArray(post.media_urls) && post.media_urls.length
+            ? post.media_urls : (post.media_url ? [post.media_url] : [])
+          image = post.thumbnail_url || thumbUrls.find((item: string) => item && !/\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(item))
+            || mediaUrls.find((item: string) => item && !/\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(item))
+            || ''
+          if (image && /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(image)) image = ''
           ogType = 'video.other'
           shareUrl = `${siteOrigin}/video?post=${id}`
           if (post.created_at) datePublished = post.created_at
