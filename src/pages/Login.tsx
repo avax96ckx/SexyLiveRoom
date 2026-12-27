@@ -130,20 +130,27 @@ export default function Login() {
     setLoading(false);
   }
 
-  // ─── GOOGLE LOGIN ─────────────────────────────────────────────────────────
+  // ─── GOOGLE LOGIN / SIGNUP (Supabase OAuth, direct connection) ────────────
   async function handleGoogleLogin() {
-    // Always redirect back to the Vercel production URL to avoid onspace.ai redirect
-    const prodUrl = 'https://sexy-live-room.vercel.app';
-    const redirectTo = `${prodUrl}/`;
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo,
-        queryParams: { access_type: 'offline', prompt: 'consent' },
-        skipBrowserRedirect: false,
+    setLoading(true);
+    try {
+      const redirectTo = 'https://sexy-live-room.vercel.app/';
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          queryParams: { access_type: 'online', prompt: 'select_account' },
+          skipBrowserRedirect: false,
+        },
+      });
+      if (error) {
+        toast.error('Google login imeshindwa: ' + error.message);
+        setLoading(false);
       }
-    });
-    if (error) toast.error('Google login imeshindwa: ' + error.message);
+    } catch (error: any) {
+      toast.error('Google login imeshindwa: ' + (error?.message || 'Jaribu tena.'));
+      setLoading(false);
+    }
   }
 
   async function getOrCreateProfile(authUser: any, rawPhone: string) {
