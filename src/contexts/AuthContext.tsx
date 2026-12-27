@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { User } from '@supabase/supabase-js';
 import { supabase, isAdminPhone, isAdminEmail } from '@/lib/supabase';
 import { UserProfile } from '@/types';
+import { getDeviceInfo } from '@/lib/deviceManager';
 
 interface AuthContextType {
   user: User | null;
@@ -154,6 +155,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void supabase.removeChannel(channel);
     };
   }, [user?.id, fetchAndSetProfile]);
+
+  // Register this browser/device and watch for remote revocation or blocking.
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    let checking = false;
+    const device = getDeviceInfo(user.id);
+    const register = async () => {
+      try {
+        const { data, error } = await supabase.rpc('register_my_device', {
+          p_device_id: device.deviceId,
+          p_device_name: device.deviceName,
+          p_browser: device.browser,
+          p_os: device.os,
+          p_device_type: device.deviceType,
+        });
+        if (!active) return;
+        if (error) { console.warn('[Devices] Registration failed:', error.message); return; }
+        if (data?.allowed === false) {
+          console.warn('[Devices] This device is blocked.');
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
+      } catch (error) { console.warn('[Devices] Registration error:', error); }
+    };
+    const verify = async () => {
+      if (!active || checking || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const { data, error } = await supabase.rpc('check_my_device_session');
+        if (active && !error && data === false) {
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
+      } catch (error) { console.warn('[Devices] Session check failed:', error); }
+      finally { checking = false; }
+    };
+    void register();
+    const timer = window.setInterval(() => { void verify(); }, 12000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id]);
 
   // Expose refreshProfile globally so other pages can trigger balance refresh
   useEffect(() => {
