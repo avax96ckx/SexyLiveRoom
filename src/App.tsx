@@ -43,8 +43,8 @@ import { Phone, Video, X, PhoneOff, MessageCircle } from "lucide-react";
 // ─── Global upload controls (remain visible while navigating routes) ────────
 function UploadDock() {
   const [items, setItems] = useState<Array<{
-    sessionId: string; fileName: string; fileSize: number; progress: number;
-    paused: boolean; cancelled: boolean;
+    sessionId: string; fileName: string; fileSize: number; uploadedBytes: number;
+    progress: number; speed: number; paused: boolean; cancelled: boolean;
   }>>([]);
   const [recovered, setRecovered] = useState<Array<{
     id: string; file_name: string; file_size: number; status: string; progress: number;
@@ -59,7 +59,8 @@ function UploadDock() {
       if (!alive) return;
       setItems(Array.from(globalUploadTracker.sessions.values()).map((s) => ({
         sessionId: s.sessionId, fileName: s.fileName, fileSize: s.fileSize,
-        progress: s.progress, paused: s.paused, cancelled: s.cancelled,
+        uploadedBytes: s.uploadedBytes || 0, progress: s.progress,
+        speed: globalUploadTracker.getSpeed(s.sessionId), paused: s.paused, cancelled: s.cancelled,
       })));
       setRecovered(globalUploadTracker.recovered.map((s) => ({
         id: s.id, file_name: s.file_name, file_size: Number(s.file_size),
@@ -122,7 +123,10 @@ function UploadDock() {
             <div className="mb-2 flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-white">{item.fileName}</p>
-                <p className="mt-1 text-[11px] text-gray-400">{formatSize(item.fileSize)} · {Math.round(item.progress)}%</p>
+                <p className="mt-1 text-[11px] text-gray-300 tabular-nums">
+                  {formatSize(item.uploadedBytes)} / {formatSize(item.fileSize)} · {Math.floor(item.progress)}%
+                  {item.speed > 0 ? <span className="text-pink-300"> · {formatSize(item.speed)}/s</span> : null}
+                </p>
               </div>
               <div className="flex shrink-0 gap-1">
                 {item.paused
