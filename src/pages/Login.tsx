@@ -20,6 +20,7 @@ export default function Login() {
   const [username, setUsername] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showEmailAuth, setShowEmailAuth] = useState(false);
   const [emailMode, setEmailMode] = useState<'login' | 'signup'>('login');
   const [emailAddress, setEmailAddress] = useState('');
   const [emailPassword, setEmailPassword] = useState('');
