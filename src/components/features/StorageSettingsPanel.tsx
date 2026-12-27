@@ -99,7 +99,7 @@ export default function StorageSettingsPanel() {
     setSaving(true);
     const rows = [
       { key: 'bunny_library_id', value: config.libraryId.trim() },
-      { key: 'bunny_cdn_hostname', value: config.cdnHostname.trim().replace(/^https?:\\/\\//i, '').replace(/\\/$/, '') },
+      { key: 'bunny_cdn_hostname', value: config.cdnHostname.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '') },
       { key: 'video_storage_destination', value: config.destination },
     ];
     const { error } = await supabase.from('app_settings').upsert(rows, { onConflict: 'key' });
