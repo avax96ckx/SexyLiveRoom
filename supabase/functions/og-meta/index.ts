@@ -146,7 +146,7 @@ serve(async (req) => {
     if (type === 'profile') {
       try {
         const resp = await fetch(
-          `${supabaseUrl}/rest/v1/user_profiles?id=eq.${id}&select=username,avatar_url,is_vip,is_business,blue_tick,phone_visible`, 
+          `${supabaseUrl}/rest/v1/user_profiles?id=eq.${id}&select=username,avatar_url,thumbnail_url,thumb_urls,is_vip,is_business,blue_tick,phone_visible`, 
           { headers: dbHeaders }
         )
         const profData = await resp.json()
@@ -155,7 +155,7 @@ serve(async (req) => {
           title = `${prof.username} - SEXY LIVE ROOM`
           const badges = [prof.is_vip ? '👑 VIP' : '', prof.is_business ? '💼 Business' : '', prof.blue_tick ? '✓ Verified' : ''].filter(Boolean).join(' ')
           description = `Angalia profaili ya ${prof.username}${badges ? ` ${badges}` : ''} kwenye SEXY LIVE ROOM`
-          image = prof.avatar_url || image
+          image = prof.thumbnail_url || (Array.isArray(prof.thumb_urls) ? prof.thumb_urls.find((item: string) => item && !/\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(item)) : '') || prof.avatar_url || image
           ogType = 'profile'
           shareUrl = `${siteOrigin}/profile/${encodeURIComponent(id)}?shared=1`
         }
@@ -177,7 +177,8 @@ serve(async (req) => {
           description = isRoom 
             ? `Ingia Live Room ya ${opt.name} sasa kwenye SEXY LIVE ROOM! Usipigie kicwa.`
             : `Piga Video Call na ${opt.name} kwenye SEXY LIVE ROOM!${opt.price > 0 ? ` Bei: TZS ${parseFloat(opt.price).toLocaleString()}` : ' 🆓 Bure'}`
-          image = opt.cover_url || image
+          const liveThumbs = Array.isArray(opt.thumb_urls) ? opt.thumb_urls : []
+          image = [opt.thumbnail_url, ...liveThumbs, opt.cover_url, opt.image_url].find((item: string) => item && !/\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(item)) || ''
           shareUrl = `${siteOrigin}/live?opt=${encodeURIComponent(id)}`
         }
       } catch (e) { console.error('live fetch error:', e) }
@@ -198,10 +199,7 @@ serve(async (req) => {
           description = post.description || `Tazama post hii kwenye TIKSEXY.${post.location ? ` 📍 ${post.location}` : ''}`
           const mediaUrls = Array.isArray(post.media_urls) && post.media_urls.length ? post.media_urls : (post.media_url ? [post.media_url] : [])
           const thumbUrls = Array.isArray(post.thumb_urls) ? post.thumb_urls : []
-          image = post.thumbnail_url || thumbUrls[0] || mediaUrls[0] || image
-          if (image && /\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(image)) {
-            image = thumbUrls[0] || post.thumbnail_url || siteOgImage
-          }
+          image = [post.thumbnail_url, ...thumbUrls, ...mediaUrls].find((item: string) => item && !/\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(item)) || ''
           ogType = 'article'
           shareUrl = `${siteOrigin}/tiksexy?post=${encodeURIComponent(id)}`
           if (post.created_at) datePublished = post.created_at
@@ -213,7 +211,7 @@ serve(async (req) => {
     if (type === 'admin_service') {
       try {
         const resp = await fetch(
-          `${supabaseUrl}/rest/v1/services?id=eq.${encodeURIComponent(id)}&type=eq.admin_service&is_active=eq.true&select=name,description,image_url,thumbnail_url,price`,
+          `${supabaseUrl}/rest/v1/services?id=eq.${encodeURIComponent(id)}&type=eq.admin_service&is_active=eq.true&select=name,description,image_url,thumbnail_url,thumb_urls,price`,
           { headers: dbHeaders }
         )
         const rows = await resp.json()
@@ -221,7 +219,8 @@ serve(async (req) => {
         if (service) {
           title = `${service.name || 'Huduma'} - SEXY LIVE ROOM`
           description = service.description || `Angalia huduma ya ${service.name || 'SEXY LIVE ROOM'}.`
-          image = service.thumbnail_url || service.image_url || siteOgImage
+          const serviceThumbs = Array.isArray(service.thumb_urls) ? service.thumb_urls : []
+          image = [service.thumbnail_url, ...serviceThumbs, service.image_url].find((item: string) => item && !/\\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(item)) || ''
           if (Number(service.price || 0) > 0) description += ` Bei: TZS ${Number(service.price).toLocaleString('en-US')}.`
           ogType = 'article'
           shareUrl = `${siteOrigin}/admin-services?service=${encodeURIComponent(id)}`
