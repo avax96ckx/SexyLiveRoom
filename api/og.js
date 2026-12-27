@@ -461,8 +461,7 @@ export default async function handler(req, res) {
       res.setHeader('Location', target);
       return res.status(302).end();
     }
-    const service = await fetchPublicService(String(serviceId));
-    if (service) return renderServicePreview(service, canonical, protocol + '://' + host + target, res);
+    if (await renderEntityMetadataPreview('admin_service', serviceId, target, canonical, req, res)) return;
     return serveSharePreview(req, res, canonical);
   }
 
@@ -479,14 +478,14 @@ export default async function handler(req, res) {
     }
     if (share.kind === 'l') {
       const target = '/live?opt=' + encodeURIComponent(share.id);
-      const option = await fetchPublicLiveOption(share.id);
-      if (option) return renderLivePreview(option, share, res);
+      const target = '/live?opt=' + encodeURIComponent(share.id);
+      if (await renderEntityMetadataPreview('live', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
     if (share.kind === 't') {
       const target = '/tiksexy?post=' + encodeURIComponent(share.id);
-      const post = await fetchPublicPost(share.id);
-      if (post) return renderPostPreview(post, share, res);
+      const target = '/tiksexy?post=' + encodeURIComponent(share.id);
+      if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
       return serveSharePreview(req, res, share.shortUrl);
     }
     const post = await fetchPublicPost(share.id);
@@ -506,8 +505,7 @@ export default async function handler(req, res) {
       res.setHeader('Location', target);
       return res.status(302).end();
     }
-    const profile = await fetchPublicProfile(String(resolvedProfileId));
-    if (profile) return renderProfilePreview(profile, canonical, res);
+    if (await renderEntityMetadataPreview('profile', resolvedProfileId, target, canonical, req, res)) return;
     return serveSharePreview(req, res, canonical);
   }
 
