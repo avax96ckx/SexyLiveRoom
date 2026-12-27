@@ -158,7 +158,7 @@ export default function Login() {
     const cleanEmail = emailAddress.trim().toLowerCase();
     const cleanPassword = emailPassword;
     if (!cleanEmail) return toast.error('Weka email yako');
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) return toast.error('Email si sahihi');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return toast.error('Email si sahihi');
     if (cleanPassword.length < 6) return toast.error('Password lazima iwe herufi 6 au zaidi');
     if (emailMode === 'signup' && !emailName.trim()) return toast.error('Weka jina lako');
     setEmailLoading(true);
