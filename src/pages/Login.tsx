@@ -329,7 +329,7 @@ export default function Login() {
               💡 Tatizo la kuingia? Wasiliana na msaada kupitia{' '}
               <button onClick={async () => {
                 const { data } = await supabase.from('app_settings').select('value').eq('key', 'whatsapp_support').single();
-                const num = ((data?.value) || '+255655299602').replace(/\\D/g, '');
+                const num = ((data?.value) || '+255655299602').replace(/[^0-9]/g, '');
                 window.open(`https://wa.me/${num}`, '_blank');
               }} className="text-green-400 underline">WhatsApp</button>
             </p>
