@@ -94,14 +94,14 @@ export default function Index() {
           .select('id,name,type,price,cover_url,is_active')
           .ilike('name', pattern).eq('is_active', true).limit(15));
       }
-      if ((searchCategory === 'all' || searchCategory === 'messages') && user?.id) {
+      if (searchCategory === 'all' || searchCategory === 'messages') {
         // Private chats: only search messages belonging to the signed-in user's own conversations.
-        add('chat_message', supabase.from('messages')
+        if (user?.id) add('chat_message', supabase.from('messages')
           .select('id,sender_id,receiver_id,content,created_at')
           .ilike('content', pattern)
           .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
           .order('created_at', { ascending: false }).limit(30));
-        // Public SexChatRoom messages.
+        // Public SexChatRoom messages are searchable for everyone.
         add('room_message', supabase.from('room_messages')
           .select('id,user_id,content,created_at')
           .ilike('content', pattern).eq('is_deleted', false)
