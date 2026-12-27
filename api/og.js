@@ -208,8 +208,11 @@ async function fetchPublicService(id) {
 function renderServicePreview(service, shortUrl, targetUrl, res) {
   const name = service.name || 'Huduma ya SEXY LIVE ROOM';
   const description = service.description || 'Angalia huduma hii ndani ya SEXY LIVE ROOM.';
-  const imageUrl = [service.thumbnail_url, service.image_url].find(url => typeof url === 'string' && /^https:\/\//i.test(url))
-    || 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
+  const rawImage = [service.thumbnail_url, service.image_url].find(url => typeof url === 'string' && url.trim()) || '';
+  const imageUrl = /^https:\/\//i.test(rawImage) ? rawImage
+    : rawImage.startsWith('/') ? 'https://sexy-live-room.vercel.app' + rawImage
+    : rawImage ? (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '') + '/storage/v1/object/public/' + rawImage.replace(/^\/+/, '')
+    : 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
   const title = escapeHtml(name + ' | Huduma za Admin - SEXY LIVE ROOM');
   const desc = escapeHtml(description.slice(0, 500));
   const image = escapeHtml(imageUrl);
