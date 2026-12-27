@@ -48,6 +48,23 @@ function hasPostSpecificOgImage(html) {
   return false;
 }
 
+function resolvePublicAssetUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^https:\/\//i.test(raw)) return raw;
+  if (/^http:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://');
+  if (raw.startsWith('/')) return 'https://sexy-live-room.vercel.app' + raw;
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  return supabaseUrl ? supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/public/' + raw.replace(/^\/+/, '') : '';
+}
+
+function isPreviewImageUrl(value) {
+  const url = String(value || '').trim();
+  if (!/^https:\/\//i.test(url)) return false;
+  if (/\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i.test(url)) return false;
+  return true;
+}
+
 function escapeHtml(value) {
   return String(value || '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -132,7 +149,7 @@ async function fetchPublicPost(id) {
   if (!supabaseUrl || !anonKey) return null;
   const endpoint = new URL('/rest/v1/content_posts', supabaseUrl);
   endpoint.searchParams.set('id', 'eq.' + id);
-  endpoint.searchParams.set('select', 'id,type,title,description,media_url,media_urls,thumbnail_url,uploader:uploader_id(username)');
+  endpoint.searchParams.set('select', 'id,type,title,description,media_url,media_urls,thumbnail_url,thumb_urls,uploader:uploader_id(username)');
   endpoint.searchParams.set('limit', '1');
   try {
     const response = await fetch(endpoint.toString(), {
@@ -306,7 +323,9 @@ function renderPostPreview(post, share, res) {
   const description = (post.description || title || 'Tazama post hii ndani ya SEXY LIVE ROOM') + ' • Imewekwa na ' + creator;
   const media = Array.isArray(post.media_urls) ? post.media_urls : [];
   const videoPattern = /\.(mp4|m4v|mov|webm|avi|mkv|m3u8)(?:[?#]|$)/i;
-  const mediaCandidates = [post.media_url, ...media].filter(url => typeof url === 'string' && /^https:\/\//i.test(url));
+  const mediaCandidates = [post.media_url, ...media].map(resolvePublicAssetUrl).filter(Boolean);
+  const thumbCandidates = [post.thumbnail_url, ...(Array.isArray(post.thumb_urls) ? post.thumb_urls : [])]
+    .map(resolvePublicAssetUrl).filter(isPreviewImageUrl);
   const detectedVideoUrl = mediaCandidates.find(url => videoPattern.test(url)) || '';
   // Some uploaded video URLs are signed/CDN URLs without a visible file extension.
   // The database post type is the authoritative fallback for classifying them.
@@ -316,11 +335,10 @@ function renderPostPreview(post, share, res) {
   // attached to the post before falling back to the site's default artwork.
   const originalPhoto = mediaCandidates.find(url => !videoPattern.test(url) && url !== videoUrl);
   const fallbackImage = 'https://akbbwymyporonqewakbb.backend.onspace.ai/storage/v1/object/public/content/seo/og-image_1786125988124.png';
-  const candidateImage = videoUrl ? (post.thumbnail_url || originalPhoto) : (originalPhoto || post.thumbnail_url);
-  // Social crawlers need an absolute, publicly reachable HTTPS image URL.
-  const imageUrl = typeof candidateImage === 'string' && /^https:\/\//i.test(candidateImage)
-    ? candidateImage
-    : fallbackImage;
+  // Prefer the exact post thumbnail, including per-media thumb_urls; for a
+  // photo post use its first image media, and never publish a video as og:image.
+  const candidateImage = thumbCandidates[0] || originalPhoto || '';
+  const imageUrl = isPreviewImageUrl(candidateImage) ? candidateImage : fallbackImage;
   const safeTitle = escapeHtml(title + ' | ' + creator + ' - SEXY LIVE ROOM');
   const safeDescription = escapeHtml(description.slice(0, 500));
   const safeImage = escapeHtml(/^https:\/\//i.test(imageUrl) ? imageUrl : '');
