@@ -491,6 +491,8 @@ export default async function handler(req, res) {
     }
     if (share.kind === 't') {
       const target = '/tiksexy?post=' + encodeURIComponent(share.id);
+      const tikSexyPost = await fetchPublicPost(share.id);
+      if (tikSexyPost) return renderPostPreview(tikSexyPost, share, res);
       // Match the working Malaya/Video flow: resolve metadata through the
       // original app backend, which owns the TikSexy content records.
       if (await renderEntityMetadataPreview('tiksexy', share.id, target, share.shortUrl, req, res)) return;
