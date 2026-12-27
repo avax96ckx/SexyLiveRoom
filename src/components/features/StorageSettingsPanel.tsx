@@ -91,7 +91,7 @@ export default function StorageSettingsPanel() {
     if (!data.session?.access_token) throw new Error('Ingia tena kama Admin.');
     return { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' };
   }
-  useEffect(() => { refresh().catch(e => toast.error(e.message)); finallyLoad(); async function finallyLoad(){setLoading(false);} }, []);
+  useEffect(() => { refresh().catch(e => toast.error(e.message)).finally(() => setLoading(false)); }, []);
 
   const save = async () => {
     if (!config.libraryId.trim()) return toast.error('Weka Bunny Stream Library ID.');
