@@ -69,14 +69,21 @@ export default function Settings() {
   async function loadMyDevices() {
     if (!user) return;
     setDevicesLoading(true);
-    const { data, error } = await supabase.rpc('list_my_devices');
-    if (error) {
-      console.error('[Devices] Load failed:', error);
-      toast.error('Imeshindikana kupata vifaa. Jaribu tena.');
-    } else {
-      setMyDevices(Array.isArray(data) ? data : []);
+    try {
+      const { data, error } = await supabase.rpc('list_my_devices');
+      if (error) {
+        console.error('[Devices] Load failed:', { code: error.code, message: error.message, details: error.details, hint: error.hint });
+        toast.error(`Imeshindikana kupata vifaa: ${error.message || error.code || 'Hitilafu ya server'}`);
+        return;
+      }
+      const rows = Array.isArray(data) ? data : Array.isArray((data as any)?.devices) ? (data as any).devices : [];
+      setMyDevices(rows);
+    } catch (error: any) {
+      console.error('[Devices] Unexpected load error:', error);
+      toast.error(`Hitilafu ya kupata vifaa: ${error?.message || 'Jaribu tena.'}`);
+    } finally {
+      setDevicesLoading(false);
     }
-    setDevicesLoading(false);
   }
 
   async function removeDevice(device: any) {
