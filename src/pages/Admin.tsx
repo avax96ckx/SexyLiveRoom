@@ -10,6 +10,7 @@ import UploadProgress from '@/components/features/UploadProgress';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 import BlueTick from '@/components/features/BlueTick';
 import HomeThemesPanel from '@/components/features/HomeThemesPanel';
+import StorageSettingsPanel from '@/components/features/StorageSettingsPanel';
 
 function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   progress: number; fileName?: string; fileSize?: number; uploadedBytes?: number;
@@ -34,7 +35,7 @@ function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   );
 }
 
-type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo' | 'homethemes';
+type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo' | 'homethemes' | 'storage';
 
 function WhatsAppBlastPanel({ members }: { members: UserProfile[] }) {
   const [waMsg, setWaMsg] = useState('');
@@ -1275,6 +1276,7 @@ export default function Admin() {
     { id: 'adminservices', label: 'Huduma Admin', icon: <span className="text-sm">💋</span> },
     { id: 'homeedit', label: 'Home Edit', icon: <span className="text-sm">🏠</span> },
     { id: 'homethemes', label: 'Home Themes', icon: <Palette className="w-4 h-4" /> },
+    { id: 'storage', label: 'Storage Settings', icon: <UploadCloud className="w-4 h-4" /> },
     { id: 'seo', label: 'SEO', icon: <span className="text-sm">🔍</span> },
   ];
 
@@ -1320,6 +1322,7 @@ export default function Admin() {
       <div className="max-w-md mx-auto px-4">
 
         {tab === 'homethemes' && <HomeThemesPanel />}
+        {tab === 'storage' && <StorageSettingsPanel />}
 
         {/* ── SEO ── */}
         {tab === 'seo' && (
