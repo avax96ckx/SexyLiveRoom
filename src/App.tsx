@@ -138,9 +138,18 @@ function UploadDock() {
                   className="rounded-lg bg-red-500/15 px-2 text-red-400 hover:bg-red-500/25">×</button>
               </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-pink-500 to-fuchsia-400 transition-all duration-300"
-                style={{ width: Math.max(0, Math.min(100, item.progress)) + "%" }} />
+            <div
+              className="relative h-3 overflow-hidden rounded-full bg-white/10"
+              role="progressbar"
+              aria-label={"Maendeleo ya upload ya " + item.fileName}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.floor(item.progress)}
+            >
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-pink-600 via-fuchsia-400 to-pink-300 transition-[width] duration-150 ease-linear"
+                style={{ width: Math.max(0, Math.min(100, item.progress)) + "%" }}
+              />
             </div>
             <p className="mt-2 text-[10px] text-gray-500">
               {item.paused ? "Imesitishwa — bonyeza Endelea." : "Inapakia; unaweza kuendelea kutumia tovuti."}
