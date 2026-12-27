@@ -57,7 +57,72 @@ export default function Index() {
   const [searchCategory, setSearchCategory] = useState('all');
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Telegram-style instant search across public content, members and services.
+  // Telegram-style global search: debounce keystrokes, search each real table independently,
+  // and ignore a failed table instead of letting it hide results from the others.
+  useEffect(() => {
+    if (!showGlobalSearch) return;
+    const q = globalSearch.trim().replace(/\\s+/g, ' ');
+    if (!q) { setGlobalResults([]); setSearchLoading(false); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSearchLoading(true);
+      const safe = q.replace(/[,%()]/g, ' ').trim();
+      const pattern = `%${safe}%`;
+      const jobs: Promise<any>[] = [];
+      const add = (kind: string, query: PromiseLike<any>) => jobs.push(Promise.resolve(query).then(({ data, error }: any) => {
+        if (error) { console.warn('[GlobalSearch:' + kind + ']', error.message); return { kind, data: [] }; }
+        return { kind, data: data || [] };
+      }).catch(error => { console.warn('[GlobalSearch:' + kind + ']', error); return { kind, data: [] }; }));
+
+      if (searchCategory === 'all' || searchCategory === 'posts') {
+        add('post', supabase.from('content_posts')
+          .select('id,type,section,title,description,location,thumbnail_url,media_url,created_at,uploader_id')
+          .or(`title.ilike.${pattern},description.ilike.${pattern},location.ilike.${pattern}`)
+          .order('created_at', { ascending: false }).limit(30));
+      }
+      if (searchCategory === 'all' || searchCategory === 'people') {
+        add('person', supabase.from('user_profiles')
+          .select('id,username,avatar_url,is_vip,is_business,is_admin,blue_tick')
+          .ilike('username', pattern).limit(25));
+      }
+      if (searchCategory === 'all' || searchCategory === 'services') {
+        add('service', supabase.from('services')
+          .select('id,name,description,image_url,price,type,is_active')
+          .or(`name.ilike.${pattern},description.ilike.${pattern}`)
+          .eq('is_active', true).limit(20));
+        add('live', supabase.from('live_options')
+          .select('id,name,type,price,cover_url,is_active')
+          .ilike('name', pattern).eq('is_active', true).limit(15));
+      }
+      if ((searchCategory === 'all' || searchCategory === 'messages') && user?.id) {
+        // Private chats: only search messages belonging to the signed-in user's own conversations.
+        add('chat_message', supabase.from('messages')
+          .select('id,sender_id,receiver_id,content,created_at')
+          .ilike('content', pattern)
+          .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+          .order('created_at', { ascending: false }).limit(30));
+        // Public SexChatRoom messages.
+        add('room_message', supabase.from('room_messages')
+          .select('id,user_id,content,created_at')
+          .ilike('content', pattern).eq('is_deleted', false)
+          .order('created_at', { ascending: false }).limit(30));
+      }
+      const groups = await Promise.all(jobs);
+      if (cancelled) return;
+      const merged = groups.flatMap(group => group.data.map((item: any) => ({ ...item, _kind: group.kind })));
+      const needle = q.toLocaleLowerCase();
+      merged.sort((a, b) => {
+        const label = (item: any) => String(item.username || item.title || item.name || item.content || item.description || '').toLocaleLowerCase();
+        const av = label(a), bv = label(b);
+        return Number(bv.startsWith(needle)) - Number(av.startsWith(needle)) || new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+      setGlobalResults(merged);
+      setSearchLoading(false);
+    }, 180);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [globalSearch, showGlobalSearch, searchCategory, user?.id]);
+
+
   useEffect(() => {
     if (!showGlobalSearch) return;
     const q = globalSearch.trim();
@@ -126,8 +191,14 @@ export default function Index() {
     if (item._kind === 'person') { navigate(`/profile/${item.id}`); return; }
     if (item._kind === 'service') { navigate('/admin-services'); return; }
     if (item._kind === 'live') { navigate('/live'); return; }
+    if (item._kind === 'chat_message') {
+      const otherId = item.sender_id === user?.id ? item.receiver_id : item.sender_id;
+      if (otherId) navigate(`/chat/${otherId}?message=${item.id}`);
+      return;
+    }
+    if (item._kind === 'room_message') { navigate(`/sexyroom?message=${item.id}`); return; }
     if (item._kind === 'post') {
-      if (item.source === 'tiksexy') navigate(`/tiksexy?post=${item.id}`);
+      if (item.section === 'tiksexy' || item.type === 'tiksexy') navigate(`/tiksexy?post=${item.id}`);
       else if (item.type === 'video') navigate(`/video?post=${item.id}`);
       else if (item.type === 'live') navigate('/live');
       else navigate(`/malaya?post=${item.id}`);
@@ -869,7 +940,7 @@ export default function Index() {
                 {globalSearch && <button onClick={() => { setGlobalSearch(''); searchInputRef.current?.focus(); }} className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/10 text-gray-300 flex items-center justify-center"><X className="w-4 h-4" /></button>}
               </div>
               <div className="flex gap-2 overflow-x-auto pt-3 pb-1">
-                {[['all','Vyote'],['posts','Posts'],['people','Watu'],['services','Huduma']].map(([key,label]) => (
+                {[['all','Vyote'],['posts','Posts'],['people','Watu'],['messages','Meseji'],['services','Huduma']].map(([key,label]) => (
                   <button key={key} onClick={() => setSearchCategory(key)} className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold transition-all ${searchCategory === key ? 'bg-primary text-white shadow-lg shadow-pink-500/20' : 'bg-white/5 text-gray-400 border border-white/10'}`}>{label}</button>
                 ))}
               </div>
@@ -888,15 +959,15 @@ export default function Index() {
                     const isPerson = item._kind === 'person';
                     const isService = item._kind === 'service';
                     const isLive = item._kind === 'live';
-                    const title = item.username || item.title || item.name || 'Bila jina';
+                    const title = item.username || item.title || item.name || (isChatMessage ? 'Ujumbe wa Chat' : isRoomMessage ? 'SexChatRoom' : 'Bila jina');
                     const image = item.avatar_url || item.thumbnail_url || item.image_url || item.cover_url || item.media_url;
-                    const subtitle = isPerson ? (item.is_business ? 'Business Account' : item.is_admin ? 'Admin' : 'Member') : isService ? (item.description || 'Huduma') : isLive ? (item.description || 'Live') : (item.description || item.caption || item.location || (item.type === 'video' ? 'Video' : item.source === 'tiksexy' ? 'TikSexy' : 'Post'));
+                    const isChatMessage = item._kind === 'chat_message'; const isRoomMessage = item._kind === 'room_message'; const subtitle = isChatMessage || isRoomMessage ? (item.content || 'Ujumbe') : isPerson ? (item.is_business ? 'Business Account' : item.is_admin ? 'Admin' : 'Member') : isService ? (item.description || 'Huduma') : isLive ? (item.type || 'Live') : (item.description || item.location || (item.type === 'video' ? 'Video' : item.section === 'tiksexy' ? 'TikSexy' : 'Post'));
                     return (
                       <button key={`${item._kind}-${item.id || index}`} onClick={() => openSearchResult(item)} className="w-full flex items-center gap-3 p-3 rounded-2xl text-left bg-white/[0.045] border border-white/[0.07] hover:bg-white/[0.08] active:scale-[0.99] transition-all">
                         <div className="w-14 h-14 rounded-xl overflow-hidden bg-gradient-to-br from-[#35102d] to-[#171126] flex-shrink-0 flex items-center justify-center">
-                          {image ? <img src={image} alt="" loading="lazy" className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : isPerson ? <UserRound className="w-6 h-6 text-pink-300" /> : isLive ? <Radio className="w-6 h-6 text-pink-300" /> : isService ? <Sparkles className="w-6 h-6 text-pink-300" /> : <Video className="w-6 h-6 text-pink-300" />}
+                          {image ? <img src={image} alt="" loading="lazy" className="w-full h-full object-cover" onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : isPerson ? <UserRound className="w-6 h-6 text-pink-300" /> : isLive ? <Radio className="w-6 h-6 text-pink-300" /> : isService ? <Sparkles className="w-6 h-6 text-pink-300" /> : (isChatMessage || isRoomMessage) ? <MessageCircle className="w-6 h-6 text-pink-300" /> : <Video className="w-6 h-6 text-pink-300" />}
                         </div>
-                        <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><p className="text-white text-sm font-bold truncate">{title}</p>{isPerson && item.blue_tick && <span className="text-sky-400 text-xs">✓</span>}{isPerson && item.is_vip && <span className="text-yellow-400 text-[9px] font-black">VIP</span>}</div><p className="text-gray-400 text-xs truncate mt-1">{subtitle}</p><p className="text-primary/80 text-[10px] mt-1">{isPerson ? 'MTU' : isService ? 'HUDUMA' : isLive ? 'LIVE' : item.source === 'tiksexy' ? 'TIKSEXY' : String(item.type || 'POST').toUpperCase()}</p></div>
+                        <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5"><p className="text-white text-sm font-bold truncate">{title}</p>{isPerson && item.blue_tick && <span className="text-sky-400 text-xs">✓</span>}{isPerson && item.is_vip && <span className="text-yellow-400 text-[9px] font-black">VIP</span>}</div><p className="text-gray-400 text-xs truncate mt-1">{subtitle}</p><p className="text-primary/80 text-[10px] mt-1">{isPerson ? 'MTU' : isService ? 'HUDUMA' : isLive ? 'LIVE' : isChatMessage ? 'PRIVATE CHAT' : isRoomMessage ? 'SEXCHATROOM' : item.section === 'tiksexy' ? 'TIKSEXY' : String(item.type || 'POST').toUpperCase()}</p></div>
                         <ChevronRight className="w-4 h-4 text-gray-500 flex-shrink-0" />
                       </button>
                     );
