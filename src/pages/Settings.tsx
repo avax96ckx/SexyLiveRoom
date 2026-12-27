@@ -2,8 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useApp } from '@/contexts/AppContext';
-import { supabase } from '@/lib/supabase';
-import { globalUploadTracker } from '@/lib/supabase';
+import { supabase, globalUploadTracker, deviceManagementRpc } from '@/lib/supabase';
 import { AppSettings } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
 import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package, Monitor, Smartphone, Tablet, Shield, ShieldOff, Trash2, Clock, MapPin } from 'lucide-react';
@@ -70,7 +69,7 @@ export default function Settings() {
     if (!user) return;
     setDevicesLoading(true);
     try {
-      const { data, error } = await supabase.rpc('list_my_devices');
+      const { data, error } = await deviceManagementRpc('list_my_devices');
       if (error) {
         console.error('[Devices] Load failed:', { code: error.code, message: error.message, details: error.details, hint: error.hint });
         toast.error(`Imeshindikana kupata vifaa: ${error.message || error.code || 'Hitilafu ya server'}`);
@@ -90,7 +89,7 @@ export default function Settings() {
     const label = device.device_name || 'kifaa hiki';
     if (!window.confirm(`Una uhakika unataka kuondoa ${label}? Kifaa hicho kitatolewa kwenye akaunti.`)) return;
     setDeviceBusy(device.device_id);
-    const { data, error } = await supabase.rpc('remove_my_device', { p_device_id: device.device_id });
+    const { data, error } = await deviceManagementRpc('remove_my_device', { p_device_id: device.device_id });
     setDeviceBusy(null);
     if (error) { toast.error('Imeshindikana kuondoa kifaa: ' + error.message); return; }
     if (data?.was_current || device.is_current) {
@@ -105,7 +104,7 @@ export default function Settings() {
 
   async function changeDeviceBlock(device: any, blocked: boolean) {
     setDeviceBusy(device.device_id);
-    const { error } = await supabase.rpc('set_my_device_blocked', {
+    const { error } = await deviceManagementRpc('set_my_device_blocked', {
       p_device_id: device.device_id,
       p_blocked: blocked,
     });
