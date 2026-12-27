@@ -37,4 +37,4 @@ jobs:
             echo "SUPABASE_ACCESS_TOKEN is not configured; skipping Edge Function deploy."
             exit 0
           fi
-          npx --yes supabase@latest functions deploy og-meta --project-ref akbbwymyporonqewakbb --no-verify-jwt
+          npx --yes supabase@latest functions deploy og-meta --project-ref akbbwymyporonqewakbb --no-verify-jwt --yes
