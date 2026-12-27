@@ -10,6 +10,7 @@ import AdSlot from '@/components/features/AdSlot';
 import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
+import { getVideoStorageDestination, uploadBunnyStreamVideo } from '@/lib/bunnyStream';
 
 
 function buildSocialPostUrl(post: ContentPost, _route: string, _fallbackTitle: string): string {
@@ -697,6 +698,7 @@ export default function VideoSection() {
       let uploadedSize = 0;
       const uploadedUrls: string[] = [];
       const uploadedThumbs: string[] = [];
+      const storageDestination = await getVideoStorageDestination();
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         setCurrentUploadIdx(i);
@@ -705,26 +707,36 @@ export default function VideoSection() {
         const ext = file.name.split('.').pop() || 'mp4';
         const path = `video/${user.id}/${Date.now()}_${i}.${ext}`;
         try {
-          const url = await uploadFile('content', path, file, (pct) => {
-            const fp = file.size * pct / 100;
-            setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
-            setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
-            setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
-          }, sessionId);
+          let url = '';
+          let vThumbUrl = '';
+          if (storageDestination === 'bunny') {
+            const bunny = await uploadBunnyStreamVideo(file, files.length > 1 ? `${uploadData.title} (${i + 1})` : uploadData.title, (pct) => {
+              const fp = file.size * pct / 100;
+              setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
+              setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
+              setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
+            });
+            url = bunny.mediaUrl;
+            vThumbUrl = bunny.thumbnailUrl;
+          } else {
+            url = await uploadFile('content', path, file, (pct) => {
+              const fp = file.size * pct / 100;
+              setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
+              setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
+              setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
+            }, sessionId);
+            if (file.type.startsWith('video')) {
+              try {
+                const blob = (i === 0 && autoThumbBlob) ? autoThumbBlob : await generateVideoThumbnail(file);
+                if (blob) {
+                  const tf = new File([blob], `vt_${i}_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                  vThumbUrl = await uploadFile('content', `video/thumb/${user.id}/v${i}_${Date.now()}.jpg`, tf);
+                }
+              } catch {}
+            }
+          }
           uploadedSize += file.size;
           uploadedUrls.push(url);
-          // Generate unique thumbnail for EACH video
-          let vThumbUrl = '';
-          if (file.type.startsWith('video')) {
-            try {
-              // Use pre-gen blob for first video, generate fresh for others
-              const blob = (i === 0 && autoThumbBlob) ? autoThumbBlob : await generateVideoThumbnail(file);
-              if (blob) {
-                const tf = new File([blob], `vt_${i}_${Date.now()}.jpg`, { type: 'image/jpeg' });
-                vThumbUrl = await uploadFile('content', `video/thumb/${user.id}/v${i}_${Date.now()}.jpg`, tf);
-              }
-            } catch {}
-          }
           uploadedThumbs.push(vThumbUrl || globalThumbUrl);
         } catch (e) {
           throw new Error(`Imeshindwa kupakia video ${i + 1} (${file.name}): ${(e as Error).message || 'Upload error'}`);
