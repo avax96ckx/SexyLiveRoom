@@ -906,6 +906,44 @@ function GlobalAppSettings() {
   return null;
 }
 
+function GlobalVideoStorageChooser() {
+  const [open, setOpen] = useState(false);
+  const resolver = useRef<((choice: 'supabase' | 'bunny') => void) | null>(null);
+  useEffect(() => {
+    (window as any).__videoStorageChooserReady = true;
+    const handleChoiceRequest = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (typeof detail?.resolve !== 'function') return;
+      resolver.current?.('supabase');
+      resolver.current = detail.resolve;
+      setOpen(true);
+    };
+    window.addEventListener('video-storage-choice-request', handleChoiceRequest);
+    return () => {
+      (window as any).__videoStorageChooserReady = false;
+      window.removeEventListener('video-storage-choice-request', handleChoiceRequest);
+      resolver.current?.('supabase');
+      resolver.current = null;
+    };
+  }, []);
+  const choose = (choice: 'supabase' | 'bunny') => {
+    const done = resolver.current;
+    resolver.current = null;
+    setOpen(false);
+    done?.(choice);
+  };
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[10020] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-[#FF1493]/40 bg-[#100810] p-5 space-y-4 shadow-2xl">
+        <div className="text-center"><div className="text-3xl mb-2">🎬</div><h3 className="text-white font-black text-lg">Chagua hifadhi ya video</h3><p className="text-gray-400 text-xs mt-1">Video hii itapakiwa kwenye hifadhi utakayochagua.</p></div>
+        <button onClick={() => choose('supabase')} className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-left hover:bg-emerald-500/20 transition-colors"><span className="block text-white font-bold">Supabase Storage</span><span className="block text-gray-400 text-xs mt-1">Hifadhi video kwenye Supabase Storage.</span></button>
+        <button onClick={() => choose('bunny')} className="w-full rounded-xl border border-primary/50 bg-primary/10 p-4 text-left hover:bg-primary/20 transition-colors"><span className="block text-white font-bold">Bunny Stream</span><span className="block text-gray-400 text-xs mt-1">Hifadhi video kwa adaptive streaming (HLS).</span></button>
+      </div>
+    </div>
+  );
+}
+
 function AppRoutes() {
   return (
     <>
@@ -915,6 +953,7 @@ function AppRoutes() {
       <IncomingCallOverlay />
       <PushPermissionRequester />
       <UploadDock />
+      <GlobalVideoStorageChooser />
       <BlockGuard>
         <PasscodeGuard>
           <Routes>
