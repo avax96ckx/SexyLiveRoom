@@ -6,6 +6,7 @@ import { Search, Radio, Eye, X, Clock, Swords, Download } from 'lucide-react';
 import BlueTick from '@/components/features/BlueTick';
 import { toast } from 'sonner';
 import { triggerDownload } from '@/pages/Downloads';
+import StripchatLiveSection from '@/components/features/StripchatLiveSection';
 
 interface LiveDiscoverProps {
   /** When true, renders inline (no fixed overlay) and no back button arrow */
@@ -389,6 +390,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
             </div>
           )
         )}
+        {viewTab === 'live' && <StripchatLiveSection />}
       </div>
     </div>
   );
