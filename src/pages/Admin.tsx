@@ -1960,7 +1960,7 @@ export default function Admin() {
                 <h3 className="text-white font-bold">{videoPosts.length} Video</h3>
                 <div className="flex gap-2">
                   <button onClick={generateMissingThumbnails} className="btn-outline text-xs py-1.5 px-2 flex items-center gap-1"><Image className="w-3 h-3" /> Thumbnails</button>
-                  <button onClick={() => navigate('/video')} className="btn-primary text-xs py-1.5 px-3">+ Pakia</button>
+                  <button onClick={() => navigate('/video?adminUpload=1')} className="btn-primary text-xs py-1.5 px-3">+ Pakia</button>
                 </div>
               </div>
               {uploadingFile && <div className="mb-2"><DetailedProgress progress={uploadPct} fileName={uploadFileName} fileSize={uploadFileSize} uploadedBytes={uploadedBytes} /></div>}
