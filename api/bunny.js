@@ -12,8 +12,8 @@ function getAppConfig(req) {
   if (!url || !key) throw new Error('Mipangilio ya Supabase haijapatikana. Fungua upya tovuti kisha ujaribu tena.');
   let parsed;
   try { parsed = new URL(url); } catch { throw new Error('Anwani ya Supabase si sahihi.'); }
-  if (parsed.protocol !== 'https:' || !/(^|\\.)(supabase\\.co|backend\\.onspace\\.ai)$/i.test(parsed.hostname)) throw new Error('Anwani ya Supabase hairuhusiwi.');
-  return { url: url.replace(/\\/$/, ''), anonKey: key };
+  if (parsed.protocol !== 'https:' || !/(^|\.)(supabase\.co|backend\.onspace\.ai)$/i.test(parsed.hostname)) throw new Error('Anwani ya Supabase hairuhusiwi.');
+  return { url: url.replace(/\/$/, ''), anonKey: key };
 }
 const BUNNY_MASTER_KEY = process.env.BUNNY_STREAM_API_KEY;
 
