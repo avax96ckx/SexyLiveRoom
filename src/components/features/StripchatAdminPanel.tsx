@@ -67,6 +67,7 @@ export default function StripchatAdminPanel() {
           <div>
             <h2 className="flex items-center gap-2 font-black text-white"><Radio className="h-5 w-5 text-primary" /> Stripchat Live Models</h2>
             <p className="mt-1 text-xs text-gray-400">Orodha inatoka moja kwa moja kwenye Aggregators API. Inasasishwa kila sekunde 30.</p>
+            <a href="/stripchat-live" target="_blank" rel="noreferrer" className="mt-2 inline-flex text-xs font-bold text-primary underline">Fungua ukurasa wa Stripchat Live kwa watumiaji</a>
           </div>
           <button type="button" onClick={() => void loadModels()} disabled={loading}
             className="rounded-xl bg-primary/15 p-2 text-primary disabled:opacity-50" title="Refresh models">
