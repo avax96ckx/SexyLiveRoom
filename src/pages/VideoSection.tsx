@@ -470,7 +470,7 @@ export default function VideoSection() {
   const isVipMember = profile?.is_vip || profile?.is_admin;
   const isBusiness = profile?.is_business;
   const canUpload = profile?.is_admin || profile?.is_business;
-  const isBunnyLinkMode = isAdmin && selectedUploadStorage === 'bunny' && adminVideoInputMode === 'bunny_link';
+  const useBunnyLink = isAdmin && selectedUploadStorage === 'bunny' && adminVideoInputMode === 'bunny_link';
 
   const isXCategory = (cat: VideoCategory) =>
     X_CATEGORY_KEYWORDS.some(k => cat.name.toLowerCase().includes(k));
@@ -697,7 +697,6 @@ export default function VideoSection() {
 
   async function handleUpload() {
     if (!user || !canUpload) { toast.error('Unahitaji Business Account au Admin'); return; }
-    const useBunnyLink = isBunnyLinkMode;
     if (!uploadData.title.trim()) { toast.error('Andika jina la video'); return; }
     if (useBunnyLink && !adminBunnyVideoLink.trim()) { toast.error('Bandika Bunny Video Link'); return; }
     if (!useBunnyLink && files.length === 0) { toast.error('Chagua video'); return; }
@@ -1205,7 +1204,7 @@ export default function VideoSection() {
                   ))}
                 </div>
               )}
-              <button onClick={handleUpload} disabled={uploading || (isBunnyLinkMode ? !adminBunnyVideoLink.trim() : files.length === 0)} className="btn-primary w-full disabled:opacity-50">
+              <button onClick={handleUpload} disabled={uploading || (useBunnyLink ? !adminBunnyVideoLink.trim() : files.length === 0)} className="btn-primary w-full disabled:opacity-50">
                 {uploading ? `Inapakia ${uploadPct}%...` : isBunnyLinkMode ? 'Ongeza Bunny Video Link' : 'Pakia Video'}
               </button>
             </div>
