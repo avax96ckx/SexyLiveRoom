@@ -821,7 +821,8 @@ export async function uploadFile(
   path: string,
   file: File,
   onProgress?: (pct: number) => void,
-  sessionId?: string
+  sessionId?: string,
+  selectedVideoStorage?: 'supabase' | 'bunny'
 ): Promise<string> {
   // Determine proper content type
   let contentType = file.type;
@@ -838,6 +839,23 @@ export async function uploadFile(
   }
 
   const reportProgress = onProgress || (() => {});
+  if (contentType.startsWith('video/')) {
+    let destination = selectedVideoStorage;
+    if (!destination && typeof window !== 'undefined' && (window as any).__videoStorageChooserReady) {
+      destination = await new Promise<'supabase' | 'bunny'>(resolve => {
+        window.dispatchEvent(new CustomEvent('video-storage-choice-request', { detail: { resolve } }));
+      });
+    }
+    if (!destination) {
+      const { getVideoStorageDestination } = await import('@/lib/bunnyStream');
+      destination = await getVideoStorageDestination();
+    }
+    if (destination === 'bunny') {
+      const { uploadBunnyStreamVideo } = await import('@/lib/bunnyStream');
+      const uploaded = await uploadBunnyStreamVideo(file, file.name.replace(/\\.[^.]+$/, ''), reportProgress);
+      return uploaded.mediaUrl;
+    }
+  }
   const ownsSession = !sessionId;
   const uploadId = sessionId || `upload_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   let s = globalUploadTracker.sessions.get(uploadId);
