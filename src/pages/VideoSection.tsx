@@ -1204,8 +1204,8 @@ export default function VideoSection() {
                   ))}
                 </div>
               )}
-              <button onClick={handleUpload} disabled={uploading || files.length === 0} className="btn-primary w-full disabled:opacity-50">
-                {uploading ? `Inapakia ${uploadPct}%...` : 'Pakia Video'}
+              <button onClick={handleUpload} disabled={uploading || (useBunnyLink ? !adminBunnyVideoLink.trim() : files.length === 0)} className="btn-primary w-full disabled:opacity-50">
+                {uploading ? `Inapakia ${uploadPct}%...` : useBunnyLink ? 'Ongeza Bunny Video Link' : 'Pakia Video'}
               </button>
             </div>
           </div>
