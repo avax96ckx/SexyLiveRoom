@@ -6,6 +6,7 @@ import { Cloud, Save, Upload, CheckCircle2, AlertTriangle, Loader2 } from 'lucid
 import { resolveBunnyVideoLink } from '@/lib/bunnyLinks';
 
 type BunnyConfig = { configured: boolean; libraryId: string; cdnHostname: string; destination: 'supabase' | 'bunny' };
+type VideoCategoryOption = { id: string; name: string };
 const keys = ['bunny_library_id', 'bunny_cdn_hostname', 'video_storage_destination'];
 
 function encode64(value: string) {
@@ -69,6 +70,8 @@ export default function StorageSettingsPanel() {
   const [savingApiKey, setSavingApiKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
+  const [categories, setCategories] = useState<VideoCategoryOption[]>([]);
+  const [section, setSection] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [inputMode, setInputMode] = useState<'upload' | 'link'>('upload');
   const [bunnyLink, setBunnyLink] = useState('');
@@ -107,7 +110,17 @@ export default function StorageSettingsPanel() {
       'x-app-supabase-key': import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY,
     };
   }
-  useEffect(() => { refresh().catch(e => toast.error(e.message)).finally(() => setLoading(false)); }, []);
+  useEffect(() => {
+    Promise.all([
+      refresh(),
+      supabase.from('video_categories').select('id,name').order('display_order'),
+    ]).then(([, result]) => {
+      if (result.error) throw result.error;
+      const rows = (result.data || []) as VideoCategoryOption[];
+      setCategories(rows);
+      setSection(current => current || rows[0]?.name || '');
+    }).catch(e => toast.error(e.message || 'Imeshindikana kupakia categories.')).finally(() => setLoading(false));
+  }, []);
 
   const saveApiKey = async () => {
     if (!apiKeyInput.trim()) return toast.error('Weka Bunny Stream API Key kwanza.');
@@ -143,6 +156,7 @@ export default function StorageSettingsPanel() {
   const startUpload = async () => {
     if (!user?.id) return toast.error('Akaunti ya Admin haijatambuliwa. Ingia tena.');
     if (!title.trim()) return toast.error('Andika jina la video.');
+    if (!section) return toast.error('Chagua Category ya video ili ionekane kwenye ukurasa wa Video.');
     if (inputMode === 'upload' && !file) return toast.error('Chagua video kwanza.');
     if (inputMode === 'upload' && target === 'bunny' && (!config.configured || !config.libraryId || !config.cdnHostname)) return toast.error('Bunny haijakamilika. Weka Library ID, CDN hostname na API Key kwenye Storage Settings.');
     if (inputMode === 'link' && !bunnyLink.trim()) return toast.error('Bandika Bunny Video Link kwanza.');
@@ -173,9 +187,9 @@ export default function StorageSettingsPanel() {
 
       if (!mediaUrl) throw new Error('Video URL haijapatikana. Kagua Bunny CDN Hostname.');
       const { error } = await supabase.from('content_posts').insert({
-        type: 'video', title: title.trim(), description: '', media_url: mediaUrl,
-        media_urls: [mediaUrl], thumbnail_url: thumbUrl || null,
-        uploader_id: user.id, is_free: true, price: 0, views: 0, source,
+        type: 'video', section, title: title.trim(), description: '', media_url: mediaUrl,
+        media_urls: [mediaUrl], thumbnail_url: thumbUrl || null, thumb_urls: [thumbUrl || ''],
+        uploader_id: user.id, is_free: true, price: 0, views: 0, show_in_tiksexy: true, source,
       });
       if (error) throw new Error('Video imeandaliwa lakini kuhifadhi post kumeshindwa: ' + error.message);
       toast.success(inputMode === 'link' ? 'Bunny video link imeongezwa!' : 'Video imepakiwa na kuhifadhiwa!');
@@ -202,6 +216,7 @@ export default function StorageSettingsPanel() {
       <h3 className="text-white font-bold flex items-center gap-2"><Upload className="w-5 h-5 text-primary"/> Admin Video Upload</h3>
       <div><label className="text-xs text-gray-400 block mb-1">Njia ya kuongeza video</label><select className="input-field" value={inputMode} onChange={e=>setInputMode(e.target.value as 'upload' | 'link')}><option value="upload">Pakia video kutoka kwenye kifaa</option><option value="link">Weka Bunny Video Link</option></select></div>
       <input className="input-field" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Jina la video"/>
+      <div><label className="text-xs text-gray-400 block mb-1">Category ya video (inahitajika)</label><select className="input-field" value={section} onChange={e=>setSection(e.target.value)}><option value="">Chagua Category</option>{categories.map(category=><option key={category.id} value={category.name}>{category.name}</option>)}</select>{categories.length===0 && <p className="text-yellow-300 text-[11px] mt-1">Hakuna category zilizopatikana. Ongeza category kwanza kwenye ukurasa wa Video.</p>}</div>
       {inputMode === 'upload' ? <>
         <div><label className="text-xs text-gray-400 block mb-1">Hifadhi upload kupitia</label><select className="input-field" value={target} onChange={e=>setTarget(e.target.value as any)}><option value="supabase">Supabase Storage</option><option value="bunny">Bunny Stream</option></select></div>
         <input className="input-field" type="file" accept="video/*" onChange={e=>setFile(e.target.files?.[0] || null)}/>
