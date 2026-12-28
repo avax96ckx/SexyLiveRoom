@@ -28,7 +28,11 @@ export function resolveBunnyVideoLink(input: string, cdnHostname = ''): BunnyRes
   // Bunny Embed/Play URL or Bunny dashboard video URL.
   let libraryId = '';
   let videoId = '';
-  if (host === 'iframe.mediadelivery.net' || host === 'player.mediadelivery.net' || host === 'video.bunnycdn.com') {
+  if (
+    host === 'iframe.mediadelivery.net' ||
+    host === 'player.mediadelivery.net' ||
+    host === 'video.bunnycdn.com'
+  ) {
     const embedIndex = parts.findIndex(part => ['embed', 'play'].includes(part.toLowerCase()));
     if (embedIndex >= 0) {
       libraryId = parts[embedIndex + 1] || '';
