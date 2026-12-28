@@ -6,7 +6,8 @@ function cleanCdnHostname(value: string): string {
   let parsed: URL;
   try { parsed = new URL('https://' + raw); } catch { return ''; }
   const host = parsed.hostname.toLowerCase();
-  return parsed.protocol === 'https:' && host.endsWith('.b-cdn.net') && !parsed.port ? host : '';
+  // Bunny may use either its default *.b-cdn.net hostname or an Admin-configured custom CDN domain.
+  return parsed.protocol === 'https:' && host.includes('.') && !host.startsWith('.') && !host.endsWith('.') && !parsed.port ? host : '';
 }
 
 /** Convert Bunny Stream URLs and iframe snippets to the HLS URL used by the native player. */
@@ -53,8 +54,10 @@ export function resolveBunnyVideoLink(input: string, cdnHostname = ''): BunnyRes
     };
   }
 
-  // Bunny CDN direct link. Accept playlist, MP4, or a video-id-only path.
-  if (host.endsWith('.b-cdn.net')) {
+  // Bunny CDN direct link. Accept the default *.b-cdn.net hostname AND the exact
+  // custom CDN hostname saved by Admin, including playlist, MP4, and video-ID paths.
+  const configuredCdn = cleanCdnHostname(cdnHostname);
+  if (host.endsWith('.b-cdn.net') || (configuredCdn && host === configuredCdn)) {
     if (!parts.length) throw new Error('Bunny CDN link haina Video ID au playlist.');
     const last = parts[parts.length - 1];
     let mediaPath = parsed.pathname;
