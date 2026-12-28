@@ -1163,14 +1163,12 @@ export default function VideoSection() {
                   }} />
                 </label>
                 )}
-              {adminVideoInputMode === 'file' && (
-                {thumbnailPreview && (
-                  <div className="relative">
-                    <img src={thumbnailPreview} alt="Thumbnail preview" className="w-full h-32 object-cover rounded-xl border border-primary/30" />
-                    <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded-lg">{thumbnail ? '✓ Custom thumbnail' : '🤖 Auto-generated'}</div>
-                  </div>
-                )}
-                )}
+              {adminVideoInputMode === 'file' && thumbnailPreview && (
+                <div className="relative">
+                  <img src={thumbnailPreview} alt="Thumbnail preview" className="w-full h-32 object-cover rounded-xl border border-primary/30" />
+                  <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded-lg">{thumbnail ? '✓ Custom thumbnail' : '🤖 Auto-generated'}</div>
+                </div>
+              )}
               {uploading && (
                 <div className="rounded-xl p-3 space-y-2" style={{ background: 'rgba(255,20,147,0.08)', border: '1px solid rgba(255,20,147,0.2)' }}>
                   {/* Global progress */}
