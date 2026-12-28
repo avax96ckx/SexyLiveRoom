@@ -470,7 +470,8 @@ export default function VideoSection() {
   const isVipMember = profile?.is_vip || profile?.is_admin;
   const isBusiness = profile?.is_business;
   const canUpload = profile?.is_admin || profile?.is_business;
-  const isBunnyLinkMode = isAdmin && selectedUploadStorage === 'bunny' && adminVideoInputMode === 'bunny_link';
+  // The upload panel is admin-only; link mode must not depend on a selected file.
+  const isBunnyLinkMode = selectedUploadStorage === 'bunny' && adminVideoInputMode === 'bunny_link';
   const useBunnyLink = isBunnyLinkMode;
 
   const isXCategory = (cat: VideoCategory) =>
