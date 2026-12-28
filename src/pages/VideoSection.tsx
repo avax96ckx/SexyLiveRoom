@@ -721,7 +721,7 @@ export default function VideoSection() {
         if (host === 'iframe.mediadelivery.net') {
           const embedIndex = parts.findIndex(part => part === 'embed' || part === 'play');
           const videoId = embedIndex >= 0 ? parts[embedIndex + 2] : '';
-          const cdnHost = String(settings.bunny_cdn_hostname || '').trim().replace(/^https?:\\/\\//i, '').replace(/\\/$/, '');
+          const cdnHost = String(settings.bunny_cdn_hostname || '').trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
           if (!videoId || !cdnHost) throw new Error('Embed link inahitaji Bunny CDN Hostname kwenye Admin > Storage Settings.');
           mediaUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/playlist.m3u8`;
           thumbUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/thumbnail.jpg`;
