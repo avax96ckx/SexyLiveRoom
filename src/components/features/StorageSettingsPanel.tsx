@@ -151,10 +151,10 @@ export default function StorageSettingsPanel() {
           const embedIndex = parts.findIndex(part => part === 'embed' || part === 'play');
           const videoId = embedIndex >= 0 ? parts[embedIndex + 2] : '';
           if (!videoId || !config.cdnHostname.trim()) throw new Error('Embed link imetambuliwa, lakini CDN Hostname haijawekwa kwenye Storage Settings.');
-          const cdnHost = config.cdnHostname.trim().replace(/^https?:\\/\\//i, '').replace(/\\/$/, '');
+          const cdnHost = config.cdnHostname.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
           mediaUrl = 'https://' + cdnHost + '/' + encodeURIComponent(videoId) + '/playlist.m3u8';
           thumbUrl = 'https://' + cdnHost + '/' + encodeURIComponent(videoId) + '/thumbnail.jpg';
-        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\\.m3u8$/i.test(parts[parts.length - 1])) {
+        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\.m3u8$/i.test(parts[parts.length - 1])) {
           mediaUrl = 'https://' + host + parsed.pathname;
           thumbUrl = 'https://' + host + '/' + parts.slice(0, -1).join('/') + '/thumbnail.jpg';
         } else {
