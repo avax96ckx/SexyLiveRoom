@@ -5,8 +5,10 @@ import crypto from 'node:crypto';
 const ENV_APP_URL = process.env.APP_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const ENV_APP_ANON_KEY = process.env.APP_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.APP_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 function getAppConfig(req) {
-  const url = ENV_APP_URL || String(req.headers['x-app-supabase-url'] || '');
-  const key = ENV_APP_ANON_KEY || String(req.headers['x-app-supabase-key'] || '');
+  // Use the same backend configuration as the signed-in browser session first.
+  // This prevents stale Vercel environment variables from breaking Bunny status/auth.
+  const url = String(req.headers['x-app-supabase-url'] || ENV_APP_URL || '');
+  const key = String(req.headers['x-app-supabase-key'] || ENV_APP_ANON_KEY || '');
   if (!url || !key) throw new Error('Mipangilio ya Supabase haijapatikana. Fungua upya tovuti kisha ujaribu tena.');
   let parsed;
   try { parsed = new URL(url); } catch { throw new Error('Anwani ya Supabase si sahihi.'); }
