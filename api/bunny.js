@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 
 const APP_URL = process.env.APP_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-const APP_ANON_KEY = process.env.APP_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+// Accept both modern Supabase publishable keys (sb_publishable_...) and legacy anon JWT keys.
+const APP_ANON_KEY = process.env.APP_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.APP_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 const BUNNY_MASTER_KEY = process.env.BUNNY_STREAM_API_KEY;
 
 function encryptBunnyKey(value) {
@@ -30,7 +31,7 @@ function send(res, status, body) {
   return res.status(status).json(body);
 }
 async function requireUser(req) {
-  if (!APP_URL || !APP_ANON_KEY) throw new Error('Mipangilio ya Supabase ya Vercel haijakamilika. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Environment Variables za Production, kisha redeploy.');
+  if (!APP_URL || !APP_ANON_KEY) throw new Error('Mipangilio ya Supabase ya Vercel haijakamilika. Hakiki VITE_SUPABASE_URL pamoja na VITE_SUPABASE_PUBLISHABLE_KEY (au VITE_SUPABASE_ANON_KEY ya zamani) kwenye Environment Variables za Vercel Production, kisha redeploy.');
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Bearer ')) throw new Error('UNAUTHORIZED');
   const token = auth.slice(7);
