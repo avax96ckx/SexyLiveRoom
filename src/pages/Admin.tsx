@@ -11,6 +11,7 @@ import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 import BlueTick from '@/components/features/BlueTick';
 import HomeThemesPanel from '@/components/features/HomeThemesPanel';
 import StorageSettingsPanel from '@/components/features/StorageSettingsPanel';
+import StripchatAdminPanel from '@/components/features/StripchatAdminPanel';
 
 function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   progress: number; fileName?: string; fileSize?: number; uploadedBytes?: number;
@@ -35,7 +36,7 @@ function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   );
 }
 
-type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo' | 'homethemes' | 'storage';
+type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo' | 'homethemes' | 'storage' | 'stripchat';
 
 function WhatsAppBlastPanel({ members }: { members: UserProfile[] }) {
   const [waMsg, setWaMsg] = useState('');
@@ -1262,6 +1263,7 @@ export default function Admin() {
     { id: 'malaya', label: 'Malaya', icon: <Image className="w-4 h-4" /> },
     { id: 'video', label: 'Video', icon: <Video className="w-4 h-4" /> },
     { id: 'live', label: 'Live', icon: <Radio className="w-4 h-4" /> },
+    { id: 'stripchat', label: 'Stripchat Live', icon: <Radio className="w-4 h-4" /> },
     { id: 'notifications', label: 'Arifa', icon: <Bell className="w-4 h-4" /> },
     { id: 'services', label: 'Huduma', icon: <Package className="w-4 h-4" /> },
     { id: 'settings', label: 'Mipangilio', icon: <Settings className="w-4 h-4" /> },
@@ -2034,6 +2036,8 @@ export default function Admin() {
             ))}
           </div>
         )}
+
+        {tab === 'stripchat' && <StripchatAdminPanel />}
 
         {/* ── NOTIFICATIONS ── */}
         {tab === 'notifications' && (

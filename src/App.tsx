@@ -36,6 +36,7 @@ import AdminServices from "./pages/AdminServices";
 import LiveSetup from "./pages/LiveSetup";
 import LiveStream from "./pages/LiveStream";
 import LiveDiscover from "./pages/LiveDiscover";
+import StripchatLive from "./pages/StripchatLive";
 import LiveReplay from "./pages/LiveReplay";
 
 import { Phone, Video, X, PhoneOff, MessageCircle } from "lucide-react";
@@ -979,6 +980,7 @@ function AppRoutes() {
             <Route path="/sexyroom/:id" element={<SexyRoom />} />
             <Route path="/live/setup" element={<LiveSetup />} />
             <Route path="/live/discover" element={<LiveDiscover />} />
+            <Route path="/stripchat-live" element={<StripchatLive />} />
             <Route path="/live/replay/:id" element={<LiveReplay />} />
             <Route path="/live/:id" element={<LiveStream />} />
             <Route path="/play" element={<VideoPlayer />} />
