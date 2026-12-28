@@ -111,15 +111,22 @@ export default function StorageSettingsPanel() {
     };
   }
   useEffect(() => {
-    Promise.all([
-      refresh(),
-      supabase.from('video_categories').select('id,name').order('display_order'),
-    ]).then(([, result]) => {
-      if (result.error) throw result.error;
-      const rows = (result.data || []) as VideoCategoryOption[];
-      setCategories(rows);
-      setSection(current => current || rows[0]?.name || '');
-    }).catch(e => toast.error(e.message || 'Imeshindikana kupakia categories.')).finally(() => setLoading(false));
+    // Bunny status ni huduma ya ziada: ikikosekana, isizuie categories wala button ya kuweka link.
+    refresh().catch(error => {
+      console.warn('[StorageSettings] settings refresh failed:', error);
+    });
+    supabase.from('video_categories').select('id,name').order('display_order')
+      .then(({ data, error }) => {
+        if (error) throw error;
+        const rows = (data || []) as VideoCategoryOption[];
+        setCategories(rows);
+        setSection(current => current || rows[0]?.name || '');
+      })
+      .catch(error => {
+        console.error('[StorageSettings] category load failed:', error);
+        toast.error(error.message || 'Imeshindikana kupakia categories.');
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   const saveApiKey = async () => {
