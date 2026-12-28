@@ -696,7 +696,7 @@ export default function VideoSection() {
 
   async function handleUpload() {
     if (!user || !canUpload) { toast.error('Unahitaji Business Account au Admin'); return; }
-    const useBunnyLink = adminVideoInputMode === 'bunny_link';
+    const useBunnyLink = isAdmin && selectedUploadStorage === 'bunny' && adminVideoInputMode === 'bunny_link';
     if (!uploadData.title.trim()) { toast.error('Andika jina la video'); return; }
     if (useBunnyLink && !adminBunnyVideoLink.trim()) { toast.error('Bandika Bunny Video Link'); return; }
     if (!useBunnyLink && files.length === 0) { toast.error('Chagua video'); return; }
@@ -742,7 +742,7 @@ export default function VideoSection() {
           fileSize: files.reduce((sum, file) => sum + file.size, 0),
           section, userId: user.id, username: profile?.username || '', contentType: 'video',
         });
-        const storageDestination = selectedUploadStorage || await getVideoStorageDestination();
+        const storageDestination = selectedUploadStorage || 'supabase';
         storageSource = storageDestination === 'bunny' ? 'bunny_stream' : 'supabase';
         let globalThumbUrl = '';
         if (thumbnail && storageDestination === 'supabase') {
@@ -1067,17 +1067,17 @@ export default function VideoSection() {
                 <option value="">Chagua Category</option>
                 {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
               </select>
-              {isAdmin && (
+              {isAdmin && selectedUploadStorage === 'bunny' && (
                 <div className="space-y-2 rounded-xl border border-primary/25 bg-[#1a0a1a] p-3">
                   <label className="block text-gray-300 text-xs font-semibold">Njia ya kuongeza video</label>
                   <select className="input-field" value={adminVideoInputMode} onChange={e => { setAdminVideoInputMode(e.target.value as 'file' | 'bunny_link'); setFiles([]); setFileThumbs([]); setAdminBunnyVideoLink(''); }}>
-                    <option value="file">Pakia video kutoka kifaa (Supabase / Bunny)</option>
+                    <option value="file">Pakia video kutoka kifaa kwenda Bunny</option>
                     <option value="bunny_link">Bandika Bunny Stream Link</option>
                   </select>
-                  {adminVideoInputMode === 'bunny_link' && (
+                  {adminVideoInputMode === 'bunny_link' && selectedUploadStorage === 'bunny' && (
                     <div className="space-y-1">
                       <input className="input-field" type="url" value={adminBunnyVideoLink} onChange={e => setAdminBunnyVideoLink(e.target.value)} placeholder="https://iframe.mediadelivery.net/embed/... au https://vz-xxx.b-cdn.net/.../playlist.m3u8" />
-                      <p className="text-gray-500 text-[10px]">Inakubali Bunny Embed URL au Bunny CDN playlist (.m3u8) / MP4. Link itaunganishwa na video post bila kupakia faili upya.</p>
+                      <p className="text-gray-500 text-[10px]">Weka Bunny Embed URL au Bunny CDN playlist (.m3u8) / MP4. Cover itatengenezwa kiotomatiki kutoka kwenye video.</p>
                     </div>
                   )}
                 </div>
@@ -1095,7 +1095,7 @@ export default function VideoSection() {
                 </button>
               </div>
               {!uploadData.is_free && <input value={uploadData.price} onChange={e => setUploadData(p => ({ ...p, price: e.target.value }))} placeholder="Bei (TZS)" className="input-field" type="number" />}
-              {adminVideoInputMode === 'file' && (
+              {(selectedUploadStorage !== 'bunny' || adminVideoInputMode === 'file') && (
                 <label className="block btn-outline text-center cursor-pointer py-3">
                   <Upload className="w-4 h-4 inline mr-2" />Chagua Video ({files.length} zilizochaguliwa)
                   <input type="file" accept="video/*" multiple className="hidden" onChange={async e => {
