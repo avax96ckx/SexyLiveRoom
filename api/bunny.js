@@ -10,7 +10,7 @@ function send(res, status, body) {
   return res.status(status).json(body);
 }
 async function requireUser(req) {
-  if (!APP_URL || !APP_ANON_KEY) throw new Error('Server auth haijasanidiwa: APP_SUPABASE_URL na APP_SUPABASE_ANON_KEY zinahitajika.');
+  if (!APP_URL || !APP_ANON_KEY) throw new Error('Mipangilio ya Supabase ya Vercel haijakamilika. Hakiki VITE_SUPABASE_URL na VITE_SUPABASE_ANON_KEY kwenye Environment Variables za Production, kisha redeploy.');
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Bearer ')) throw new Error('UNAUTHORIZED');
   const token = auth.slice(7);
@@ -79,8 +79,12 @@ export default async function handler(req, res) {
       createdBy: user.id,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Server error';
-    const status = message === 'UNAUTHORIZED' ? 401 : message === 'FORBIDDEN' ? 403 : 500;
-    return send(res, status, { error: status === 500 ? 'Bunny API haipatikani kwa sasa.' : message });
+    const message = error instanceof Error ? error.message : 'Hitilafu isiyojulikana ya Bunny API.';
+    console.error('[Bunny API]', message);
+    const status = message === 'UNAUTHORIZED' ? 401
+      : message === 'FORBIDDEN' ? 403
+      : message.startsWith('Mipangilio ya Supabase ya Vercel') ? 503
+      : 500;
+    return send(res, status, { error: message });
   }
 }
