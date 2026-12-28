@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Prefer the modern Supabase publishable key; retain legacy anon-key compatibility.
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('❌ MISSING ENV VARS: VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY not set!');
+  console.error('❌ MISSING ENV VARS: VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY / VITE_SUPABASE_ANON_KEY not set!');
 }
 
 console.log('✅ Supabase init:', supabaseUrl?.substring(0, 30));
