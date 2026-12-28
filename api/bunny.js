@@ -86,7 +86,11 @@ export default async function handler(req, res) {
       return send(res, 200, { saved: true, configured: true });
     }
     const settings = await getSettings(token, appUrl, anonKey);
-    const bunnyApiKey = decryptBunnyKey(settings.bunny_api_key_encrypted) || BUNNY_MASTER_KEY;
+    const encryptedAdminKey = String(settings.bunny_api_key_encrypted || '');
+    const bunnyApiKey = decryptBunnyKey(encryptedAdminKey);
+    if (encryptedAdminKey && !bunnyApiKey) {
+      throw new Error('Bunny API Key ya Admin haiwezi kufunguliwa. Hakiki kuwa BUNNY_STREAM_API_KEY ya Vercel haijabadilishwa tangu ulipohifadhi API Key.');
+    }
     if (req.method === 'GET') {
       return send(res, 200, {
         configured: Boolean(bunnyApiKey),
@@ -95,7 +99,7 @@ export default async function handler(req, res) {
         destination: settings.video_storage_destination || 'supabase',
       });
     }
-    if (!bunnyApiKey) return send(res, 503, { error: 'Bunny API Key haijawekwa. Ingia Admin → Storage Settings uweke API Key; hakikisha BUNNY_STREAM_API_KEY ipo Vercel kwa usimbaji salama.' });
+    if (!bunnyApiKey) return send(res, 503, { error: 'Bunny API Key haijawekwa. Ingia Admin → Storage Settings uweke API Key. BUNNY_STREAM_API_KEY hutumika kwa usimbaji tu, si kama Bunny API Key ya kupakia video.' });
     const libraryId = String(settings.bunny_library_id || '').trim();
     if (!libraryId) return send(res, 400, { error: 'Weka Bunny Stream Library ID kwenye Storage Settings kwanza.' });
     const title = String(req.body?.title || '').trim().slice(0, 180);
