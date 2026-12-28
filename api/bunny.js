@@ -1,8 +1,18 @@
 import crypto from 'node:crypto';
 
-const APP_URL = process.env.APP_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-// Accept both modern Supabase publishable keys (sb_publishable_...) and legacy anon JWT keys.
-const APP_ANON_KEY = process.env.APP_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.APP_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+// Prefer server environment variables, but accept the public project config sent by
+// the authenticated app. This avoids requiring duplicate VITE_* values in Vercel.
+const ENV_APP_URL = process.env.APP_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const ENV_APP_ANON_KEY = process.env.APP_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.APP_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+function getAppConfig(req) {
+  const url = ENV_APP_URL || String(req.headers['x-app-supabase-url'] || '');
+  const key = ENV_APP_ANON_KEY || String(req.headers['x-app-supabase-key'] || '');
+  if (!url || !key) throw new Error('Mipangilio ya Supabase haijapatikana. Fungua upya tovuti kisha ujaribu tena.');
+  let parsed;
+  try { parsed = new URL(url); } catch { throw new Error('Anwani ya Supabase si sahihi.'); }
+  if (parsed.protocol !== 'https:' || !/(^|\\.)(supabase\\.co|backend\\.onspace\\.ai)$/i.test(parsed.hostname)) throw new Error('Anwani ya Supabase hairuhusiwi.');
+  return { url: url.replace(/\\/$/, ''), anonKey: key };
+}
 const BUNNY_MASTER_KEY = process.env.BUNNY_STREAM_API_KEY;
 
 function encryptBunnyKey(value) {
@@ -31,7 +41,7 @@ function send(res, status, body) {
   return res.status(status).json(body);
 }
 async function requireUser(req) {
-  if (!APP_URL || !APP_ANON_KEY) throw new Error('Mipangilio ya Supabase ya Vercel haijakamilika. Hakiki VITE_SUPABASE_URL pamoja na VITE_SUPABASE_PUBLISHABLE_KEY (au VITE_SUPABASE_ANON_KEY ya zamani) kwenye Environment Variables za Vercel Production, kisha redeploy.');
+  const { url: APP_URL, anonKey: APP_ANON_KEY } = getAppConfig(req);
   const auth = String(req.headers.authorization || '');
   if (!auth.startsWith('Bearer ')) throw new Error('UNAUTHORIZED');
   const token = auth.slice(7);
@@ -46,9 +56,9 @@ async function requireUser(req) {
   if (!profileRes.ok) throw new Error('ADMIN_CHECK_FAILED');
   const profiles = await profileRes.json();
   if (!profiles?.[0]) throw new Error('FORBIDDEN');
-  return { user, token, profile: profiles[0] };
+  return { user, token, profile: profiles[0], appUrl: APP_URL, anonKey: APP_ANON_KEY };
 }
-async function getSettings(token) {
+async function getSettings(token, APP_URL, APP_ANON_KEY) {
   const url = APP_URL.replace(/\/$/, '') + '/rest/v1/app_settings?key=in.(bunny_library_id,bunny_cdn_hostname,video_storage_destination,bunny_api_key_encrypted)&select=key,value';
   const response = await fetch(url, { headers: { apikey: APP_ANON_KEY, Authorization: 'Bearer ' + token } });
   if (!response.ok) throw new Error('Imeshindikana kusoma mipangilio ya Bunny Stream.');
@@ -58,22 +68,22 @@ async function getSettings(token) {
 export default async function handler(req, res) {
   if (req.method !== 'GET' && req.method !== 'POST' && req.method !== 'PUT') return send(res, 405, { error: 'Method not allowed' });
   try {
-    const { user, token, profile } = await requireUser(req);
+    const { user, token, profile, appUrl, anonKey } = await requireUser(req);
     if ((req.method === 'GET' || req.method === 'PUT') && !profile.is_admin) throw new Error('FORBIDDEN');
     if (req.method === 'POST' && (profile.account_status === 'blocked' || (!profile.is_admin && !profile.is_vip && !profile.is_business))) throw new Error('FORBIDDEN');
     if (req.method === 'PUT') {
       const submittedKey = String(req.body?.apiKey || '').trim();
       if (!submittedKey) return send(res, 400, { error: 'Weka Bunny Stream API Key.' });
       const encrypted = encryptBunnyKey(submittedKey);
-      const saveRes = await fetch(APP_URL.replace(/\/$/, '') + '/rest/v1/app_settings?on_conflict=key', {
+      const saveRes = await fetch(appUrl.replace(/\/$/, '') + '/rest/v1/app_settings?on_conflict=key', {
         method: 'POST',
-        headers: { apikey: APP_ANON_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        headers: { apikey: anonKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
         body: JSON.stringify([{ key: 'bunny_api_key_encrypted', value: encrypted }]),
       });
       if (!saveRes.ok) { const detail = await saveRes.text(); console.error('[Bunny] secure key save failed', saveRes.status, detail); return send(res, 500, { error: 'API Key haijahifadhiwa. Hakiki ruhusa za Admin kwenye app_settings.' }); }
       return send(res, 200, { saved: true, configured: true });
     }
-    const settings = await getSettings(token);
+    const settings = await getSettings(token, appUrl, anonKey);
     const bunnyApiKey = decryptBunnyKey(settings.bunny_api_key_encrypted) || BUNNY_MASTER_KEY;
     if (req.method === 'GET') {
       return send(res, 200, {
@@ -117,7 +127,7 @@ export default async function handler(req, res) {
     console.error('[Bunny API]', message);
     const status = message === 'UNAUTHORIZED' ? 401
       : message === 'FORBIDDEN' ? 403
-      : message.startsWith('Mipangilio ya Supabase ya Vercel') ? 503
+      : message.startsWith('Mipangilio ya Supabase') ? 503
       : 500;
     return send(res, status, { error: message });
   }
