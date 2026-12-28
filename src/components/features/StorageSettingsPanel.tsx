@@ -64,6 +64,8 @@ export default function StorageSettingsPanel() {
   const { user } = useAuth();
   const [config, setConfig] = useState<BunnyConfig>({ configured: false, libraryId: '', cdnHostname: '', destination: 'supabase' });
   const [loading, setLoading] = useState(true);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [savingApiKey, setSavingApiKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -92,6 +94,20 @@ export default function StorageSettingsPanel() {
     return { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' };
   }
   useEffect(() => { refresh().catch(e => toast.error(e.message)).finally(() => setLoading(false)); }, []);
+
+  const saveApiKey = async () => {
+    if (!apiKeyInput.trim()) return toast.error('Weka Bunny Stream API Key kwanza.');
+    setSavingApiKey(true);
+    try {
+      const response = await fetch('/api/bunny', { method: 'PUT', headers: await authHeaders(), body: JSON.stringify({ apiKey: apiKeyInput.trim() }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'API Key haijahifadhiwa.');
+      setApiKeyInput('');
+      setConfig(p => ({ ...p, configured: true }));
+      toast.success('Bunny API Key imehifadhiwa kwa usimbaji salama.');
+    } catch (error: any) { toast.error(error?.message || 'Imeshindikana kuhifadhi API Key.'); }
+    finally { setSavingApiKey(false); }
+  };
 
   const save = async () => {
     if (!config.libraryId.trim()) return toast.error('Weka Bunny Stream Library ID.');
@@ -148,13 +164,14 @@ export default function StorageSettingsPanel() {
   return <div className="mt-4 space-y-4">
     <section className="content-box p-4 space-y-3">
       <div className="flex items-center gap-2"><Cloud className="w-5 h-5 text-primary"/><h3 className="text-white font-bold">Storage Settings</h3></div>
-      <p className="text-xs text-gray-400">API Key inalindwa upande wa server. Haionyeshwi kwenye tovuti wala kuhifadhiwa kwenye database.</p>
+      <p className="text-xs text-gray-400">API Key inasimbwa kabla ya kuhifadhiwa na haisomwi tena kwenye ukurasa wa Admin. BUNNY_STREAM_API_KEY ya Vercel hutumika kama ufunguo mkuu wa usimbaji.</p>
+      <div className="space-y-2"><label className="text-xs text-gray-400 block">Bunny Stream API Key</label><input className="input-field" type="password" autoComplete="new-password" value={apiKeyInput} onChange={e=>setApiKeyInput(e.target.value)} placeholder={config.configured ? 'API Key tayari imewekwa — weka mpya kubadilisha' : 'Bandika Bunny Stream API Key'}/><button onClick={saveApiKey} disabled={savingApiKey || !apiKeyInput.trim()} className="btn-outline w-full flex items-center justify-center gap-2">{savingApiKey ? <><Loader2 className="w-4 h-4 animate-spin"/>Inahifadhi API Key...</> : 'Hifadhi API Key'}</button></div>
       <div><label className="text-xs text-gray-400 block mb-1">Bunny Stream Library ID</label><input className="input-field" value={config.libraryId} onChange={e=>setConfig(p=>({...p,libraryId:e.target.value}))} placeholder="Library ID"/></div>
       <div><label className="text-xs text-gray-400 block mb-1">CDN Hostname (bila https://)</label><input className="input-field" value={config.cdnHostname} onChange={e=>setConfig(p=>({...p,cdnHostname:e.target.value}))} placeholder="vz-xxxxxx.b-cdn.net"/></div>
       <div><label className="text-xs text-gray-400 block mb-1">Global Video Upload Destination</label><select className="input-field" value={config.destination} onChange={e=>setConfig(p=>({...p,destination:e.target.value as any}))}><option value="supabase">Supabase Storage</option><option value="bunny">Bunny Stream</option></select></div>
-      <div className="flex items-center gap-2 text-xs">{config.configured ? <><CheckCircle2 className="w-4 h-4 text-green-400"/> <span className="text-green-400">Bunny API Key imewekwa kwenye Vercel</span></> : <><AlertTriangle className="w-4 h-4 text-yellow-400"/><span className="text-yellow-300">Bunny API Key haijawekwa kwenye Vercel</span></>}</div>
+      <div className="flex items-center gap-2 text-xs">{config.configured ? <><CheckCircle2 className="w-4 h-4 text-green-400"/> <span className="text-green-400">Bunny API Key imesanidiwa kwenye server</span></> : <><AlertTriangle className="w-4 h-4 text-yellow-400"/><span className="text-yellow-300">Bunny API Key haijawekwa bado</span></>}</div>
       <button onClick={save} disabled={saving} className="btn-primary w-full flex items-center justify-center gap-2"><Save className="w-4 h-4"/>{saving?'Inahifadhi...':'Hifadhi Storage Settings'}</button>
-      {!config.configured && <p className="text-yellow-200/80 text-xs">Vercel → Project → Settings → Environment Variables: ongeza <b>BUNNY_STREAM_API_KEY</b> kwa API Key mpya, kisha redeploy. Usiweke prefix VITE_.</p>}
+      {!config.configured && <p className="text-yellow-200/80 text-xs">Weka BUNNY_STREAM_API_KEY kwenye Vercel kama ufunguo mkuu wa usimbaji mara ya kwanza, kisha unaweza kuweka au kubadilisha Bunny API Key hapa Admin.</p>}
     </section>
     <section className="content-box p-4 space-y-3">
       <h3 className="text-white font-bold flex items-center gap-2"><Upload className="w-5 h-5 text-primary"/> Admin Video Upload</h3>
