@@ -3,6 +3,7 @@ import { supabase, uploadFile } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { Cloud, Save, Upload, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { resolveBunnyVideoLink } from '@/lib/bunnyLinks';
 
 type BunnyConfig = { configured: boolean; libraryId: string; cdnHostname: string; destination: 'supabase' | 'bunny' };
 const keys = ['bunny_library_id', 'bunny_cdn_hostname', 'video_storage_destination'];
@@ -79,11 +80,17 @@ export default function StorageSettingsPanel() {
     const { data, error } = await supabase.from('app_settings').select('key,value').in('key', keys);
     if (error) throw error;
     const values = Object.fromEntries((data || []).map((row: any) => [row.key, row.value]));
-    const response = await fetch('/api/bunny', { headers: await authHeaders() });
-    const server = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(server.error || 'Imeshindikana kusoma Bunny server status.');
+    // Storage settings must remain usable even if the optional Bunny status endpoint is temporarily unavailable.
+    let server: any = {};
+    try {
+      const response = await fetch('/api/bunny', { headers: await authHeaders() });
+      server = await response.json().catch(() => ({}));
+      if (!response.ok) console.warn('[Bunny] status endpoint unavailable:', server.error || response.status);
+    } catch (statusError) {
+      console.warn('[Bunny] status check failed; using saved app settings.', statusError);
+    }
     const next = {
-      configured: Boolean(server.configured),
+      configured: Boolean(server.configured || config.configured),
       libraryId: String(values.bunny_library_id || server.libraryId || ''),
       cdnHostname: String(values.bunny_cdn_hostname || server.cdnHostname || ''),
       destination: (values.video_storage_destination === 'bunny' || server.destination === 'bunny' ? 'bunny' : 'supabase') as 'supabase' | 'bunny',
@@ -146,26 +153,10 @@ export default function StorageSettingsPanel() {
       let source: 'bunny_stream' | 'supabase' = 'supabase';
 
       if (inputMode === 'link') {
-        let parsed: URL;
-        try { parsed = new URL(bunnyLink.trim()); } catch { throw new Error('Link si sahihi. Bandika Bunny Stream URL kamili.'); }
-        if (parsed.protocol !== 'https:') throw new Error('Bunny link lazima ianze na https://.');
-        const host = parsed.hostname.toLowerCase();
-        const parts = parsed.pathname.split('/').filter(Boolean);
-
-        if (host === 'iframe.mediadelivery.net') {
-          const embedIndex = parts.findIndex(part => part === 'embed' || part === 'play');
-          const videoId = embedIndex >= 0 ? parts[embedIndex + 2] : '';
-          if (!videoId || !config.cdnHostname.trim()) throw new Error('Embed link imetambuliwa, lakini CDN Hostname haijawekwa kwenye Storage Settings.');
-          const cdnHost = config.cdnHostname.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
-          mediaUrl = 'https://' + cdnHost + '/' + encodeURIComponent(videoId) + '/playlist.m3u8';
-          thumbUrl = 'https://' + cdnHost + '/' + encodeURIComponent(videoId) + '/thumbnail.jpg';
-        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\.m3u8$/i.test(parts[parts.length - 1])) {
-          mediaUrl = 'https://' + host + parsed.pathname;
-          thumbUrl = 'https://' + host + '/' + parts.slice(0, -1).join('/') + '/thumbnail.jpg';
-        } else {
-          throw new Error('Tumia Bunny CDN playlist link (.m3u8) au Bunny Embed link (iframe.mediadelivery.net/embed/...).');
-        }
-        source = 'bunny_stream';
+        const resolved = resolveBunnyVideoLink(bunnyLink, config.cdnHostname);
+        mediaUrl = resolved.mediaUrl;
+        thumbUrl = resolved.thumbnailUrl;
+        source = resolved.source;
       } else if (target === 'bunny') {
         const headers = await authHeaders();
         const response = await fetch('/api/bunny', { method: 'POST', headers, body: JSON.stringify({ title: title.trim() }) });
