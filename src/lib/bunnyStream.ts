@@ -24,7 +24,7 @@ export async function uploadBunnyStreamVideo(
   if (!token) throw new Error('Ingia tena kabla ya kupakia video.');
   const response = await fetch('/api/bunny', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'x-app-supabase-url': import.meta.env.VITE_SUPABASE_URL, 'x-app-supabase-key': import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY },
     body: JSON.stringify({ title: title || file.name }),
   });
   const info = await response.json().catch(() => ({}));
