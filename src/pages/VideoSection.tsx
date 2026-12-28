@@ -412,6 +412,8 @@ export default function VideoSection() {
 
   const [uploadData, setUploadData] = useState({ title: '', section: '', price: '0', is_free: true, show_in_tiksexy: true });
   const [files, setFiles] = useState<File[]>([]);
+  const [adminVideoInputMode, setAdminVideoInputMode] = useState<'file' | 'bunny_link'>('file');
+  const [adminBunnyVideoLink, setAdminBunnyVideoLink] = useState('');
   const [thumbnail, setThumbnail] = useState<File | null>(null);
   const [thumbnailPreview, setThumbnailPreview] = useState<string>('');
   const [autoThumbBlob, setAutoThumbBlob] = useState<Blob | null>(null);
@@ -694,95 +696,128 @@ export default function VideoSection() {
 
   async function handleUpload() {
     if (!user || !canUpload) { toast.error('Unahitaji Business Account au Admin'); return; }
-    if (files.length === 0) { toast.error('Chagua video'); return; }
+    const useBunnyLink = adminVideoInputMode === 'bunny_link';
+    if (!uploadData.title.trim()) { toast.error('Andika jina la video'); return; }
+    if (useBunnyLink && !adminBunnyVideoLink.trim()) { toast.error('Bandika Bunny Video Link'); return; }
+    if (!useBunnyLink && files.length === 0) { toast.error('Chagua video'); return; }
     if (!uploadData.section && !selectedCat) { toast.error('Chagua Category'); return; }
+
     setUploading(true); setUploadPct(0); setFileUploadProgress({}); setFileUploadedMB({}); setCurrentUploadIdx(-1);
     const sessionId = `video_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    globalUploadTracker.register(sessionId, {
-      fileName: files.length === 1 ? files[0].name : `${files.length} video (${files[0].name}...)`,
-      fileSize: files.reduce((s, f) => s + f.size, 0),
-      section: uploadData.section || selectedCat?.name || 'video',
-      userId: user.id, username: profile?.username || '', contentType: 'video',
-    });
+    const section = uploadData.section || selectedCat?.name || '';
+    const uploadedUrls: string[] = [];
+    const uploadedThumbs: string[] = [];
+    let storageSource: 'supabase' | 'bunny_stream' = 'supabase';
+
     try {
-      const section = uploadData.section || selectedCat?.name || '';
-      const storageDestination = selectedUploadStorage || await getVideoStorageDestination();
-      let globalThumbUrl = '';
-      if (thumbnail && storageDestination === 'supabase') {
-        const tp = `video/thumb/${user.id}/${Date.now()}_manual.${thumbnail.name.split('.').pop()}`;
-        globalThumbUrl = await uploadFile('content', tp, thumbnail);
-      }
-      const totalSize = files.reduce((s, f) => s + f.size, 0);
-      let uploadedSize = 0;
-      const uploadedUrls: string[] = [];
-      const uploadedThumbs: string[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setCurrentUploadIdx(i);
-        setFileUploadProgress(prev => ({ ...prev, [i]: 0 }));
-        setFileUploadedMB(prev => ({ ...prev, [i]: 0 }));
-        const ext = file.name.split('.').pop() || 'mp4';
-        const path = `video/${user.id}/${Date.now()}_${i}.${ext}`;
-        try {
-          let url = '';
-          let vThumbUrl = '';
-          if (storageDestination === 'bunny') {
-            const bunny = await uploadBunnyStreamVideo(file, files.length > 1 ? `${uploadData.title} (${i + 1})` : uploadData.title, (pct) => {
-              const fp = file.size * pct / 100;
-              setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
-              setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
-              setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
-            });
-            url = bunny.mediaUrl;
-            vThumbUrl = bunny.thumbnailUrl;
-          } else {
-            url = await uploadFile('content', path, file, (pct) => {
-              const fp = file.size * pct / 100;
-              setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
-              setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
-              setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
-            }, sessionId, storageDestination);
-            if (file.type.startsWith('video')) {
-              try {
-                const blob = (i === 0 && autoThumbBlob) ? autoThumbBlob : await generateVideoThumbnail(file);
-                if (blob) {
-                  const tf = new File([blob], `vt_${i}_${Date.now()}.jpg`, { type: 'image/jpeg' });
-                  vThumbUrl = await uploadFile('content', `video/thumb/${user.id}/v${i}_${Date.now()}.jpg`, tf);
-                }
-              } catch {}
-            }
-          }
-          uploadedSize += file.size;
-          uploadedUrls.push(url);
-          uploadedThumbs.push(vThumbUrl || globalThumbUrl);
-        } catch (e) {
-          throw new Error(`Imeshindwa kupakia video ${i + 1} (${file.name}): ${(e as Error).message || 'Upload error'}`);
+      if (useBunnyLink) {
+        let parsed: URL;
+        try { parsed = new URL(adminBunnyVideoLink.trim()); } catch { throw new Error('Bunny link si sahihi. Bandika URL kamili ya HTTPS.'); }
+        if (parsed.protocol !== 'https:') throw new Error('Bunny link lazima ianze na https://.');
+        const host = parsed.hostname.toLowerCase();
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        let mediaUrl = '';
+        let thumbUrl = '';
+        if (host === 'iframe.mediadelivery.net') {
+          const embedIndex = parts.findIndex(part => part === 'embed' || part === 'play');
+          const videoId = embedIndex >= 0 ? parts[embedIndex + 2] : '';
+          const cdnHost = String(settings.bunny_cdn_hostname || '').trim().replace(/^https?:\\/\\//i, '').replace(/\\/$/, '');
+          if (!videoId || !cdnHost) throw new Error('Embed link inahitaji Bunny CDN Hostname kwenye Admin > Storage Settings.');
+          mediaUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/playlist.m3u8`;
+          thumbUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/thumbnail.jpg`;
+        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\\.(m3u8|mp4)$/i.test(parts[parts.length - 1])) {
+          mediaUrl = `https://${host}${parsed.pathname}`;
+          const folder = parts.slice(0, -1).join('/');
+          thumbUrl = `https://${host}/${folder}/thumbnail.jpg`;
+        } else {
+          throw new Error('Tumia Bunny Embed link (iframe.mediadelivery.net/embed/...) au Bunny CDN link (.m3u8/.mp4).');
         }
+        uploadedUrls.push(mediaUrl);
+        uploadedThumbs.push(thumbUrl);
+        storageSource = 'bunny_stream';
+        setUploadPct(100);
+      } else {
+        globalUploadTracker.register(sessionId, {
+          fileName: files.length === 1 ? files[0].name : `${files.length} video (${files[0].name}...)`,
+          fileSize: files.reduce((sum, file) => sum + file.size, 0),
+          section, userId: user.id, username: profile?.username || '', contentType: 'video',
+        });
+        const storageDestination = selectedUploadStorage || await getVideoStorageDestination();
+        storageSource = storageDestination === 'bunny' ? 'bunny_stream' : 'supabase';
+        let globalThumbUrl = '';
+        if (thumbnail && storageDestination === 'supabase') {
+          const tp = `video/thumb/${user.id}/${Date.now()}_manual.${thumbnail.name.split('.').pop()}`;
+          globalThumbUrl = await uploadFile('content', tp, thumbnail);
+        }
+        const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+        let uploadedSize = 0;
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          setCurrentUploadIdx(i);
+          setFileUploadProgress(prev => ({ ...prev, [i]: 0 }));
+          setFileUploadedMB(prev => ({ ...prev, [i]: 0 }));
+          const ext = file.name.split('.').pop() || 'mp4';
+          const path = `video/${user.id}/${Date.now()}_${i}.${ext}`;
+          try {
+            let url = '';
+            let vThumbUrl = '';
+            if (storageDestination === 'bunny') {
+              const bunny = await uploadBunnyStreamVideo(file, files.length > 1 ? `${uploadData.title} (${i + 1})` : uploadData.title, pct => {
+                const fp = file.size * pct / 100;
+                setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
+                setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
+                setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
+              });
+              url = bunny.mediaUrl;
+              vThumbUrl = bunny.thumbnailUrl;
+            } else {
+              url = await uploadFile('content', path, file, pct => {
+                const fp = file.size * pct / 100;
+                setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
+                setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
+                setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
+              }, sessionId, storageDestination);
+              if (file.type.startsWith('video')) {
+                try {
+                  const blob = (i === 0 && autoThumbBlob) ? autoThumbBlob : await generateVideoThumbnail(file);
+                  if (blob) {
+                    const tf = new File([blob], `vt_${i}_${Date.now()}.jpg`, { type: 'image/jpeg' });
+                    vThumbUrl = await uploadFile('content', `video/thumb/${user.id}/v${i}_${Date.now()}.jpg`, tf);
+                  }
+                } catch {}
+              }
+            }
+            uploadedSize += file.size;
+            uploadedUrls.push(url);
+            uploadedThumbs.push(vThumbUrl || globalThumbUrl);
+          } catch (error) {
+            throw new Error(`Imeshindwa kupakia video ${i + 1} (${file.name}): ${(error as Error).message || 'Upload error'}`);
+          }
+        }
+        if (uploadedUrls.length !== files.length) throw new Error('Baadhi ya video hazikupakiwa. Hakuna post iliyohifadhiwa.');
       }
-      if (uploadedUrls.length !== files.length) {
-        throw new Error('Baadhi ya video hazikupakiwa. Hakuna post iliyohifadhiwa.');
-      }
-      const primaryThumb = uploadedThumbs[0] || globalThumbUrl || '';
+
+      const primaryThumb = uploadedThumbs[0] || '';
       const { error: insertError } = await supabase.from('content_posts').insert({
-        type: 'video', section, title: uploadData.title,
+        type: 'video', section, title: uploadData.title.trim(),
         price: parseFloat(uploadData.price) || 0, is_free: uploadData.is_free,
         media_url: uploadedUrls[0], media_urls: uploadedUrls,
-        thumbnail_url: primaryThumb,
-        thumb_urls: uploadedThumbs,
+        thumbnail_url: primaryThumb || null, thumb_urls: uploadedThumbs,
         uploader_id: user.id, views: 0,
         show_in_tiksexy: uploadData.show_in_tiksexy,
-        source: storageDestination === 'bunny' ? 'bunny_stream' : 'home',
+        source: storageSource === 'bunny_stream' ? 'bunny_stream' : 'home',
       });
       if (insertError) throw insertError;
       setUploadPct(100);
-      globalUploadTracker.complete(sessionId);
-      toast.success(`${files.length} video imepakiwa!`);
+      if (!useBunnyLink) globalUploadTracker.complete(sessionId);
+      toast.success(useBunnyLink ? 'Bunny video link imeongezwa!' : `${files.length} video imepakiwa!`);
       releaseAllPreviewUrls();
       setShowUpload(false); setFiles([]); setFileThumbs([]); setThumbnail(null); setThumbnailPreview(''); setAutoThumbBlob(null); setSelectedUploadStorage(null);
+      setAdminBunnyVideoLink(''); setAdminVideoInputMode('file');
       setUploadData({ title: '', section: '', price: '0', is_free: true, show_in_tiksexy: true });
       if (selectedCat) fetchPosts(selectedCat.name);
     } catch (err) {
-      globalUploadTracker.fail(sessionId);
+      if (!useBunnyLink) globalUploadTracker.fail(sessionId);
       toast.error(`Hitilafu ya upload: ${(err as Error).message}`);
     } finally { setUploading(false); }
   }
@@ -1032,6 +1067,21 @@ export default function VideoSection() {
                 <option value="">Chagua Category</option>
                 {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
               </select>
+              {isAdmin && (
+                <div className="space-y-2 rounded-xl border border-primary/25 bg-[#1a0a1a] p-3">
+                  <label className="block text-gray-300 text-xs font-semibold">Njia ya kuongeza video</label>
+                  <select className="input-field" value={adminVideoInputMode} onChange={e => { setAdminVideoInputMode(e.target.value as 'file' | 'bunny_link'); setFiles([]); setFileThumbs([]); setAdminBunnyVideoLink(''); }}>
+                    <option value="file">Pakia video kutoka kifaa (Supabase / Bunny)</option>
+                    <option value="bunny_link">Bandika Bunny Stream Link</option>
+                  </select>
+                  {adminVideoInputMode === 'bunny_link' && (
+                    <div className="space-y-1">
+                      <input className="input-field" type="url" value={adminBunnyVideoLink} onChange={e => setAdminBunnyVideoLink(e.target.value)} placeholder="https://iframe.mediadelivery.net/embed/... au https://vz-xxx.b-cdn.net/.../playlist.m3u8" />
+                      <p className="text-gray-500 text-[10px]">Inakubali Bunny Embed URL au Bunny CDN playlist (.m3u8) / MP4. Link itaunganishwa na video post bila kupakia faili upya.</p>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex items-center justify-between p-3 bg-[#1a0a1a] rounded-xl">
                 <span className="text-gray-300 text-sm">Video hii ni bure?</span>
                 <button onClick={() => setUploadData(p => ({ ...p, is_free: !p.is_free }))} className={`w-12 h-6 rounded-full transition-colors ${uploadData.is_free ? 'bg-green-500' : 'bg-gray-600'}`}>
@@ -1045,31 +1095,33 @@ export default function VideoSection() {
                 </button>
               </div>
               {!uploadData.is_free && <input value={uploadData.price} onChange={e => setUploadData(p => ({ ...p, price: e.target.value }))} placeholder="Bei (TZS)" className="input-field" type="number" />}
-              <label className="block btn-outline text-center cursor-pointer py-3">
-                <Upload className="w-4 h-4 inline mr-2" />Chagua Video ({files.length} zilizochaguliwa)
-                <input type="file" accept="video/*" multiple className="hidden" onChange={async e => {
-                  const nf = Array.from(e.target.files || []);
-                  releaseAllPreviewUrls();
-                  setFiles(nf); setFileThumbs([]); setThumbnailPreview(''); setThumbnail(null); setAutoThumbBlob(null);
-                  if (nf.length > 0 && nf[0].type.startsWith('video')) {
-                    setThumbnailPreview(''); setAutoThumbBlob(null);
-                    try { const b = await generateVideoThumbnail(nf[0]); if (b) { setAutoThumbBlob(b); setThumbnailPreview(createPreviewUrl(b)); } } catch {}
-                  }
-                  // Generate thumbnail preview for EACH selected video file
-                  const thumbUrls: string[] = [];
-                  for (const f of nf) {
-                    if (f.type.startsWith('video')) {
-                      try {
-                        const blob = await generateVideoThumbnail(f);
-                        thumbUrls.push(blob ? createPreviewUrl(blob) : '');
-                      } catch { thumbUrls.push(''); }
-                    } else {
-                      thumbUrls.push(createPreviewUrl(f));
+              {adminVideoInputMode === 'file' && (
+                <label className="block btn-outline text-center cursor-pointer py-3">
+                  <Upload className="w-4 h-4 inline mr-2" />Chagua Video ({files.length} zilizochaguliwa)
+                  <input type="file" accept="video/*" multiple className="hidden" onChange={async e => {
+                    const nf = Array.from(e.target.files || []);
+                    releaseAllPreviewUrls();
+                    setFiles(nf); setFileThumbs([]); setThumbnailPreview(''); setThumbnail(null); setAutoThumbBlob(null);
+                    if (nf.length > 0 && nf[0].type.startsWith('video')) {
+                      setThumbnailPreview(''); setAutoThumbBlob(null);
+                      try { const b = await generateVideoThumbnail(nf[0]); if (b) { setAutoThumbBlob(b); setThumbnailPreview(createPreviewUrl(b)); } } catch {}
                     }
-                  }
-                  setFileThumbs(thumbUrls);
-                }} />
-              </label>
+                    // Generate thumbnail preview for EACH selected video file
+                    const thumbUrls: string[] = [];
+                    for (const f of nf) {
+                      if (f.type.startsWith('video')) {
+                        try {
+                          const blob = await generateVideoThumbnail(f);
+                          thumbUrls.push(blob ? createPreviewUrl(blob) : '');
+                        } catch { thumbUrls.push(''); }
+                      } else {
+                        thumbUrls.push(createPreviewUrl(f));
+                      }
+                    }
+                    setFileThumbs(thumbUrls);
+                  }} />
+                </label>
+                )}
               {files.length > 0 && (
                 <div className="space-y-1">
                   {files.map((f, i) => (
@@ -1099,22 +1151,26 @@ export default function VideoSection() {
                   ))}
                 </div>
               )}
-              <label className="block btn-outline text-center cursor-pointer py-3 text-sm">
-                <Upload className="w-4 h-4 inline mr-2" />Thumbnail {thumbnail ? `✓ ${thumbnail.name}` : '(Auto)'}
-                <input type="file" accept="image/*" className="hidden" onChange={e => {
-                  const f = e.target.files?.[0] || null;
-                  releasePreviewUrl(thumbnailPreview);
-                  setThumbnail(f);
-                  if (f) setThumbnailPreview(createPreviewUrl(f));
-                  else setThumbnailPreview('');
-                }} />
-              </label>
-              {thumbnailPreview && (
-                <div className="relative">
-                  <img src={thumbnailPreview} alt="Thumbnail preview" className="w-full h-32 object-cover rounded-xl border border-primary/30" />
-                  <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded-lg">{thumbnail ? '✓ Custom thumbnail' : '🤖 Auto-generated'}</div>
-                </div>
-              )}
+              {adminVideoInputMode === 'file' && (
+                <label className="block btn-outline text-center cursor-pointer py-3 text-sm">
+                  <Upload className="w-4 h-4 inline mr-2" />Thumbnail {thumbnail ? `✓ ${thumbnail.name}` : '(Auto)'}
+                  <input type="file" accept="image/*" className="hidden" onChange={e => {
+                    const f = e.target.files?.[0] || null;
+                    releasePreviewUrl(thumbnailPreview);
+                    setThumbnail(f);
+                    if (f) setThumbnailPreview(createPreviewUrl(f));
+                    else setThumbnailPreview('');
+                  }} />
+                </label>
+                )}
+              {adminVideoInputMode === 'file' && (
+                {thumbnailPreview && (
+                  <div className="relative">
+                    <img src={thumbnailPreview} alt="Thumbnail preview" className="w-full h-32 object-cover rounded-xl border border-primary/30" />
+                    <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded-lg">{thumbnail ? '✓ Custom thumbnail' : '🤖 Auto-generated'}</div>
+                  </div>
+                )}
+                )}
               {uploading && (
                 <div className="rounded-xl p-3 space-y-2" style={{ background: 'rgba(255,20,147,0.08)', border: '1px solid rgba(255,20,147,0.2)' }}>
                   {/* Global progress */}
