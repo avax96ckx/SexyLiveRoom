@@ -398,6 +398,8 @@ export default function VideoSection() {
   const [posts, setPosts] = useState<ContentPost[]>([]);
   const [selectedCat, setSelectedCat] = useState<VideoCategory | null>(null);
   const [showUpload, setShowUpload] = useState(false);
+  const [showStoragePicker, setShowStoragePicker] = useState(false);
+  const [selectedUploadStorage, setSelectedUploadStorage] = useState<'supabase' | 'bunny' | null>(null);
   const [settings, setSettings] = useState<any>({});
   useEffect(() => {
     const handleSettingsUpdate = (event: Event) => {
@@ -438,6 +440,10 @@ export default function VideoSection() {
   const [hiddenUpload, setHiddenUpload] = useState(false);
 
   const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('adminUpload') === '1' && isAdmin) setShowStoragePicker(true);
+  }, [searchParams, isAdmin]);
   const previewObjectUrlsRef = useRef<Set<string>>(new Set());
   const createPreviewUrl = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
@@ -675,6 +681,18 @@ export default function VideoSection() {
     }
   }
 
+  function requestUpload() {
+    if (isAdmin) { setShowStoragePicker(true); return; }
+    setShowUpload(true);
+  }
+
+  function chooseUploadStorage(destination: 'supabase' | 'bunny') {
+    setSelectedUploadStorage(destination);
+    setShowStoragePicker(false);
+    setShowUpload(true);
+    navigate('/video', { replace: true });
+  }
+
   async function handleUpload() {
     if (!user || !canUpload) { toast.error('Unahitaji Business Account au Admin'); return; }
     if (files.length === 0) { toast.error('Chagua video'); return; }
@@ -689,8 +707,9 @@ export default function VideoSection() {
     });
     try {
       const section = uploadData.section || selectedCat?.name || '';
+      const storageDestination = isAdmin && selectedUploadStorage ? selectedUploadStorage : await getVideoStorageDestination();
       let globalThumbUrl = '';
-      if (thumbnail) {
+      if (thumbnail && storageDestination === 'supabase') {
         const tp = `video/thumb/${user.id}/${Date.now()}_manual.${thumbnail.name.split('.').pop()}`;
         globalThumbUrl = await uploadFile('content', tp, thumbnail);
       }
@@ -698,7 +717,6 @@ export default function VideoSection() {
       let uploadedSize = 0;
       const uploadedUrls: string[] = [];
       const uploadedThumbs: string[] = [];
-      const storageDestination = await getVideoStorageDestination();
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         setCurrentUploadIdx(i);
@@ -754,14 +772,14 @@ export default function VideoSection() {
         thumb_urls: uploadedThumbs,
         uploader_id: user.id, views: 0,
         show_in_tiksexy: uploadData.show_in_tiksexy,
-        source: 'home',
+        source: storageDestination === 'bunny' ? 'bunny_stream' : 'home',
       });
       if (insertError) throw insertError;
       setUploadPct(100);
       globalUploadTracker.complete(sessionId);
       toast.success(`${files.length} video imepakiwa!`);
       releaseAllPreviewUrls();
-      setShowUpload(false); setFiles([]); setFileThumbs([]); setThumbnail(null); setThumbnailPreview(''); setAutoThumbBlob(null);
+      setShowUpload(false); setFiles([]); setFileThumbs([]); setThumbnail(null); setThumbnailPreview(''); setAutoThumbBlob(null); setSelectedUploadStorage(null);
       setUploadData({ title: '', section: '', price: '0', is_free: true, show_in_tiksexy: true });
       if (selectedCat) fetchPosts(selectedCat.name);
     } catch (err) {
@@ -853,7 +871,7 @@ export default function VideoSection() {
         </button>
         <h1 className="text-white font-bold text-xl flex-1">🎬 {selectedCat ? selectedCat.name : 'VIDEO'}</h1>
         {canUpload && (
-          <button onClick={() => setShowUpload(true)} className="w-8 h-8 gradient-pink rounded-full flex items-center justify-center">
+          <button onClick={requestUpload} className="w-8 h-8 gradient-pink rounded-full flex items-center justify-center">
             <Plus className="w-5 h-5 text-white" />
           </button>
         )}
@@ -911,7 +929,7 @@ export default function VideoSection() {
               <div className="text-center py-16 text-gray-500 px-4">
                 <Play className="w-16 h-16 mx-auto mb-3 opacity-20" />
                 <p>Hakuna video kwenye {selectedCat.name}</p>
-                {canUpload && <button onClick={() => setShowUpload(true)} className="btn-primary mt-4">+ Pakia Video</button>}
+                {canUpload && <button onClick={requestUpload} className="btn-primary mt-4">+ Pakia Video</button>}
               </div>
             ) : (
               <div className="space-y-0">
@@ -985,6 +1003,18 @@ export default function VideoSection() {
           </div>
         )}
       </div>
+
+      {/* Admin storage choice: shown before the existing video upload form */}
+      {showStoragePicker && isAdmin && (
+        <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-[#FF1493]/40 bg-[#100810] p-5 space-y-4 shadow-2xl">
+            <div className="text-center"><div className="text-3xl mb-2">🎬</div><h3 className="text-white font-black text-lg">Chagua sehemu ya kuhifadhi video</h3><p className="text-gray-400 text-xs mt-1">Baada ya kuchagua, ukurasa wa kawaida wa kuweka video utafunguka.</p></div>
+            <button onClick={() => chooseUploadStorage('supabase')} className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-left hover:bg-emerald-500/20 transition-colors"><span className="block text-white font-bold">Supabase Storage</span><span className="block text-gray-400 text-xs mt-1">Hifadhi video kwenye Supabase kama mfumo wa zamani.</span></button>
+            <button onClick={() => chooseUploadStorage('bunny')} className="w-full rounded-xl border border-primary/50 bg-primary/10 p-4 text-left hover:bg-primary/20 transition-colors"><span className="block text-white font-bold">Bunny Stream</span><span className="block text-gray-400 text-xs mt-1">Hifadhi video kupitia Bunny Stream (HLS).</span></button>
+            <button onClick={() => { setShowStoragePicker(false); if (searchParams.get('adminUpload') === '1') navigate('/video', { replace: true }); }} className="w-full rounded-xl bg-white/5 py-2 text-sm text-gray-400">Ghairi</button>
+          </div>
+        </div>
+      )}
 
       {/* Upload Modal */}
       {showUpload && (
