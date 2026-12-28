@@ -91,7 +91,7 @@ export default function StorageSettingsPanel() {
   async function authHeaders() {
     const { data } = await supabase.auth.getSession();
     if (!data.session?.access_token) throw new Error('Ingia tena kama Admin.');
-    return { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json', 'x-app-supabase-url': import.meta.env.VITE_SUPABASE_URL, 'x-app-supabase-key': import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY };
+    return { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' };
   }
   useEffect(() => { refresh().catch(e => toast.error(e.message)).finally(() => setLoading(false)); }, []);
 
