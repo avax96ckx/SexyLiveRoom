@@ -69,6 +69,8 @@ export default function StorageSettingsPanel() {
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [inputMode, setInputMode] = useState<'upload' | 'link'>('upload');
+  const [bunnyLink, setBunnyLink] = useState('');
   const [target, setTarget] = useState<'supabase' | 'bunny'>('supabase');
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -127,36 +129,63 @@ export default function StorageSettingsPanel() {
   };
 
   const startUpload = async () => {
-    if (!file || !user?.id) return toast.error('Chagua video kwanza.');
+    if (!user?.id) return toast.error('Akaunti ya Admin haijatambuliwa. Ingia tena.');
     if (!title.trim()) return toast.error('Andika jina la video.');
-    if (target === 'bunny' && (!config.configured || !config.libraryId || !config.cdnHostname)) return toast.error('Bunny haijakamilika. Weka Library ID, CDN hostname na API Key kwenye Vercel.');
+    if (inputMode === 'upload' && !file) return toast.error('Chagua video kwanza.');
+    if (inputMode === 'upload' && target === 'bunny' && (!config.configured || !config.libraryId || !config.cdnHostname)) return toast.error('Bunny haijakamilika. Weka Library ID, CDN hostname na API Key kwenye Storage Settings.');
+    if (inputMode === 'link' && !bunnyLink.trim()) return toast.error('Bandika Bunny Video Link kwanza.');
     setUploading(true); setProgress(0);
     try {
       let mediaUrl = '';
       let thumbUrl = '';
-      if (target === 'bunny') {
+      let source: 'bunny_stream' | 'supabase' = 'supabase';
+
+      if (inputMode === 'link') {
+        let parsed: URL;
+        try { parsed = new URL(bunnyLink.trim()); } catch { throw new Error('Link si sahihi. Bandika Bunny Stream URL kamili.'); }
+        if (parsed.protocol !== 'https:') throw new Error('Bunny link lazima ianze na https://.');
+        const host = parsed.hostname.toLowerCase();
+        const parts = parsed.pathname.split('/').filter(Boolean);
+
+        if (host === 'iframe.mediadelivery.net') {
+          const embedIndex = parts.findIndex(part => part === 'embed' || part === 'play');
+          const videoId = embedIndex >= 0 ? parts[embedIndex + 2] : '';
+          if (!videoId || !config.cdnHostname.trim()) throw new Error('Embed link imetambuliwa, lakini CDN Hostname haijawekwa kwenye Storage Settings.');
+          const cdnHost = config.cdnHostname.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
+          mediaUrl = 'https://' + cdnHost + '/' + encodeURIComponent(videoId) + '/playlist.m3u8';
+          thumbUrl = 'https://' + cdnHost + '/' + encodeURIComponent(videoId) + '/thumbnail.jpg';
+        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\.m3u8$/i.test(parts[parts.length - 1])) {
+          mediaUrl = 'https://' + host + parsed.pathname;
+          thumbUrl = 'https://' + host + '/' + parts.slice(0, -1).join('/') + '/thumbnail.jpg';
+        } else {
+          throw new Error('Tumia Bunny CDN playlist link (.m3u8) au Bunny Embed link (iframe.mediadelivery.net/embed/...).');
+        }
+        source = 'bunny_stream';
+      } else if (target === 'bunny') {
         const headers = await authHeaders();
         const response = await fetch('/api/bunny', { method: 'POST', headers, body: JSON.stringify({ title: title.trim() }) });
         const created = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(created.error || 'Bunny haikuunda video.');
-        await uploadTus(file, created, setProgress);
+        await uploadTus(file!, created, setProgress);
         mediaUrl = created.hlsUrl;
         thumbUrl = created.thumbnailUrl;
+        source = 'bunny_stream';
       } else {
-        const ext = file.name.split('.').pop() || 'mp4';
-        mediaUrl = await uploadFile('content', 'video/admin/' + user.id + '/' + Date.now() + '.' + ext, file, setProgress);
+        const ext = file!.name.split('.').pop() || 'mp4';
+        mediaUrl = await uploadFile('content', 'video/admin/' + user.id + '/' + Date.now() + '.' + ext, file!, setProgress);
       }
-      if (!mediaUrl) throw new Error('Video imepakiwa lakini CDN hostname haijatoa HLS URL. Kagua Storage Settings.');
+
+      if (!mediaUrl) throw new Error('Video URL haijapatikana. Kagua Bunny CDN Hostname.');
       const { error } = await supabase.from('content_posts').insert({
         type: 'video', title: title.trim(), description: '', media_url: mediaUrl,
         media_urls: [mediaUrl], thumbnail_url: thumbUrl || null,
-        uploader_id: user.id, is_free: true, price: 0, views: 0, source: target === 'bunny' ? 'bunny_stream' : 'supabase',
+        uploader_id: user.id, is_free: true, price: 0, views: 0, source,
       });
-      if (error) throw new Error('Video imepakiwa lakini kuhifadhi post kumeshindwa: ' + error.message);
-      toast.success('Video imepakiwa na kuhifadhiwa!');
-      setTitle(''); setFile(null); setProgress(0);
+      if (error) throw new Error('Video imeandaliwa lakini kuhifadhi post kumeshindwa: ' + error.message);
+      toast.success(inputMode === 'link' ? 'Bunny video link imeongezwa!' : 'Video imepakiwa na kuhifadhiwa!');
+      setTitle(''); setFile(null); setBunnyLink(''); setProgress(0);
     } catch (error: any) {
-      toast.error(error?.message || 'Upload imeshindwa.');
+      toast.error(error?.message || 'Imeshindikana kuongeza video.');
     } finally { setUploading(false); }
   };
 
@@ -175,13 +204,19 @@ export default function StorageSettingsPanel() {
     </section>
     <section className="content-box p-4 space-y-3">
       <h3 className="text-white font-bold flex items-center gap-2"><Upload className="w-5 h-5 text-primary"/> Admin Video Upload</h3>
-      <div><label className="text-xs text-gray-400 block mb-1">Hifadhi video kupitia</label><select className="input-field" value={target} onChange={e=>setTarget(e.target.value as any)}><option value="supabase">Supabase Storage</option><option value="bunny">Bunny Stream</option></select></div>
+      <div><label className="text-xs text-gray-400 block mb-1">Njia ya kuongeza video</label><select className="input-field" value={inputMode} onChange={e=>setInputMode(e.target.value as 'upload' | 'link')}><option value="upload">Pakia video kutoka kwenye kifaa</option><option value="link">Weka Bunny Video Link</option></select></div>
       <input className="input-field" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Jina la video"/>
-      <input className="input-field" type="file" accept="video/*" onChange={e=>setFile(e.target.files?.[0] || null)}/>
-      {file && <p className="text-gray-400 text-xs">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p>}
-      {uploading && <div className="space-y-1"><div className="flex justify-between text-xs text-gray-400"><span>Inapakia...</span><b>{Math.round(progress)}%</b></div><div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-primary transition-all" style={{width:progress+'%'}}/></div></div>}
-      <button onClick={startUpload} disabled={uploading || !file || !title.trim()} className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50">{uploading?<><Loader2 className="w-4 h-4 animate-spin"/>Inapakia...</>:<><Upload className="w-4 h-4"/>Pakia Video</>}</button>
-      <p className="text-[11px] text-gray-500">Video za zamani za Supabase zinaendelea kutumia player wa kawaida. Bunny huhifadhi HLS playlist na thumbnail; ruhusu CORS ya tovuti yako kwenye Bunny Stream Library.</p>
+      {inputMode === 'upload' ? <>
+        <div><label className="text-xs text-gray-400 block mb-1">Hifadhi upload kupitia</label><select className="input-field" value={target} onChange={e=>setTarget(e.target.value as any)}><option value="supabase">Supabase Storage</option><option value="bunny">Bunny Stream</option></select></div>
+        <input className="input-field" type="file" accept="video/*" onChange={e=>setFile(e.target.files?.[0] || null)}/>
+        {file && <p className="text-gray-400 text-xs">{file.name} · {(file.size/1024/1024).toFixed(1)} MB</p>}
+      </> : <>
+        <div><label className="text-xs text-gray-400 block mb-1">Bunny Stream Video Link</label><input className="input-field" type="url" value={bunnyLink} onChange={e=>setBunnyLink(e.target.value)} placeholder="https://vz-xxxx.b-cdn.net/VIDEO_ID/playlist.m3u8"/></div>
+        <p className="text-[11px] text-gray-500">Unaweza kubandika Bunny CDN playlist link (.m3u8) au Bunny Embed link. Kwa Embed link, CDN Hostname lazima iwe imewekwa kwenye Storage Settings.</p>
+      </>}
+      {uploading && <div className="space-y-1"><div className="flex justify-between text-xs text-gray-400"><span>{inputMode === 'link' ? 'Inaongeza link...' : 'Inapakia...'}</span><b>{Math.round(progress)}%</b></div><div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-primary transition-all" style={{width:progress+'%'}}/></div></div>}
+      <button onClick={startUpload} disabled={uploading || !title.trim() || (inputMode === 'upload' ? !file : !bunnyLink.trim())} className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50">{uploading?<><Loader2 className="w-4 h-4 animate-spin"/>{inputMode === 'link' ? 'Inaongeza...' : 'Inapakia...'}</>:<><Upload className="w-4 h-4"/>{inputMode === 'link' ? 'Ongeza Video Link' : 'Pakia Video'}</>}</button>
+      <p className="text-[11px] text-gray-500">Video zote zitaonekana kwenye orodha ya Video. Upload ya Supabase/Bunny inaendelea kutumia mfumo wa sasa; kuweka link hakupakii faili tena.</p>
     </section>
   </div>;
 }
