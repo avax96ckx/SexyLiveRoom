@@ -10,7 +10,7 @@ import AdSlot from '@/components/features/AdSlot';
 import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
-import { getVideoStorageDestination, uploadBunnyStreamVideo } from '@/lib/bunnyStream';
+import { uploadBunnyStreamVideo } from '@/lib/bunnyStream';
 
 
 function buildSocialPostUrl(post: ContentPost, _route: string, _fallbackTitle: string): string {
