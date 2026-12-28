@@ -725,7 +725,7 @@ export default function VideoSection() {
           if (!videoId || !cdnHost) throw new Error('Embed link inahitaji Bunny CDN Hostname kwenye Admin > Storage Settings.');
           mediaUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/playlist.m3u8`;
           thumbUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/thumbnail.jpg`;
-        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\\.(m3u8|mp4)$/i.test(parts[parts.length - 1])) {
+        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\.(m3u8|mp4)$/i.test(parts[parts.length - 1])) {
           mediaUrl = `https://${host}${parsed.pathname}`;
           const folder = parts.slice(0, -1).join('/');
           thumbUrl = `https://${host}/${folder}/thumbnail.jpg`;
