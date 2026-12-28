@@ -11,6 +11,7 @@ import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 import { uploadBunnyStreamVideo } from '@/lib/bunnyStream';
+import { resolveBunnyVideoLink } from '@/lib/bunnyLinks';
 
 
 function buildSocialPostUrl(post: ContentPost, _route: string, _fallbackTitle: string): string {
@@ -713,30 +714,10 @@ export default function VideoSection() {
 
     try {
       if (useBunnyLink) {
-        let parsed: URL;
-        try { parsed = new URL(adminBunnyVideoLink.trim()); } catch { throw new Error('Bunny link si sahihi. Bandika URL kamili ya HTTPS.'); }
-        if (parsed.protocol !== 'https:') throw new Error('Bunny link lazima ianze na https://.');
-        const host = parsed.hostname.toLowerCase();
-        const parts = parsed.pathname.split('/').filter(Boolean);
-        let mediaUrl = '';
-        let thumbUrl = '';
-        if (host === 'iframe.mediadelivery.net') {
-          const embedIndex = parts.findIndex(part => part === 'embed' || part === 'play');
-          const videoId = embedIndex >= 0 ? parts[embedIndex + 2] : '';
-          const cdnHost = String(settings.bunny_cdn_hostname || '').trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
-          if (!videoId || !cdnHost) throw new Error('Embed link inahitaji Bunny CDN Hostname kwenye Admin > Storage Settings.');
-          mediaUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/playlist.m3u8`;
-          thumbUrl = `https://${cdnHost}/${encodeURIComponent(videoId)}/thumbnail.jpg`;
-        } else if (host.endsWith('.b-cdn.net') && parts.length >= 2 && /\.(m3u8|mp4)$/i.test(parts[parts.length - 1])) {
-          mediaUrl = `https://${host}${parsed.pathname}`;
-          const folder = parts.slice(0, -1).join('/');
-          thumbUrl = `https://${host}/${folder}/thumbnail.jpg`;
-        } else {
-          throw new Error('Tumia Bunny Embed link (iframe.mediadelivery.net/embed/...) au Bunny CDN link (.m3u8/.mp4).');
-        }
-        uploadedUrls.push(mediaUrl);
-        uploadedThumbs.push(thumbUrl);
-        storageSource = 'bunny_stream';
+        const resolved = resolveBunnyVideoLink(adminBunnyVideoLink, String(settings.bunny_cdn_hostname || ''));
+        uploadedUrls.push(resolved.mediaUrl);
+        uploadedThumbs.push(resolved.thumbnailUrl);
+        storageSource = resolved.source;
         setUploadPct(100);
       } else {
         globalUploadTracker.register(sessionId, {
