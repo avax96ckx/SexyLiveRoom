@@ -682,8 +682,7 @@ export default function VideoSection() {
   }
 
   function requestUpload() {
-    if (isAdmin) { setShowStoragePicker(true); return; }
-    setShowUpload(true);
+    setShowStoragePicker(true);
   }
 
   function chooseUploadStorage(destination: 'supabase' | 'bunny') {
@@ -707,7 +706,7 @@ export default function VideoSection() {
     });
     try {
       const section = uploadData.section || selectedCat?.name || '';
-      const storageDestination = isAdmin && selectedUploadStorage ? selectedUploadStorage : await getVideoStorageDestination();
+      const storageDestination = selectedUploadStorage || await getVideoStorageDestination();
       let globalThumbUrl = '';
       if (thumbnail && storageDestination === 'supabase') {
         const tp = `video/thumb/${user.id}/${Date.now()}_manual.${thumbnail.name.split('.').pop()}`;
@@ -742,7 +741,7 @@ export default function VideoSection() {
               setUploadPct(Math.round((uploadedSize + fp) / totalSize * 100));
               setFileUploadProgress(prev => ({ ...prev, [i]: Math.round(pct) }));
               setFileUploadedMB(prev => ({ ...prev, [i]: fp / 1024 / 1024 }));
-            }, sessionId);
+            }, sessionId, storageDestination);
             if (file.type.startsWith('video')) {
               try {
                 const blob = (i === 0 && autoThumbBlob) ? autoThumbBlob : await generateVideoThumbnail(file);
@@ -1005,7 +1004,7 @@ export default function VideoSection() {
       </div>
 
       {/* Admin storage choice: shown before the existing video upload form */}
-      {showStoragePicker && isAdmin && (
+      {showStoragePicker && (
         <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl border border-[#FF1493]/40 bg-[#100810] p-5 space-y-4 shadow-2xl">
             <div className="text-center"><div className="text-3xl mb-2">🎬</div><h3 className="text-white font-black text-lg">Chagua sehemu ya kuhifadhi video</h3><p className="text-gray-400 text-xs mt-1">Baada ya kuchagua, ukurasa wa kawaida wa kuweka video utafunguka.</p></div>
