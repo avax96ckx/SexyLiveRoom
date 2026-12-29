@@ -11,7 +11,7 @@ type LiveModel = {
 };
 
 function getModels(payload: any): LiveModel[] {
-  const source = Array.isArray(payload) ? payload : payload?.models ?? payload?.data;
+  const source = Array.isArray(payload) ? payload : payload?.models ?? payload?.data ?? payload?.result ?? payload?.items;
   const rows = Array.isArray(source) ? source : source && typeof source === 'object'
     ? Object.entries(source).map(([id, model]: [string, any]) => ({ id, ...model })) : [];
   const seen = new Set<string>();
@@ -30,7 +30,6 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
   const [visibleCount, setVisibleCount] = useState(24);
   const requestInFlight = useRef(false);
