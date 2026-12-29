@@ -44,6 +44,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const isVip = Boolean(profile?.is_vip || profile?.is_business);
   const paywallActive = paywallConfig.enabled && !isVip;
   const requestInFlight = useRef(false);
+  const deepLinkHandled = useRef(false);
   const lastSuccessfulLoad = useRef(0);
 
   const loadModels = useCallback(async (quiet = false) => {
@@ -114,11 +115,15 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
 
   // Open a shared link directly on the requested public model.
   useEffect(() => {
-    if (!models.length) return;
+    if (deepLinkHandled.current || !models.length) return;
     const requested = new URLSearchParams(window.location.search).get('worldLive');
-    if (!requested) return;
+    if (!requested) { deepLinkHandled.current = true; return; }
     const match = models.find(model => model.username.toLowerCase() === requested.toLowerCase());
-    if (match) { setSelected(match.username); setWatchStartedAt(Date.now()); }
+    if (match) {
+      deepLinkHandled.current = true;
+      setSelected(match.username);
+      setWatchStartedAt(Date.now());
+    }
   }, [models]);
 
   const openModel = useCallback((username: string) => {
