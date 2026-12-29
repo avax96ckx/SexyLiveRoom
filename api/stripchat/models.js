@@ -36,6 +36,8 @@ function applyGeobans(payload, req) {
     .filter(Boolean);
 
   const visible = models.filter(model => {
+    // Private sessions cannot be opened as public live rooms in the embedded player.
+    if (String(model?.status || '').toLowerCase() === 'private') return false;
     const bans = model?.geobans || {};
     const blockedCountries = list(bans.blockedCountries);
     const blockedLanguages = list(bans.blockedLanguages);
