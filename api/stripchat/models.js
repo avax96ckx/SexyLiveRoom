@@ -12,7 +12,14 @@ const languageBase = value => String(value || '').trim().toLowerCase().split('-'
 function extractModels(payload) {
   if (Array.isArray(payload)) return payload;
   for (const key of ['models', 'data', 'result', 'items']) {
-    if (Array.isArray(payload?.[key])) return payload[key];
+    const value = payload?.[key];
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === 'object') {
+      return Object.entries(value).map(([id, model]) => ({
+        id,
+        ...(model && typeof model === 'object' ? model : {}),
+      }));
+    }
   }
   return null;
 }
@@ -53,8 +60,8 @@ function applyGeobans(payload, req) {
   });
 
   if (Array.isArray(payload)) return visible;
-  const key = ['models', 'data', 'result', 'items'].find(k => Array.isArray(payload?.[k]));
-  return key ? { ...payload, [key]: visible, count: visible.length } : payload;
+  const key = ['models', 'data', 'result', 'items'].find(k => payload?.[k] && typeof payload[k] === 'object');
+  return key ? { ...payload, [key]: visible, count: visible.length, total: payload.total ?? visible.length } : payload;
 }
 
 async function fetchModels() {
@@ -68,8 +75,11 @@ async function fetchModels() {
     throw error;
   }
 
-  const endpoint = new URL('https://go.septaent.com/api/models/online');
+  // Use the Aggregators endpoint: it supplies the full metadata required by
+  // listings (geobans, tags, country, languages and live preview image URLs).
+  const endpoint = new URL('https://go.septaent.com/app/models-ext/models');
   endpoint.searchParams.set('userId', USER_ID);
+  endpoint.searchParams.set('tag', 'girls');
   inFlight = fetch(endpoint.toString(), {
     method: 'GET',
     headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
