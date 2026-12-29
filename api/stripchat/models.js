@@ -72,32 +72,42 @@ async function fetchModels() {
 
   const apiKey = process.env.STRIPCASH_API_KEY;
   if (!apiKey) {
+    if (cachedPayload) return cachedPayload;
     const error = new Error('Stripchat API haijasanidiwa kwenye Vercel.');
     error.status = 503;
     throw error;
   }
 
-  // Use the Aggregators endpoint without a tag filter so all supported
-  // categories (girls, men, couples and trans) can appear in Sexy Live Room.
+  // Respect the provider's API limit and keep the last good response available
+  // if a temporary upstream/network error occurs.
   const endpoint = new URL('https://go.septaent.com/app/models-ext/models');
   endpoint.searchParams.set('userId', USER_ID);
-  inFlight = fetch(endpoint.toString(), {
-    method: 'GET',
-    headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
-  }).then(async response => {
-    const body = await response.text();
-    if (!response.ok) {
-      const error = new Error('Stripchat API HTTP ' + response.status);
-      error.status = response.status;
+  inFlight = (async () => {
+    try {
+      const response = await fetch(endpoint.toString(), {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
+      });
+      const body = await response.text();
+      if (!response.ok) {
+        const error = new Error('Stripchat API HTTP ' + response.status);
+        error.status = response.status;
+        throw error;
+      }
+      const data = JSON.parse(body);
+      cachedPayload = data;
+      cachedAt = Date.now();
+      return data;
+    } catch (error) {
+      if (cachedPayload) {
+        console.warn('[stripchat/models] Serving last good cached response after upstream failure.');
+        return cachedPayload;
+      }
       throw error;
+    } finally {
+      inFlight = null;
     }
-    let data;
-    try { data = JSON.parse(body); }
-    catch { throw new Error('Jibu la Stripchat API si JSON halali.'); }
-    cachedPayload = data;
-    cachedAt = Date.now();
-    return data;
-  }).finally(() => { inFlight = null; });
+  })();
   return inFlight;
 }
 
