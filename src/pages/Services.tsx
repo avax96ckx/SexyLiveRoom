@@ -84,6 +84,12 @@ export function PlanPickerModal({ onClose, onSuccess, settings, message }: {
   const [vipPlans, setVipPlans] = useState<VipPlan[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<{ amount: number; name: string; type: string } | null>(null);
 
+  // Route every Business/VIP choice into the same full-screen PaymentModal used by Services.
+  const handleChoosePlan = (plan: { amount: number; name: string; type: string }) => {
+    if (!Number.isFinite(plan.amount) || plan.amount <= 0) return;
+    setSelectedPlan(plan);
+  };
+
   useEffect(() => {
     supabase.from('vip_plans').select('*').eq('is_active', true).order('display_order').then(({ data }) => {
       setVipPlans((data || []) as VipPlan[]);
