@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { RefreshCw, Search, Radio, Users, Eye, Play, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { RefreshCw, Search, Radio, Users, Eye, Play, ChevronLeft, ChevronRight, X, Share2 } from 'lucide-react';
 import StripchatPlayer from '@/components/features/StripchatPlayer';
 
 type LiveModel = {
@@ -50,9 +50,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
       setError('');
       setUpdatedAt(new Date().toLocaleTimeString());
     } catch (cause) {
-      setError(cause instanceof Error && cause.name === 'AbortError'
-        ? 'Live zinachelewa kujibu. Orodha itajaribu tena muda mfupi ujao.'
-        : cause instanceof Error ? cause.message : 'Imeshindikana kupakia live.');
+      // Retry quietly; keep the loading indicator while no live data is available.
     } finally {
       window.clearTimeout(timeout);
       setLoading(false);
@@ -61,7 +59,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
 
   useEffect(() => {
     void loadModels();
-    const timer = window.setInterval(() => { if (!document.hidden) void loadModels(true); }, 30000);
+    const timer = window.setInterval(() => { if (!document.hidden) void loadModels(true); }, 12000);
     const onVisible = () => { if (!document.hidden) void loadModels(true); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
@@ -134,9 +132,9 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
           <div className="rounded-xl bg-white/5 p-2.5"><p className="flex items-center gap-1 text-xl font-black text-white tabular-nums"><Users className="h-4 w-4 text-pink-300" />{totalViewers.toLocaleString()}</p><p className="text-[10px] text-gray-400">Watazamaji</p></div>
         </div>
         <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Tafuta model, nchi au category..." aria-label="Tafuta live" className="w-full rounded-xl border border-white/10 bg-black/40 py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-pink-500/50" /></div>
-        {error && <p className="rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-200">{error}</p>}
-        {loading && models.length === 0 && <p className="py-5 text-center text-xs text-gray-400">Inapakia live...</p>}
-        {!loading && !error && filtered.length === 0 && <p className="py-5 text-center text-xs text-gray-400">Hakuna live iliyopatikana kwa sasa.</p>}
+        {loading && models.length === 0 && <p className="py-5 text-center text-xs text-gray-400">◌ Inatafuta live...</p>}
+        {!loading && models.length === 0 && <p className="py-5 text-center text-xs text-gray-400">◌ Bado inatafuta live...</p>}
+        {models.length > 0 && filtered.length === 0 && <p className="py-5 text-center text-xs text-gray-400">Hakuna live inayolingana na utafutaji wako.</p>}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {filtered.slice(0, visibleCount).map(model => {
             const imageUrl = model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl || model.previewUrlThumbSmall || model.avatarUrl || '';
@@ -152,7 +150,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
           })}
         </div>
         {filtered.length > visibleCount && <button type="button" onClick={() => setVisibleCount(count => count + 24)} className="w-full rounded-xl border border-pink-500/30 bg-pink-500/10 py-3 text-xs font-bold text-pink-200">Onyesha live nyingine ({filtered.length - visibleCount})</button>}
-        <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 30</p>
+        <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 12</p>
       </div>
       {playerOverlay}
     </section>
