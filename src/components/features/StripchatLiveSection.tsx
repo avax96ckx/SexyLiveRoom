@@ -16,13 +16,17 @@ type StripchatModel = {
 };
 
 function getModels(payload: any): StripchatModel[] {
-  const rows = Array.isArray(payload) ? payload : payload?.models;
-  if (!Array.isArray(rows)) return [];
+  const source = Array.isArray(payload) ? payload : payload?.models;
+  const rows = Array.isArray(source)
+    ? source
+    : source && typeof source === 'object'
+      ? Object.entries(source).map(([id, model]: [string, any]) => ({ id, ...model }))
+      : [];
   // The online endpoint is authoritative. Never keep showing a model that has
   // disappeared from the latest response or is explicitly marked offline.
   return rows.filter((model: any) =>
     model && typeof model.username === 'string' &&
-    String(model.status || '').toLowerCase() !== 'offline'
+    ['public', 'p2p', 'private', 'groupshow'].includes(String(model.status || '').toLowerCase())
   );
 }
 
