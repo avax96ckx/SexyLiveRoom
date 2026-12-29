@@ -37,6 +37,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const [visibleCount, setVisibleCount] = useState(24);
   const { profile, refreshProfile } = useAuth();
   const [paywallConfig, setPaywallConfig] = useState({ enabled: false, watchMinutes: 1 });
+  const [vipSettings, setVipSettings] = useState<Record<string, string>>({});
   const [watchStartedAt, setWatchStartedAt] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(60);
   const [showVipPicker, setShowVipPicker] = useState(false);
@@ -83,9 +84,14 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   useEffect(() => {
     let active = true;
     const loadPaywall = async () => {
-      const { data } = await supabase.from('app_settings').select('value').eq('key', 'world_live_paywall_config').maybeSingle();
-      if (!active || !data?.value) return;
-      try { const config = typeof data.value === 'string' ? JSON.parse(data.value) : data.value; setPaywallConfig({ enabled: config.enabled === true, watchMinutes: Math.min(1440, Math.max(1, Number(config.watchMinutes) || 1)) }); } catch {}
+      const { data } = await supabase.from('app_settings').select('key,value');
+      if (!active) return;
+      const allSettings: Record<string, string> = {};
+      (data || []).forEach((row: any) => { allSettings[row.key] = row.value ?? ''; });
+      setVipSettings(allSettings);
+      const savedConfig = allSettings.world_live_paywall_config;
+      if (!savedConfig) return;
+      try { const config = typeof savedConfig === 'string' ? JSON.parse(savedConfig) : savedConfig; setPaywallConfig({ enabled: config.enabled === true, watchMinutes: Math.min(1440, Math.max(1, Number(config.watchMinutes) || 1)) }); } catch {}
     };
     void loadPaywall();
     const onSettings = (event: Event) => { const value = (event as CustomEvent<Record<string, string>>).detail?.world_live_paywall_config; if (!value) return; try { const config = JSON.parse(value); setPaywallConfig({ enabled: config.enabled === true, watchMinutes: Math.min(1440, Math.max(1, Number(config.watchMinutes) || 1)) }); } catch {} };
@@ -233,7 +239,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 30</p>
       </div>
       {playerOverlay}
-      {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={{}} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
+      {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
     </section>
   );
 }
