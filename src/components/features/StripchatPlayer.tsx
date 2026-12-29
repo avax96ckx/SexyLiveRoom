@@ -65,7 +65,7 @@ export default function StripchatPlayer({ modelName, className = '' }: Props) {
           modelName,
           userId: AFFILIATE_USER_ID,
           strict: 1,
-          autoplay: 'notAtAll',
+          autoplay: 'playButton',
         });
         mountedApp = await player.mount(mountRef.current);
         if (cancelled) {
@@ -73,12 +73,15 @@ export default function StripchatPlayer({ modelName, className = '' }: Props) {
           return;
         }
         appRef.current = mountedApp;
-        mountedApp?.on?.('error', (event: any) => {
+        const onError = (event: any) => {
           if (!cancelled) setError(event?.type || 'Hitilafu imetokea kwenye player.');
-        });
-        mountedApp?.on?.('ready', () => {
+        };
+        const onReady = () => {
           if (!cancelled) setLoading(false);
-        });
+        };
+        mountedApp?.on?.('error', onError);
+        mountedApp?.on?.('ready', onReady);
+        (mountedApp as any).__stripchatHandlers = { onError, onReady };
         // Some library versions do not emit ready; keep the player usable.
         window.setTimeout(() => { if (!cancelled) setLoading(false); }, 2500);
       } catch (e) {
@@ -92,7 +95,12 @@ export default function StripchatPlayer({ modelName, className = '' }: Props) {
     void mountPlayer();
     return () => {
       cancelled = true;
-      try { mountedApp?.destroy?.(); } catch {}
+      try {
+        const handlers = (mountedApp as any)?.__stripchatHandlers;
+        if (handlers?.onError) mountedApp?.off?.('error', handlers.onError);
+        if (handlers?.onReady) mountedApp?.off?.('ready', handlers.onReady);
+        mountedApp?.destroy?.();
+      } catch {}
       if (appRef.current === mountedApp) appRef.current = null;
       if (mountRef.current) mountRef.current.innerHTML = '';
     };

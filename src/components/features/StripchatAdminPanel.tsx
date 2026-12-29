@@ -7,12 +7,12 @@ type Model = {
   username?: string;
   status?: string;
   tags?: string[] | string;
-  country?: string;
+  modelsCountry?: string;
   languages?: string[] | string;
   viewersCount?: number;
   snapshotUrl?: string;
-  snapshot?: string;
-  image?: string;
+  popularSnapshotUrl?: string;
+  verifiedPopularSnapshotUrl?: string;
 };
 
 function extractModels(payload: any): Model[] {
@@ -56,7 +56,7 @@ export default function StripchatAdminPanel() {
 
   const filtered = useMemo(() => models.filter(model =>
     !search || model.username?.toLowerCase().includes(search.toLowerCase()) ||
-    String(model.country || '').toLowerCase().includes(search.toLowerCase())
+    String(model.modelsCountry || '').toLowerCase().includes(search.toLowerCase())
   ), [models, search]);
   const activeModel = models.find(model => model.username === selected);
 
@@ -67,7 +67,7 @@ export default function StripchatAdminPanel() {
           <div>
             <h2 className="flex items-center gap-2 font-black text-white"><Radio className="h-5 w-5 text-primary" /> Stripchat Live Models</h2>
             <p className="mt-1 text-xs text-gray-400">Orodha inatoka moja kwa moja kwenye Aggregators API. Inasasishwa kila sekunde 30.</p>
-            <a href="/stripchat-live" target="_blank" rel="noreferrer" className="mt-2 inline-flex text-xs font-bold text-primary underline">Fungua ukurasa wa Stripchat Live kwa watumiaji</a>
+            <p className="mt-2 text-xs text-pink-300">Models zinaonekana moja kwa moja ndani ya ukurasa wa Sexy Live.</p>
           </div>
           <button type="button" onClick={() => void loadModels()} disabled={loading}
             className="rounded-xl bg-primary/15 p-2 text-primary disabled:opacity-50" title="Refresh models">
@@ -90,9 +90,9 @@ export default function StripchatAdminPanel() {
             <button type="button" key={model.username} onClick={() => setSelected(model.username || '')}
               className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left ${selected === model.username ? 'border-primary bg-primary/10' : 'border-white/10 bg-white/[0.03]'}`}>
               <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-lg bg-white/10">
-                {(model.snapshotUrl || model.snapshot || model.image) && <img src={model.snapshotUrl || model.snapshot || model.image} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                {(model.status !== 'offline' && (model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl)) && <img src={model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
               </div>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-white">{model.username}</span><span className="block truncate text-[10px] text-gray-400">{model.country || 'Country haijaainishwa'} · {Number(model.viewersCount || 0).toLocaleString()} viewers</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-white">{model.username}</span><span className="block truncate text-[10px] text-gray-400">{model.modelsCountry || 'Country haijaainishwa'} · {Number(model.viewersCount || 0).toLocaleString()} viewers</span></span>
               <span className="rounded-full bg-red-500/15 px-2 py-1 text-[9px] font-bold text-red-300">ONLINE</span>
             </button>
           ))}
