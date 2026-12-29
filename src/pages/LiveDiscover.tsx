@@ -199,6 +199,10 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
       </div>
 
       <div className="flex-1 overflow-y-auto">
+        {/* Stripchat models are placed first so visitors see them immediately
+            when opening the LIVE tab, even when Sexy Live has no local sessions. */}
+        {viewTab === 'live' && <StripchatLiveSection />}
+
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -390,7 +394,6 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
             </div>
           )
         )}
-        {viewTab === 'live' && <StripchatLiveSection />}
       </div>
     </div>
   );
