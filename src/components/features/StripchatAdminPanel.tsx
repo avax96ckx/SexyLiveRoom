@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search, Radio, Users, ExternalLink } from 'lucide-react';
+import { RefreshCw, Search, Radio, Users, ExternalLink, CreditCard, Clock, Save } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import StripchatPlayer from '@/components/features/StripchatPlayer';
 
@@ -32,6 +33,26 @@ export default function StripchatAdminPanel() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState('');
+  const [paywallEnabled, setPaywallEnabled] = useState(false);
+  const [watchMinutes, setWatchMinutes] = useState(1);
+  const [savingPaywall, setSavingPaywall] = useState(false);
+  useEffect(() => {
+    let active = true;
+    supabase.from('app_settings').select('value').eq('key', 'world_live_paywall_config').maybeSingle().then(({ data, error }) => {
+      if (!active || error || !data?.value) return;
+      try { const config = typeof data.value === 'string' ? JSON.parse(data.value) : data.value; setPaywallEnabled(config.enabled === true); setWatchMinutes(Math.min(1440, Math.max(1, Number(config.watchMinutes) || 1))); } catch {}
+    });
+    return () => { active = false; };
+  }, []);
+  const savePaywall = async () => {
+    setSavingPaywall(true);
+    const value = JSON.stringify({ enabled: paywallEnabled, watchMinutes: Math.min(1440, Math.max(1, Number(watchMinutes) || 1)) });
+    const { error } = await supabase.from('app_settings').upsert({ key: 'world_live_paywall_config', value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+    setSavingPaywall(false);
+    if (error) { toast.error('Imeshindikana kuhifadhi mipangilio ya malipo: ' + error.message); return; }
+    window.dispatchEvent(new CustomEvent('app-settings-updated', { detail: { world_live_paywall_config: value } }));
+    toast.success(paywallEnabled ? 'Mfumo wa malipo ya WORLD LIVE SEXY umewashwa.' : 'Mfumo wa malipo umezimwa. Live zote ni bure.');
+  };
 
   const loadModels = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -64,6 +85,13 @@ export default function StripchatAdminPanel() {
 
   return (
     <div className="mt-3 space-y-4">
+      <div className="content-box space-y-3 p-4 border border-pink-500/30">
+        <div className="flex items-center gap-2"><CreditCard className="h-5 w-5 text-primary" /><div><h2 className="font-black text-white">Malipo ya WORLD LIVE SEXY</h2><p className="text-xs text-gray-400">Kipengele cha kwanza — dhibiti muda wa bure kwa kila live.</p></div></div>
+        <div className="flex items-center justify-between rounded-xl bg-white/5 p-3"><div><p className="font-bold text-white text-sm">Mfumo wa malipo</p><p className="text-[11px] text-gray-400">{paywallEnabled ? "WASHWA — wasio VIP watawekewa kikomo" : "ZIMA — kila mtu anaangalia bure"}</p></div><button type="button" role="switch" aria-checked={paywallEnabled} onClick={() => setPaywallEnabled(v => !v)} className={"relative h-8 w-14 rounded-full transition-colors " + (paywallEnabled ? "bg-pink-600" : "bg-gray-700")}><span className={"absolute top-1 h-6 w-6 rounded-full bg-white transition-transform " + (paywallEnabled ? "translate-x-7" : "translate-x-1")} /></button></div>
+        <label className="block text-sm font-semibold text-white"><span className="mb-2 flex items-center gap-2"><Clock className="h-4 w-4 text-pink-300" /> Muda wa bure kwa kila live (dakika)</span><input type="number" min={1} max={1440} step={1} value={watchMinutes} onChange={event => setWatchMinutes(Math.min(1440, Math.max(1, Number(event.target.value) || 1)))} disabled={!paywallEnabled} className="input-field w-full disabled:opacity-50" /></label>
+        <p className="text-[11px] leading-relaxed text-gray-400">Muda unaanza upya kila mtumiaji anapofungua live nyingine. VIP na Business hawatawekewa kikomo. Ukizima, live zote zitakuwa bure mara moja.</p>
+        <button type="button" onClick={() => void savePaywall()} disabled={savingPaywall} className="btn-primary flex w-full items-center justify-center gap-2 disabled:opacity-50"><Save className="h-4 w-4" />{savingPaywall ? "Inahifadhi..." : "Hifadhi mipangilio ya malipo"}</button>
+      </div>
       <div className="content-box space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">
           <div>
