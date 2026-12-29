@@ -32,7 +32,7 @@ function getModels(payload: any): StripchatModel[] {
   );
 }
 
-export default function StripchatLiveSection() {
+export default function StripchatLiveSection({ homeCard = false }: { homeCard?: boolean }) {
   const [models, setModels] = useState<StripchatModel[]>([]);
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
@@ -79,15 +79,15 @@ export default function StripchatLiveSection() {
   const totalViewers = models.reduce((sum, model) => sum + Number(model.viewersCount || 0), 0);
 
   return (
-    <section className="mt-5 px-4 pb-8" aria-label="Stripchat live models">
-      <div className="rounded-2xl border border-pink-500/25 bg-[#100710] p-3 sm:p-4 space-y-3">
+    <section className={homeCard ? "mx-3 mb-4 overflow-hidden rounded-2xl border border-pink-500/30 bg-[#0d0710] shadow-[0_12px_40px_rgba(236,72,153,0.10)]" : "mt-5 px-4 pb-8"} aria-label="WORLD LIVE SEXY Stripchat live models">
+      <div className={homeCard ? "space-y-3 p-3 sm:p-4" : "rounded-2xl border border-pink-500/25 bg-[#100710] p-3 sm:p-4 space-y-3"}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-white text-base sm:text-lg font-black">
-              <Radio className="w-5 h-5 text-pink-400" /> STRIPCHAT LIVE
+              <Radio className="w-5 h-5 text-pink-400" /> WORLD LIVE SEXY
               <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[9px] font-black text-red-300">LIVE</span>
             </h2>
-            <p className="mt-1 text-[11px] text-gray-400">Tazama matangazo ya live ndani ya ukurasa huu huu.</p>
+            <p className="mt-1 text-[11px] text-gray-400">Matangazo ya moja kwa moja kutoka Stripchat duniani kote.</p>
           </div>
           <button type="button" onClick={() => void loadModels()} disabled={loading}
             className="shrink-0 rounded-xl bg-pink-500/15 p-2 text-pink-300 disabled:opacity-50" aria-label="Refresh Stripchat models">
@@ -152,11 +152,11 @@ export default function StripchatLiveSection() {
         {active && (
           <div className="space-y-2 border-t border-white/10 pt-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-sm font-black text-white">Unaangalia @{active.username}</p>
+              <p className="truncate text-sm font-black text-white">WORLD LIVE SEXY · @{active.username}</p>
               <button type="button" onClick={() => setSelected('')} className="shrink-0 text-xs font-bold text-pink-300">Funga player</button>
             </div>
             <StripchatPlayer modelName={active.username} />
-            <p className="text-[10px] text-gray-500">Player rasmi ya Stripchat. Chagua Play ndani ya player kuanza kutazama.</p>
+            <p className="text-[10px] text-gray-500">Official Stripcash Player · Video inaonyeshwa moja kwa moja kutoka Stripchat.</p>
           </div>
         )}
         <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 30</p>
