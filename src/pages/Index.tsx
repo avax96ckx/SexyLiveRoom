@@ -10,6 +10,7 @@ import BottomNav from '@/components/layout/BottomNav';
 import AuthModal from '@/components/features/AuthModal';
 import BlueTick from '@/components/features/BlueTick';
 import AdSlot from '@/components/features/AdSlot';
+import StripchatLiveSection from '@/components/features/StripchatLiveSection';
 import { ChevronRight, Plus, Copy, Gift, Download, MessageCircle, Crown, Share2, Search, X, Play, Bell, ArrowDownCircle, Upload, UserRound, Video, Radio, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -789,6 +790,9 @@ export default function Index() {
           renderServicesSection()}
         {(homeCardsConfig.length === 0 || homeCardsConfig.find((c: any) => c.id === 'tiksexy')?.visible !== false) &&
           renderTikSexySection()}
+
+        {/* Dedicated Stripchat-only card directly below TikSexy on Home. */}
+        <StripchatLiveSection homeCard />
 
         {/* Referral Card */}
         {user && profile && (
