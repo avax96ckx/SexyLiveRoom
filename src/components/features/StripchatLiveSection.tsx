@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw, Search, Radio, Users, Eye, Play, ChevronLeft, ChevronRight, X, Share2 } from 'lucide-react';
 import StripchatPlayer from '@/components/features/StripchatPlayer';
@@ -33,11 +33,15 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState('');
   const [visibleCount, setVisibleCount] = useState(24);
+  const requestInFlight = useRef(false);
+  const lastSuccessfulLoad = useRef(0);
 
   const loadModels = useCallback(async (quiet = false) => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     if (!quiet) setLoading(true);
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
     try {
       const response = await fetch('/api/stripchat/models', {
         method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal,
@@ -45,22 +49,32 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'Live hazipatikani kwa sasa.');
       const next = getModels(payload);
-      setModels(next);
+      setModels(previous => {
+        const same = previous.length === next.length && previous.every((model, index) =>
+          model.username === next[index]?.username &&
+          model.status === next[index]?.status &&
+          model.viewersCount === next[index]?.viewersCount &&
+          model.snapshotUrl === next[index]?.snapshotUrl &&
+          model.popularSnapshotUrl === next[index]?.popularSnapshotUrl
+        );
+        return same ? previous : next;
+      });
       setSelected(current => next.some(model => model.username === current) ? current : '');
-      setError('');
+      lastSuccessfulLoad.current = Date.now();
       setUpdatedAt(new Date().toLocaleTimeString());
     } catch (cause) {
       // Retry quietly; keep the loading indicator while no live data is available.
     } finally {
       window.clearTimeout(timeout);
+      requestInFlight.current = false;
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadModels();
-    const timer = window.setInterval(() => { if (!document.hidden) void loadModels(true); }, 12000);
-    const onVisible = () => { if (!document.hidden) void loadModels(true); };
+    const timer = window.setInterval(() => { if (!document.hidden && Date.now() - lastSuccessfulLoad.current >= 30000) void loadModels(true); }, 30000);
+    const onVisible = () => { if (!document.hidden && Date.now() - lastSuccessfulLoad.current >= 30000) void loadModels(true); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [loadModels]);
@@ -186,7 +200,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
           })}
         </div>
         {filtered.length > visibleCount && <button type="button" onClick={() => setVisibleCount(count => count + 24)} className="w-full rounded-xl border border-pink-500/30 bg-pink-500/10 py-3 text-xs font-bold text-pink-200">Onyesha live nyingine ({filtered.length - visibleCount})</button>}
-        <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 12</p>
+        <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 30</p>
       </div>
       {playerOverlay}
     </section>
