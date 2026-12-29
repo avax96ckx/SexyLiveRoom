@@ -13,6 +13,8 @@ type Model = {
   snapshotUrl?: string;
   popularSnapshotUrl?: string;
   verifiedPopularSnapshotUrl?: string;
+  avatarUrl?: string | null;
+  previewUrlThumbSmall?: string;
 };
 
 function extractModels(payload: any): Model[] {
@@ -90,7 +92,7 @@ export default function StripchatAdminPanel() {
             <button type="button" key={model.username} onClick={() => setSelected(model.username || '')}
               className={`flex w-full items-center gap-3 rounded-xl border p-2 text-left ${selected === model.username ? 'border-primary bg-primary/10' : 'border-white/10 bg-white/[0.03]'}`}>
               <div className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-lg bg-white/10">
-                {(model.status !== 'offline' && (model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl)) && <img src={model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                {(model.status !== 'offline' && (model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl || model.previewUrlThumbSmall || model.avatarUrl)) && <img src={model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl || model.previewUrlThumbSmall || model.avatarUrl || ''} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />}
               </div>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-white">{model.username}</span><span className="block truncate text-[10px] text-gray-400">{model.modelsCountry || 'Country haijaainishwa'} · {Number(model.viewersCount || 0).toLocaleString()} viewers</span></span>
               <span className="rounded-full bg-red-500/15 px-2 py-1 text-[9px] font-bold text-red-300">ONLINE</span>
