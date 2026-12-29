@@ -252,8 +252,8 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <span>{activeIndex + 1} / {filtered.length} live</span>
         <button type="button" onClick={() => movePlayer(1)} className="flex items-center gap-1 font-bold text-pink-300">Live inayofuata <ChevronRight className="h-4 w-4" /></button>
       </div>
+      {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings as any} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
     </div>
-    {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings as any} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
     </>
     , document.body
   ) : null;
