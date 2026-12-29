@@ -75,11 +75,12 @@ async function fetchModels() {
     throw error;
   }
 
-  // Use the Aggregators endpoint: it supplies the full metadata required by
-  // listings (geobans, tags, country, languages and live preview image URLs).
+  // Use the Aggregators endpoint without a tag filter so all supported
+  // categories (girls, men, couples and trans) can appear in Sexy Live Room.
+  // 1000 is the documented maximum page size for the general models endpoint.
   const endpoint = new URL('https://go.septaent.com/app/models-ext/models');
   endpoint.searchParams.set('userId', USER_ID);
-  endpoint.searchParams.set('tag', 'girls');
+  endpoint.searchParams.set('limit', '1000');
   inFlight = fetch(endpoint.toString(), {
     method: 'GET',
     headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
