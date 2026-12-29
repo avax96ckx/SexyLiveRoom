@@ -223,6 +223,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   }, [selected, movePlayer, closePlayer]);
 
   const playerOverlay = active && typeof document !== 'undefined' ? createPortal(
+    <>
     <div className="fixed inset-0 z-[10000] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="WORLD LIVE SEXY player">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 bg-[#100710] px-3 sm:px-5">
         <button type="button" onClick={closePlayer} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10" aria-label="Funga player"><X className="h-5 w-5" /></button>
@@ -253,6 +254,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
       </div>
     </div>
     {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings as any} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
+    </>
     , document.body
   ) : null;
 
