@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw, Search, Radio, Users, Eye, Play, ChevronLeft, ChevronRight, X, Share2 } from 'lucide-react';
 import StripchatPlayer from '@/components/features/StripchatPlayer';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/contexts/AuthContext';
+import { PlanPickerModal } from '@/pages/Services';
 
 type LiveModel = {
   id?: string | number; username: string; status?: string; tags?: string[];
@@ -32,6 +35,13 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState('');
   const [visibleCount, setVisibleCount] = useState(24);
+  const { profile, refreshProfile } = useAuth();
+  const [paywallConfig, setPaywallConfig] = useState({ enabled: false, watchMinutes: 1 });
+  const [watchStartedAt, setWatchStartedAt] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(60);
+  const [showVipPicker, setShowVipPicker] = useState(false);
+  const isVip = Boolean(profile?.is_vip || profile?.is_business);
+  const paywallActive = paywallConfig.enabled && !isVip;
   const requestInFlight = useRef(false);
   const lastSuccessfulLoad = useRef(0);
 
@@ -71,11 +81,20 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const loadPaywall = async () => {
+      const { data } = await supabase.from('app_settings').select('value').eq('key', 'world_live_paywall_config').maybeSingle();
+      if (!active || !data?.value) return;
+      try { const config = typeof data.value === 'string' ? JSON.parse(data.value) : data.value; setPaywallConfig({ enabled: config.enabled === true, watchMinutes: Math.min(1440, Math.max(1, Number(config.watchMinutes) || 1)) }); } catch {}
+    };
+    void loadPaywall();
+    const onSettings = (event: Event) => { const value = (event as CustomEvent<Record<string, string>>).detail?.world_live_paywall_config; if (!value) return; try { const config = JSON.parse(value); setPaywallConfig({ enabled: config.enabled === true, watchMinutes: Math.min(1440, Math.max(1, Number(config.watchMinutes) || 1)) }); } catch {} };
+    window.addEventListener('app-settings-updated', onSettings);
     void loadModels();
     const timer = window.setInterval(() => { if (!document.hidden && Date.now() - lastSuccessfulLoad.current >= 30000) void loadModels(true); }, 30000);
     const onVisible = () => { if (!document.hidden && Date.now() - lastSuccessfulLoad.current >= 30000) void loadModels(true); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('app-settings-updated', onSettings); };
   }, [loadModels]);
 
   const filtered = useMemo(() => {
@@ -93,11 +112,12 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
     const requested = new URLSearchParams(window.location.search).get('worldLive');
     if (!requested) return;
     const match = models.find(model => model.username.toLowerCase() === requested.toLowerCase());
-    if (match) setSelected(match.username);
+    if (match) { setSelected(match.username); setWatchStartedAt(Date.now()); }
   }, [models]);
 
   const openModel = useCallback((username: string) => {
     setSelected(username);
+    setWatchStartedAt(Date.now());
     const url = new URL(window.location.href);
     url.searchParams.set('worldLive', username);
     window.history.replaceState({}, '', url.toString());
@@ -105,6 +125,8 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
 
   const closePlayer = useCallback(() => {
     setSelected('');
+    setWatchStartedAt(0);
+    setShowVipPicker(false);
     const url = new URL(window.location.href);
     url.searchParams.delete('worldLive');
     window.history.replaceState({}, '', url.toString());
@@ -113,6 +135,13 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const activeIndex = filtered.findIndex(model => model.username === selected);
   const active = activeIndex >= 0 ? filtered[activeIndex] : undefined;
   const totalViewers = models.reduce((sum, model) => sum + Number(model.viewersCount || 0), 0);
+  useEffect(() => {
+    if (!selected || !watchStartedAt || !paywallActive) { setSecondsLeft(paywallConfig.watchMinutes * 60); return; }
+    const update = () => setSecondsLeft(Math.max(0, paywallConfig.watchMinutes * 60 - Math.floor((Date.now() - watchStartedAt) / 1000)));
+    update(); const timer = window.setInterval(update, 250); return () => window.clearInterval(timer);
+  }, [selected, watchStartedAt, paywallActive, paywallConfig.watchMinutes]);
+  const showPaywall = Boolean(active && paywallActive && secondsLeft <= 0);
+  const formattedTime = String(Math.floor(secondsLeft / 60)).padStart(2, '0') + ':' + String(secondsLeft % 60).padStart(2, '0');
   const movePlayer = useCallback((direction: -1 | 1) => {
     if (!filtered.length) return;
     const current = activeIndex >= 0 ? activeIndex : 0;
@@ -156,8 +185,10 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <button type="button" onClick={() => movePlayer(-1)} disabled={filtered.length < 2} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Live iliyopita"><ChevronLeft className="h-5 w-5" /></button>
         <button type="button" onClick={() => movePlayer(1)} disabled={filtered.length < 2} className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-600 text-white disabled:opacity-30" aria-label="Live inayofuata"><ChevronRight className="h-5 w-5" /></button>
       </div>
-      <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
-        <StripchatPlayer key={active.username} modelName={active.username} className="h-full w-full rounded-none border-0" />
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">
+        <StripchatPlayer key={active.username} modelName={active.username} className={"h-full w-full rounded-none border-0 transition-all duration-500 " + (showPaywall ? "scale-[1.03] blur-2xl opacity-35" : "")} />
+        {paywallActive && !showPaywall && <div className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">Muda wa bure: {formattedTime}</div>}
+        {showPaywall && <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-4 backdrop-blur-2xl"><div className="w-full max-w-md rounded-3xl border border-pink-400/40 bg-[#100710]/95 p-6 text-center shadow-2xl shadow-pink-950/40"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-pink-500/15"><Radio className="h-7 w-7 text-pink-300" /></div><h2 className="text-lg font-black leading-snug text-white">ILI KUENDELEA KUTAZAMA LIVE HII TAFADHALI JIUNGE NA VIP MEMBER KUFURAHIA LIVE BURE</h2><p className="mt-2 text-sm text-gray-300">Muda wako wa bure kwa live hii umeisha.</p><button type="button" onClick={() => setShowVipPicker(true)} className="mt-5 w-full rounded-2xl bg-gradient-to-r from-pink-600 to-fuchsia-500 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-900/40">BONYEZA HAPA KUJIUNGA NA VIP SASA</button></div></div>}
       </div>
       <div className="flex h-12 shrink-0 items-center justify-between border-t border-white/10 bg-[#100710] px-4 text-xs text-gray-400" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <span>{activeIndex + 1} / {filtered.length} live</span>
@@ -202,6 +233,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 30</p>
       </div>
       {playerOverlay}
+      {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={{}} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
     </section>
   );
 }
