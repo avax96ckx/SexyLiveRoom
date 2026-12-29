@@ -11,7 +11,8 @@ function buildPlayerUrl(modelName: string) {
   url.searchParams.set('modelName', modelName);
   url.searchParams.set('userId', AFFILIATE_USER_ID);
   // Allow the official widget to recover if the selected model changes status.
-  url.searchParams.set('autoplay', 'playButton');
+  url.searchParams.set('strict', '1');
+  url.searchParams.set('autoplay', 'all');
   return url.toString();
 }
 
