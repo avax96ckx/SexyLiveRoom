@@ -13,6 +13,8 @@ type StripchatModel = {
   snapshotUrl?: string;
   popularSnapshotUrl?: string;
   verifiedPopularSnapshotUrl?: string;
+  avatarUrl?: string | null;
+  previewUrlThumbSmall?: string;
 };
 
 function getModels(payload: any): StripchatModel[] {
@@ -119,14 +121,16 @@ export default function StripchatLiveSection() {
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {filtered.map(model => {
-            const imageUrl = model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl;
+            // API image URLs are used directly and only for models in the latest online response.
+            const imageUrl = model.snapshotUrl || model.popularSnapshotUrl ||
+              model.verifiedPopularSnapshotUrl || model.previewUrlThumbSmall || model.avatarUrl || '';
             const isSelected = selected === model.username;
             return (
               <button type="button" key={String(model.id || model.username)}
                 onClick={() => setSelected(isSelected ? '' : model.username)}
                 className={`min-w-0 overflow-hidden rounded-xl border text-left transition-colors ${isSelected ? 'border-pink-400 ring-1 ring-pink-400/50 bg-pink-500/10' : 'border-white/10 bg-white/[0.03] hover:border-pink-500/40'}`}>
                 <div className="relative aspect-[4/3] bg-[#211421]">
-                  {imageUrl ? <img src={imageUrl} alt={model.username} loading="lazy" className="h-full w-full object-cover" /> : (
+                  {imageUrl ? <img src={imageUrl} alt={model.username} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : (
                     <div className="flex h-full items-center justify-center text-pink-300/50"><Radio className="h-8 w-8" /></div>
                   )}
                   <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[9px] font-black text-white">LIVE</span>
