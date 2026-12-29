@@ -39,13 +39,52 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const [paywallConfig, setPaywallConfig] = useState({ enabled: false, watchMinutes: 1 });
   const [vipSettings, setVipSettings] = useState<Record<string, string>>({});
   const [watchStartedAt, setWatchStartedAt] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState(60);
+  const [watchLocked, setWatchLocked] = useState(false);
   const [showVipPicker, setShowVipPicker] = useState(false);
   const isVip = Boolean(profile?.is_vip || profile?.is_business);
   const paywallActive = paywallConfig.enabled && !isVip;
   const requestInFlight = useRef(false);
   const deepLinkHandled = useRef(false);
   const lastSuccessfulLoad = useRef(0);
+
+  const watchStorageKey = useCallback((username: string) =>
+    `world_live_watch_v1:${profile?.id || 'guest'}:${username.toLowerCase()}`, [profile?.id]);
+
+  const startOrResumeWatch = useCallback((username: string) => {
+    const now = Date.now();
+    const durationMs = Math.max(1, paywallConfig.watchMinutes) * 60 * 1000;
+    const key = watchStorageKey(username);
+    if (!paywallConfig.enabled || isVip) {
+      setWatchStartedAt(now);
+      setWatchLocked(false);
+      return;
+    }
+    let saved: { startedAt?: number; blockedUntil?: number } = {};
+    try { saved = JSON.parse(localStorage.getItem(key) || '{}'); } catch {}
+    const startedAt = Number(saved.startedAt) || 0;
+    const blockedUntil = Number(saved.blockedUntil) || 0;
+
+    if (blockedUntil > now) {
+      setWatchStartedAt(startedAt || now);
+      setWatchLocked(true);
+      return;
+    }
+    if (startedAt && now < startedAt + durationMs) {
+      setWatchStartedAt(startedAt);
+      setWatchLocked(false);
+      return;
+    }
+    if (startedAt && now < startedAt + durationMs + 5 * 60 * 60 * 1000) {
+      const nextBlockedUntil = startedAt + durationMs + 5 * 60 * 60 * 1000;
+      try { localStorage.setItem(key, JSON.stringify({ startedAt, blockedUntil: nextBlockedUntil })); } catch {}
+      setWatchStartedAt(startedAt);
+      setWatchLocked(true);
+      return;
+    }
+    try { localStorage.setItem(key, JSON.stringify({ startedAt: now, blockedUntil: 0 })); } catch {}
+    setWatchStartedAt(now);
+    setWatchLocked(false);
+  }, [isVip, paywallConfig.enabled, paywallConfig.watchMinutes, watchStorageKey]);
 
   const loadModels = useCallback(async (quiet = false) => {
     if (requestInFlight.current) return;
@@ -122,21 +161,22 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
     if (match) {
       deepLinkHandled.current = true;
       setSelected(match.username);
-      setWatchStartedAt(Date.now());
+      startOrResumeWatch(match.username);
     }
-  }, [models]);
+  }, [models, startOrResumeWatch]);
 
   const openModel = useCallback((username: string) => {
     setSelected(username);
-    setWatchStartedAt(Date.now());
+    startOrResumeWatch(username);
     const url = new URL(window.location.href);
     url.searchParams.set('worldLive', username);
     window.history.replaceState({}, '', url.toString());
-  }, []);
+  }, [startOrResumeWatch]);
 
   const closePlayer = useCallback(() => {
     setSelected('');
     setWatchStartedAt(0);
+    setWatchLocked(false);
     setShowVipPicker(false);
     const url = new URL(window.location.href);
     url.searchParams.delete('worldLive');
@@ -147,12 +187,19 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
   const active = activeIndex >= 0 ? filtered[activeIndex] : undefined;
   const totalViewers = models.reduce((sum, model) => sum + Number(model.viewersCount || 0), 0);
   useEffect(() => {
-    if (!selected || !watchStartedAt || !paywallActive) { setSecondsLeft(paywallConfig.watchMinutes * 60); return; }
-    const update = () => setSecondsLeft(Math.max(0, paywallConfig.watchMinutes * 60 - Math.floor((Date.now() - watchStartedAt) / 1000)));
-    update(); const timer = window.setInterval(update, 250); return () => window.clearInterval(timer);
-  }, [selected, watchStartedAt, paywallActive, paywallConfig.watchMinutes]);
-  const showPaywall = Boolean(active && paywallActive && secondsLeft <= 0);
-  const formattedTime = String(Math.floor(secondsLeft / 60)).padStart(2, '0') + ':' + String(secondsLeft % 60).padStart(2, '0');
+    if (!selected || !watchStartedAt || !paywallActive || watchLocked) return;
+    const expiresAt = watchStartedAt + paywallConfig.watchMinutes * 60 * 1000;
+    const lockNow = () => {
+      const blockedUntil = expiresAt + 5 * 60 * 60 * 1000;
+      try { localStorage.setItem(watchStorageKey(selected), JSON.stringify({ startedAt: watchStartedAt, blockedUntil })); } catch {}
+      setWatchLocked(true);
+    };
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) { lockNow(); return; }
+    const timer = window.setTimeout(lockNow, remaining);
+    return () => window.clearTimeout(timer);
+  }, [selected, watchStartedAt, watchLocked, paywallActive, paywallConfig.watchMinutes, watchStorageKey]);
+  const showPaywall = Boolean(active && paywallActive && watchLocked);
   const movePlayer = useCallback((direction: -1 | 1) => {
     if (!filtered.length) return;
     const current = activeIndex >= 0 ? activeIndex : 0;
@@ -198,14 +245,15 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">
         <StripchatPlayer key={active.username} modelName={active.username} className={"h-full w-full rounded-none border-0 transition-all duration-500 " + (showPaywall ? "scale-[1.03] blur-2xl opacity-35" : "")} />
-        {paywallActive && !showPaywall && <div className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/70 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">Muda wa bure: {formattedTime}</div>}
         {showPaywall && <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-4 backdrop-blur-2xl"><div className="w-full max-w-md rounded-3xl border border-pink-400/40 bg-[#100710]/95 p-6 text-center shadow-2xl shadow-pink-950/40"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-pink-500/15"><Radio className="h-7 w-7 text-pink-300" /></div><h2 className="text-lg font-black leading-snug text-white">ILI KUENDELEA KUTAZAMA LIVE HII TAFADHALI JIUNGE NA VIP MEMBER KUFURAHIA LIVE BURE</h2><p className="mt-2 text-sm text-gray-300">Muda wako wa bure kwa live hii umeisha.</p><button type="button" onClick={() => setShowVipPicker(true)} className="mt-5 w-full rounded-2xl bg-gradient-to-r from-pink-600 to-fuchsia-500 px-5 py-4 text-sm font-black text-white shadow-lg shadow-pink-900/40">BONYEZA HAPA KUJIUNGA NA VIP SASA</button></div></div>}
       </div>
       <div className="flex h-12 shrink-0 items-center justify-between border-t border-white/10 bg-[#100710] px-4 text-xs text-gray-400" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <span>{activeIndex + 1} / {filtered.length} live</span>
         <button type="button" onClick={() => movePlayer(1)} className="flex items-center gap-1 font-bold text-pink-300">Live inayofuata <ChevronRight className="h-4 w-4" /></button>
       </div>
-    </div>, document.body
+    </div>
+    {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings as any} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
+    , document.body
   ) : null;
 
   return (
@@ -244,7 +292,6 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <p className="text-right text-[9px] text-gray-600">Sasisho: {updatedAt || '—'} · kila sekunde 30</p>
       </div>
       {playerOverlay}
-      {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
     </section>
   );
 }
