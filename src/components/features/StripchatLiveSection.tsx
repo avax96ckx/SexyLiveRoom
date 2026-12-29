@@ -17,7 +17,7 @@ function getModels(payload: any): LiveModel[] {
   const seen = new Set<string>();
   return rows.filter((model: any) => {
     if (!model || typeof model.username !== 'string' || !model.username.trim()) return false;
-    if (!['public', 'p2p', 'private', 'groupshow'].includes(String(model.status || '').toLowerCase())) return false;
+    if (!['public', 'p2p', 'groupshow'].includes(String(model.status || '').toLowerCase())) return false;
     const key = model.username.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
@@ -74,21 +74,44 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
 
   useEffect(() => setVisibleCount(24), [search]);
 
+  // Open a shared link directly on the requested public model.
+  useEffect(() => {
+    if (!models.length) return;
+    const requested = new URLSearchParams(window.location.search).get('worldLive');
+    if (!requested) return;
+    const match = models.find(model => model.username.toLowerCase() === requested.toLowerCase());
+    if (match) setSelected(match.username);
+  }, [models]);
+
+  const openModel = useCallback((username: string) => {
+    setSelected(username);
+    const url = new URL(window.location.href);
+    url.searchParams.set('worldLive', username);
+    window.history.replaceState({}, '', url.toString());
+  }, []);
+
+  const closePlayer = useCallback(() => {
+    setSelected('');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('worldLive');
+    window.history.replaceState({}, '', url.toString());
+  }, []);
+
   const activeIndex = filtered.findIndex(model => model.username === selected);
   const active = activeIndex >= 0 ? filtered[activeIndex] : undefined;
   const totalViewers = models.reduce((sum, model) => sum + Number(model.viewersCount || 0), 0);
   const movePlayer = useCallback((direction: -1 | 1) => {
     if (!filtered.length) return;
     const current = activeIndex >= 0 ? activeIndex : 0;
-    setSelected(filtered[(current + direction + filtered.length) % filtered.length].username);
-  }, [activeIndex, filtered]);
+    openModel(filtered[(current + direction + filtered.length) % filtered.length].username);
+  }, [activeIndex, filtered, openModel]);
 
   useEffect(() => {
     if (!selected) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelected('');
+      if (event.key === 'Escape') closePlayer();
       if (event.key === 'ArrowRight') movePlayer(1);
       if (event.key === 'ArrowLeft') movePlayer(-1);
     };
@@ -97,12 +120,12 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [selected, movePlayer]);
+  }, [selected, movePlayer, closePlayer]);
 
   const playerOverlay = active && typeof document !== 'undefined' ? createPortal(
     <div className="fixed inset-0 z-[10000] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="WORLD LIVE SEXY player">
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 bg-[#100710] px-3 sm:px-5">
-        <button type="button" onClick={() => setSelected('')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10" aria-label="Funga player"><X className="h-5 w-5" /></button>
+        <button type="button" onClick={closePlayer} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10" aria-label="Funga player"><X className="h-5 w-5" /></button>
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-black">WORLD LIVE SEXY</p><p className="truncate text-[11px] text-gray-400">@{active.username} · {active.modelsCountry || 'LIVE'}</p></div>
         <button type="button" onClick={async () => {
           const url = new URL(window.location.href);
@@ -151,7 +174,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {filtered.slice(0, visibleCount).map(model => {
             const imageUrl = model.snapshotUrl || model.popularSnapshotUrl || model.verifiedPopularSnapshotUrl || model.previewUrlThumbSmall || model.avatarUrl || '';
-            return <button type="button" key={String(model.id || model.username)} onClick={() => setSelected(model.username)} className="min-w-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] text-left transition-colors hover:border-pink-500/50 active:scale-[0.99]">
+            return <button type="button" key={String(model.id || model.username)} onClick={() => openModel(model.username)} className="min-w-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] text-left transition-colors hover:border-pink-500/50 active:scale-[0.99]">
               <div className="relative aspect-[4/3] bg-[#211421]">
                 {imageUrl ? <img src={imageUrl} alt={model.username} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-pink-300/50"><Radio className="h-8 w-8" /></div>}
                 <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-[9px] font-black text-white">LIVE</span>
