@@ -104,6 +104,19 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-white/10 bg-[#100710] px-3 sm:px-5">
         <button type="button" onClick={() => setSelected('')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10" aria-label="Funga player"><X className="h-5 w-5" /></button>
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-black">WORLD LIVE SEXY</p><p className="truncate text-[11px] text-gray-400">@{active.username} · {active.modelsCountry || 'LIVE'}</p></div>
+        <button type="button" onClick={async () => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('worldLive', active.username);
+          const data = { title: 'WORLD LIVE SEXY', text: 'Tazama live ya @' + active.username + ' kwenye WORLD LIVE SEXY', url: url.toString() };
+          try {
+            if (navigator.share) await navigator.share(data);
+            else { await navigator.clipboard.writeText(data.url); window.alert('Kiungo cha live kimenakiliwa.'); }
+          } catch (error) {
+            if (error instanceof Error && error.name !== 'AbortError') {
+              try { await navigator.clipboard.writeText(data.url); } catch {}
+            }
+          }
+        }} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white" aria-label="Shiriki live"><Share2 className="h-4 w-4" /></button>
         <button type="button" onClick={() => movePlayer(-1)} disabled={filtered.length < 2} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Live iliyopita"><ChevronLeft className="h-5 w-5" /></button>
         <button type="button" onClick={() => movePlayer(1)} disabled={filtered.length < 2} className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-600 text-white disabled:opacity-30" aria-label="Live inayofuata"><ChevronRight className="h-5 w-5" /></button>
       </div>
