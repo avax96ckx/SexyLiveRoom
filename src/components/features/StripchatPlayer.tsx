@@ -25,12 +25,12 @@ function loadPlayerScript(): Promise<void> {
 
   playerScriptPromise = new Promise<void>((resolve, reject) => {
     let script = document.querySelector<HTMLScriptElement>('script[data-stripchat-player="true"]');
+    const shouldAppend = !script;
     if (!script) {
       script = document.createElement('script');
       script.src = PLAYER_SCRIPT;
       script.async = true;
       script.dataset.stripchatPlayer = 'true';
-      document.head.appendChild(script);
     }
 
     const cleanup = () => {
@@ -58,6 +58,8 @@ function loadPlayerScript(): Promise<void> {
     if (window.StripchatPlayer) {
       cleanup();
       resolve();
+    } else if (shouldAppend) {
+      document.head.appendChild(script);
     }
   }).catch(error => {
     playerScriptPromise = null;
