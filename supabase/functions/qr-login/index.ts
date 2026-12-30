@@ -7,19 +7,32 @@ const corsHeaders = {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Allow': 'POST, OPTIONS' },
+    });
+  }
 
   try {
-    const { token, userId } = await req.json();
-    if (!token || !userId) {
+    const body = await req.json().catch(() => null);
+    const token = typeof body?.token === 'string' ? body.token : '';
+    const userId = typeof body?.userId === 'string' ? body.userId : '';
+    if (!/^[a-f0-9]{64}$/i.test(token) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
       return new Response(JSON.stringify({ error: 'Missing token or userId' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error('QR login server configuration is incomplete');
+      return new Response(JSON.stringify({ error: 'Huduma ya QR haipatikani kwa sasa.' }), {
+        status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
     // Only accept tokens that are still valid at the exact time of use.
     const now = new Date().toISOString();
@@ -60,7 +73,7 @@ Deno.serve(async (req) => {
     // Get user profile to find their email
     const { data: prof, error: profErr } = await supabaseAdmin
       .from('user_profiles')
-      .select('id, email, username')
+      .select('id, email')
       .eq('id', userId)
       .single();
 
@@ -91,10 +104,12 @@ Deno.serve(async (req) => {
     // email_otp is the OTP token that can be used with verifyOtp({type:'email'})
     // hashed_token is for action_link redirect approach
     const emailOtp = linkData.properties?.email_otp || '';
-    const hashedToken = linkData.properties?.hashed_token || '';
-    const actionLink = linkData.properties?.action_link || '';
-
-    console.log('Generated OTP for', userId, '- has email_otp:', !!emailOtp, 'has hashed_token:', !!hashedToken);
+    if (!emailOtp) {
+      console.error('QR login magic-link response did not contain an email OTP');
+      return new Response(JSON.stringify({ error: 'Imeshindwa kuunda uthibitisho wa QR.' }), {
+        status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     // Return only the OTP required by the client. Do not expose the
     // alternative hashed token or action link in the browser response.
