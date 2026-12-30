@@ -171,20 +171,24 @@ export default function EditProfile() {
     toast.success('Device imeondolewa!');
   }
 
-  function generateDeviceQR() {
+  async function generateDeviceQR() {
     if (!user) return;
-    // Create a one-time auth token and store in DB
+    setDeviceQR('');
+    setDeviceQRExpiry(0);
+    // Create a cryptographically random, one-time token.
     const randomBytes = crypto.getRandomValues(new Uint8Array(32));
     const authToken = Array.from(randomBytes, byte => byte.toString(16).padStart(2, '0')).join('');
     const expiry = Date.now() + 60000;
-    // Store in DB
-    supabase.from('device_auth_tokens').insert({
+    const { error } = await supabase.from('device_auth_tokens').insert({
       user_id: user.id,
       token: authToken,
       expires_at: new Date(expiry).toISOString(),
-    }).then(({ error }) => {
-      if (error) console.error('Token insert error:', error);
     });
+    if (error) {
+      console.error('[Device QR] Token insert failed:', { code: error.code, message: error.message });
+      toast.error('Imeshindikana kutengeneza QR. Jaribu tena.');
+      return;
+    }
     const token = btoa(JSON.stringify({ userId: user.id, authToken, exp: expiry }));
     const qrData = `${window.location.origin}/login?deviceQR=${encodeURIComponent(token)}`;
     setDeviceQR(`https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrData)}&bgcolor=0a030f&color=FF1493`);
@@ -192,7 +196,7 @@ export default function EditProfile() {
     if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
     deviceQRInterval.current = setInterval(() => {
       setDeviceQRExpiry(prev => {
-        if (prev <= 1) { generateDeviceQR(); return 60; }
+        if (prev <= 1) { void generateDeviceQR(); return 0; }
         return prev - 1;
       });
     }, 1000);
