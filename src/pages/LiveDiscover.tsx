@@ -128,7 +128,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
   );
 
   const containerClass = inline
-    ? 'flex-1 flex flex-col overflow-hidden bg-black'
+    ? 'flex-1 min-h-0 flex flex-col overflow-hidden bg-black'
     : 'fixed inset-0 z-50 bg-black flex flex-col';
 
   return (
@@ -198,11 +198,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
-        {/* Stripchat models are placed first so visitors see them immediately
-            when opening the LIVE tab, even when Sexy Live has no local sessions. */}
-        {viewTab === 'live' && <StripchatLiveSection />}
-
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain" style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
         {loading ? (
           <div className="flex justify-center py-16">
             <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -394,6 +390,8 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
             </div>
           )
         )}
+        {/* API live cards intentionally follow member-hosted live sessions. */}
+        {viewTab === 'live' && <StripchatLiveSection />}
       </div>
     </div>
   );
