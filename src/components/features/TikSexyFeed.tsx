@@ -1301,6 +1301,30 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
     setActiveIdx(i => { const prev = Math.max(i - 1, 0); saveFeedPosition(prev, feedTab); return prev; });
   }, [feedTab]);
 
+  // Capture swipes at the feed viewport itself. Feed cards contain videos and
+  // overlays which can swallow bubbling touch events, leaving the feed stuck.
+  const feedTouchStart = useRef<{ y: number; x: number; at: number } | null>(null);
+  const handleFeedTouchStart = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest('[data-overlay], input, textarea, select, button, a')) {
+      feedTouchStart.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    if (touch) feedTouchStart.current = { y: touch.clientY, x: touch.clientX, at: Date.now() };
+  }, []);
+  const handleFeedTouchEnd = useCallback((event: React.TouchEvent<HTMLDivElement>) => {
+    const start = feedTouchStart.current;
+    feedTouchStart.current = null;
+    if (!start || (event.target as HTMLElement).closest('[data-overlay], input, textarea, select, button, a')) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dy = touch.clientY - start.y;
+    const dx = touch.clientX - start.x;
+    // Require a clear vertical gesture; allow slower swipes as well.
+    if (Math.abs(dy) < 45 || Math.abs(dy) < Math.abs(dx) * 1.15) return;
+    if (dy < 0) goNext(); else goPrev();
+  }, [goNext, goPrev]);
+
   useEffect(() => { setActiveIdx(0); }, [feedTab]);
 
   // Preload next 2 videos in advance for instant transitions - NO black screen on swipe
@@ -1351,7 +1375,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   );
 
   return (
-    <div ref={containerRef} tabIndex={0} aria-label="TikSexy video feed" className="tiksexy-feed-stage flex-1 relative overflow-hidden bg-black">
+    <div ref={containerRef} tabIndex={0} aria-label="TikSexy video feed" onTouchStartCapture={handleFeedTouchStart} onTouchEndCapture={handleFeedTouchEnd} className="tiksexy-feed-stage flex-1 relative overflow-hidden bg-black" style={{ touchAction: 'pan-x' }}>
       {activePosts.length === 0 ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
           <TikSexyLogo size={64} />
