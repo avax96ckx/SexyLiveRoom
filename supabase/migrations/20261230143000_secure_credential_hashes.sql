@@ -154,7 +154,7 @@ begin
   ) then
     raise exception 'Administrator permission required' using errcode = '42501';
   end if;
-  if p_user_id is null or p_passcode is null or p_passcode !~ '^[0-9]{4,6} 'Invalid member or PIN' using errcode = '22023';
+  if p_user_id is null or p_passcode is null or p_passcode !~ '^[0-9]{4,6}$' then
   end if;
   update public.user_profiles
     set app_passcode_hash = crypt(p_passcode, gen_salt('bf', 12)),
