@@ -1234,7 +1234,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
           thumbnail_url: svc.thumbnail_url || svc.image_url || '',
           price: svc.price, is_free: svc.price <= 0, action_link: svc.action_link,
           uploader_id: null, uploader: null, views: 0, created_at: svc.created_at,
-          show_in_tiksexy: true, source: 'home',
+          show_in_tiksexy: true, source: 'home', _feedOrigin: 'synthetic_service',
         } as any);
       });
     }
@@ -1250,13 +1250,18 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
           whatsapp: lo.whatsapp, phone: lo.link, link: lo.link,
           is_online: lo.is_online, call_type: lo.type, live_type2: lo.type,
           uploader_id: lo.uploader_id, uploader: lo.uploader,
-          views: 0, created_at: lo.created_at, show_in_tiksexy: true, source: 'home',
+          views: 0, created_at: lo.created_at, show_in_tiksexy: true, source: 'live_option', _feedOrigin: 'synthetic_live',
         } as any);
       });
     }
 
     if (allPosts.length === 0) { setLoading(false); return; }
     const withPriority = [...allPosts].sort((a: any, b: any) => {
+      // Member-created posts (including their own LIVE posts) stay above
+      // generated service/live-option cards; API/listing cards are appended below.
+      const aOrigin = a._feedOrigin === 'synthetic_live' || a._feedOrigin === 'synthetic_service' ? 1 : 0;
+      const bOrigin = b._feedOrigin === 'synthetic_live' || b._feedOrigin === 'synthetic_service' ? 1 : 0;
+      if (aOrigin !== bOrigin) return aOrigin - bOrigin;
       const aScore = a.uploader?.is_admin ? 2 : a.uploader?.is_business ? 1 : 0;
       const bScore = b.uploader?.is_admin ? 2 : b.uploader?.is_business ? 1 : 0;
       if (bScore !== aScore) return bScore - aScore;
