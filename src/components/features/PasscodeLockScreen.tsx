@@ -26,7 +26,7 @@ export default function PasscodeLockScreen({ onUnlock, passcode }: PasscodeLockS
         if (adminProf) {
           const username = localStorage.getItem("slr_username") || "Mtu asiyejulikana";
           supabase.from("notifications").insert({ user_id: adminProf.id, title: "⚠️ Passcode Imeshindwa", message: username + " amejaribu passcode mara " + newFailed + " na ameshindwa. Wasiliana nao ili uwasaidie.", type: "system" });
-          supabase.from("messages").insert({ sender_id: adminProf.id, receiver_id: adminProf.id, content: "⚠️ TAARIFA: Mtumiaji \\"" + username + "\\" amejaribu passcode mara " + newFailed + " na ameshindwa. Huenda anahitaji msaada wa kufungua akaunti yake." });
+          supabase.from("messages").insert({ sender_id: adminProf.id, receiver_id: adminProf.id, content: "⚠️ TAARIFA: Mtumiaji " + username + " amejaribu passcode mara " + newFailed + " na ameshindwa. Huenda anahitaji msaada wa kufungua akaunti yake." });
         }
       }).catch(() => {});
     }
