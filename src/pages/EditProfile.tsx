@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
@@ -144,6 +145,10 @@ export default function EditProfile() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+  const qrScannerVideoRef = useRef<HTMLVideoElement>(null);
+  const [showQrScanner, setShowQrScanner] = useState(false);
+  const [qrScannerError, setQrScannerError] = useState('');
+  const [qrScannerBusy, setQrScannerBusy] = useState(false);
   const [cropModal, setCropModal] = useState<{ src: string; type: 'avatar' | 'cover'; originalBlob: Blob } | null>(null);
 
   const isBusinessOrAdmin = profile?.is_business || profile?.is_admin;
@@ -164,6 +169,77 @@ export default function EditProfile() {
     fetchSettings();
     if (user) fetchDevices();
   }, [user]);
+
+  useEffect(() => {
+    if (!showQrScanner || !user) return;
+    let active = true;
+    let stream: MediaStream | null = null;
+    let frameId = 0;
+    let processing = false;
+    const stop = () => {
+      active = false;
+      if (frameId) cancelAnimationFrame(frameId);
+      stream?.getTracks().forEach(track => track.stop());
+      if (qrScannerVideoRef.current) qrScannerVideoRef.current.srcObject = null;
+    };
+    const scan = async () => {
+      if (!active) return;
+      const video = qrScannerVideoRef.current;
+      const canvas = qrCanvasRef.current;
+      if (!processing && video && canvas && video.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA) {
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const result = jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: 'attemptBoth' });
+          if (result?.data) {
+            processing = true;
+            const sessionToken = result.data.trim();
+            if (!/^[a-f0-9]{64}$/i.test(sessionToken)) {
+              setQrScannerError('QR si ya kuunganisha kifaa hiki. Elekeza kamera kwenye QR ya Login.');
+              processing = false;
+            } else {
+              setQrScannerBusy(true);
+              stop();
+              try {
+                const { data, error } = await supabase.rpc('approve_qr_login_session', { p_session_token: sessionToken });
+                if (error) throw error;
+                if (data !== true) throw new Error('QR imeisha muda au tayari imetumika. Tengeneza QR mpya kwenye kompyuta.');
+                setShowQrScanner(false);
+                setQrScannerError('');
+                toast.success('Umefanikiwa kuunganisha kifaa! Unaweza kuendelea kutumia akaunti yako.');
+              } catch (error: any) {
+                setQrScannerError(error?.message || 'Imeshindikana kuidhinisha QR. Jaribu tena.');
+                toast.error(error?.message || 'Imeshindikana kuunganisha kifaa.');
+              } finally {
+                setQrScannerBusy(false);
+              }
+              return;
+            }
+          }
+        }
+      }
+      if (active) frameId = requestAnimationFrame(scan);
+    };
+    const start = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kamera haiwezi kufunguliwa. Tumia tovuti kupitia HTTPS.');
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (!active) { stream.getTracks().forEach(track => track.stop()); return; }
+        if (qrScannerVideoRef.current) {
+          qrScannerVideoRef.current.srcObject = stream;
+          await qrScannerVideoRef.current.play();
+          scan();
+        }
+      } catch (error: any) {
+        setQrScannerError(error?.name === 'NotAllowedError' ? 'Ruhusu kamera kwenye kivinjari kisha ujaribu tena.' : (error?.message || 'Imeshindikana kuwasha kamera.'));
+      }
+    };
+    void start();
+    return stop;
+  }, [showQrScanner, user]);
 
   async function fetchDevices() {
     if (!user) return;
@@ -901,6 +977,28 @@ export default function EditProfile() {
             <button onClick={() => { generateDeviceQR(); fetchDevices(); }} className="text-gray-400 p-2"><RefreshCw className="w-4 h-4" /></button>
           </div>
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+            <div className="content-box p-4 space-y-3">
+              <div>
+                <h3 className="text-white font-bold">Link a Device / Scan QR</h3>
+                <p className="text-gray-400 text-xs mt-1">Tumia simu hii iliyoingia tayari kuscan QR inayoonekana kwenye kompyuta.</p>
+              </div>
+              {!showQrScanner ? (
+                <button type="button" onClick={() => { setQrScannerError(''); setShowQrScanner(true); }} className="btn-primary w-full flex items-center justify-center gap-2">
+                  <Camera className="w-4 h-4" /> Scan QR ya Kompyuta
+                </button>
+              ) : (
+                <div className="space-y-3">
+                  <video ref={qrScannerVideoRef} muted playsInline className="w-full aspect-video rounded-xl bg-black object-cover" />
+                  <canvas ref={qrCanvasRef} className="hidden" />
+                  <div className="flex gap-2">
+                    <button type="button" disabled={qrScannerBusy} onClick={() => setShowQrScanner(false)} className="btn-secondary flex-1">Funga Kamera</button>
+                    {qrScannerBusy && <span className="text-pink-300 text-xs self-center">Inathibitisha...</span>}
+                  </div>
+                  {qrScannerError && <p role="alert" className="text-red-300 text-xs">{qrScannerError}</p>}
+                </div>
+              )}
+            </div>
+
             {/* QR Code for adding new device */}
             <div className="content-box p-5 text-center">
               <h3 className="text-white font-bold mb-2">Ongeza Device Mpya</h3>
