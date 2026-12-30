@@ -81,7 +81,7 @@ function getDeleted(userId: string): Set<string> {
 }
 function addDeleted(id: string, userId: string) {
   try {
-    const s = getDeleted(); s.add(id);
+    const s = getDeleted(userId); s.add(id);
     localStorage.setItem(deletedKey(userId), JSON.stringify([...s].slice(-3000)));
   } catch {}
 }
@@ -308,7 +308,7 @@ export default function Notifications() {
   async function clearAll() {
     if (!notifications.length) return;
     const ids = notifications.map(n => n.id);
-    ids.forEach(id => { addDeleted(id); localDel.current.add(id); });
+    ids.forEach(id => { addDeleted(id, user.id); localDel.current.add(id); });
     setNotifications([]);
     const ownIds = notifications.filter(n => ids.includes(n.id) && n.user_id === user.id).map(n => n.id);
     if (ownIds.length) await supabase.from('notifications').delete().eq('user_id', user.id).in('id', ownIds).catch(() => {});
