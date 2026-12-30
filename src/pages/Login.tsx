@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, isAdminPhone, isAdminEmail, deviceManagementRpc } from '@/lib/supabase';
+import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, deviceManagementRpc } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { getDeviceInfo } from '@/lib/deviceManager';
 import { Eye, EyeOff, Phone, Lock, User, Loader2, ArrowLeft, Mail } from 'lucide-react';
@@ -86,7 +86,6 @@ export default function Login() {
     setLoading(true);
     const normalPhone = normalizePhone(trimPhone);
     const email = `${normalPhone}@slr.app`;
-    const adminUser = isAdminPhone(trimPhone);
     const { data: signupData, error: signupError } = await supabase.auth.signUp({
       email, password: trimPass,
       options: { data: { username: trimName, phone: normalPhone }, emailRedirectTo: undefined }
@@ -114,7 +113,7 @@ export default function Login() {
     }
     const { data: prof, error: profError } = await supabase.from('user_profiles').upsert({
       id: newUser.id, username: trimName, email, phone: normalPhone,
-      referral_code: refCode, referred_by: referrerId, is_admin: adminUser,
+      referral_code: refCode, referred_by: referrerId, is_admin: false,
       balance: 0, referral_count: 0, phone_visible: false, is_vip: false, is_business: false, is_blocked: false, account_status: 'active',
     }).select().single();
     if (!profError && newUser) {
@@ -183,7 +182,7 @@ export default function Login() {
             id: data.user.id,
             email: cleanEmail,
             username: meta.username || cleanEmail.split('@')[0],
-            is_admin: isAdminEmail(cleanEmail),
+            is_admin: false,
             balance: 0,
             referral_code: Math.random().toString(36).substring(2, 10).toUpperCase(),
             referral_count: 0,
@@ -230,19 +229,12 @@ export default function Login() {
 
   async function getOrCreateProfile(authUser: any, rawPhone: string) {
     const { data: existing } = await supabase.from('user_profiles').select('*').eq('id', authUser.id).single();
-    if (existing) {
-      if (isAdminPhone(rawPhone) && !existing.is_admin) {
-        await supabase.from('user_profiles').update({ is_admin: true }).eq('id', authUser.id);
-        existing.is_admin = true;
-      }
-      return existing;
-    }
+    if (existing) return existing;
     const normalPhone = normalizePhone(rawPhone);
-    const adminUser = isAdminPhone(rawPhone);
     const { data: newProf } = await supabase.from('user_profiles').upsert({
       id: authUser.id, username: `user_${normalPhone.slice(-4)}`,
       email: authUser.email || `${normalPhone}@slr.app`, phone: normalPhone,
-      is_admin: adminUser, balance: 0, referral_code: Math.random().toString(36).substring(2, 10).toUpperCase(),
+      is_admin: false, balance: 0, referral_code: Math.random().toString(36).substring(2, 10).toUpperCase(),
       referral_count: 0, phone_visible: false, is_vip: false, is_business: false, is_blocked: false, account_status: 'active',
     }).select().single();
     return newProf;
