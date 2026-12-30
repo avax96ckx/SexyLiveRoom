@@ -216,7 +216,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
               </button>
             </div>
           ) : (
-            <div className="tik-live-content px-4 pt-3 pb-6">
+            <div className="tik-live-content w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 pb-6">
               {/* Featured first live */}
               {filtered[0] && (
                 <button
@@ -271,7 +271,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
               )}
 
               {/* Grid for remaining live sessions */}
-              <div className="tik-live-grid grid grid-cols-2 gap-3">
+              <div className="tik-live-grid grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                 {filtered.slice(1).map(s => (
                   <div
                     key={s.id}
@@ -334,7 +334,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
               <p className="text-gray-500 text-sm">Live sessions zilizopita zitaonekana hapa</p>
             </div>
           ) : (
-            <div className="px-4 pt-3 pb-6 space-y-3">
+            <div className="w-full max-w-5xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 pb-6 space-y-3">
               {filteredReplays.map(s => (
                 <button
                   key={s.id}
