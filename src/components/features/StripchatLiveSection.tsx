@@ -14,7 +14,7 @@ type LiveModel = {
   avatarUrl?: string | null; previewUrlThumbSmall?: string;
 };
 
-function WorldLiveGiftModal({ senderProfile, onClose }: { senderProfile: any; onClose: () => void }) {
+function WorldLiveGiftModal({ senderProfile, modelName, onClose }: { senderProfile: any; modelName: string; onClose: () => void }) {
   const { user, refreshProfile } = useAuth();
   const gifts = [
     { emoji: '🌹', name: 'Waridi', amount: 100 },
@@ -77,7 +77,7 @@ function WorldLiveGiftModal({ senderProfile, onClose }: { senderProfile: any; on
         type: 'gift', link: '/wallet?tab=gifts',
       });
       await refreshProfile();
-      toast.success(`${selected.emoji} Zawadi imetumwa kwa Admin!`);
+      toast.success(`${selected.emoji} Zawadi imetumwa kwa @${modelName}!`);
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Imeshindikana kutuma zawadi.');
@@ -90,7 +90,7 @@ function WorldLiveGiftModal({ senderProfile, onClose }: { senderProfile: any; on
     <div className="absolute inset-0 z-[10030] flex items-end justify-center bg-black/70 p-3 sm:items-center" onClick={onClose}>
       <div className="w-full max-w-sm rounded-3xl border border-pink-500/30 bg-[#170b19] p-5 shadow-2xl" onClick={event => event.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
-          <div><h3 className="text-lg font-black text-white">Tuma Zawadi kwa Admin 🎁</h3><p className="text-xs text-gray-400">Zawadi itaingia moja kwa moja kwenye Gift Balance ya Admin.</p></div>
+          <div><h3 className="text-lg font-black text-white">Tuma Zawadi kwa @{modelName} 🎁</h3><p className="text-xs text-gray-400">Chagua zawadi unayotaka kumtumia.</p></div>
           <button type="button" onClick={onClose} className="rounded-full bg-white/10 p-2 text-gray-300" aria-label="Funga zawadi"><X className="h-5 w-5" /></button>
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -101,7 +101,7 @@ function WorldLiveGiftModal({ senderProfile, onClose }: { senderProfile: any; on
         <button type="button" disabled={sending} onClick={() => void sendGift()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-pink-600 to-fuchsia-500 py-3.5 font-black text-white disabled:opacity-60">
           {sending ? 'Inatuma...' : `${selected.emoji} Tuma Zawadi TZS ${selected.amount.toLocaleString()}`}
         </button>
-        <p className="mt-2 text-center text-[10px] text-gray-500">Salio la Gift Balance litatumika kwanza; likikosekana, salio la kawaida litatumika.</p>
+        
       </div>
     </div>
   );
@@ -364,7 +364,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <button type="button" onClick={() => {
           if (!profile?.id) { toast.info('Ingia kwenye akaunti ili kutuma zawadi.'); return; }
           setShowGiftModal(true);
-        }} className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-600/25 text-pink-200 ring-1 ring-pink-400/30" aria-label="Tuma zawadi kwa Admin"><Gift className="h-4 w-4" /></button>
+        }} className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-600/25 text-pink-200 ring-1 ring-pink-400/30" aria-label="Tuma zawadi kwa model"><Gift className="h-4 w-4" /></button>
         <button type="button" onClick={() => movePlayer(-1)} disabled={filtered.length < 2} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Live iliyopita"><ChevronLeft className="h-5 w-5" /></button>
         <button type="button" onClick={() => movePlayer(1)} disabled={filtered.length < 2} className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-600 text-white disabled:opacity-30" aria-label="Live inayofuata"><ChevronRight className="h-5 w-5" /></button>
       </div>
@@ -377,7 +377,7 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
         <button type="button" onClick={() => movePlayer(1)} className="flex items-center gap-1 font-bold text-pink-300">Live inayofuata <ChevronRight className="h-4 w-4" /></button>
       </div>
       {showVipPicker && <PlanPickerModal onClose={() => setShowVipPicker(false)} onSuccess={() => { void refreshProfile(); setShowVipPicker(false); }} settings={vipSettings as any} message="Jiunge na VIP uendelee kutazama live bila kikomo" />}
-      {showGiftModal && <WorldLiveGiftModal senderProfile={profile} onClose={() => setShowGiftModal(false)} />}
+      {showGiftModal && <WorldLiveGiftModal senderProfile={profile} modelName={active.username} onClose={() => setShowGiftModal(false)} />}
     </div>
     </>
     , document.body
