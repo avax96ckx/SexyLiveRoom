@@ -174,13 +174,13 @@ language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $
+as $$
   select exists (
     select 1 from public.user_profiles
     where id = auth.uid()
       and (app_passcode_hash is not null or app_passcode is not null)
   );
-$;
+$$;
 
 create or replace function public.get_my_wallet_password_status()
 returns boolean
@@ -188,13 +188,13 @@ language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $
+as $$
   select exists (
     select 1 from public.user_profiles
     where id = auth.uid()
       and (wallet_password_hash is not null or wallet_password is not null)
   );
-$;
+$$;
 
 revoke all on function public.set_my_app_passcode(text) from public, anon;
 revoke all on function public.verify_my_app_passcode(text) from public, anon;
