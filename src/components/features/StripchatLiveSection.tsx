@@ -5,6 +5,7 @@ import StripchatPlayer from '@/components/features/StripchatPlayer';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { PlanPickerModal } from '@/pages/Services';
+import { toast } from 'sonner';
 
 type LiveModel = {
   id?: string | number; username: string; status?: string; tags?: string[];
