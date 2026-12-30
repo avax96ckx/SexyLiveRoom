@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -7,7 +7,7 @@ import { triggerDownload } from '@/pages/Downloads';
 import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
 import { TikPost, isVideoFile, TikSexyLogo, CommentPanel, TikGiftModal, getSaveData } from '@/components/features/TikSexyShared';
-import { PlanPickerModal } from '@/pages/Services';
+const PlanPickerModal = lazy(() => import('@/pages/Services').then(module => ({ default: module.PlanPickerModal })));
 
 // ─── Track viewed videos ─────────────────────────────────────────────────────
 const VIEWED_KEY = 'tiksexy_viewed_v3';
@@ -1060,9 +1060,11 @@ export function FeedItem({
       {showComments && <CommentPanel post={post} onClose={() => setShowComments(false)} />}
       {showGiftModal && myProfile && <TikGiftModal post={post} myProfile={myProfile} onClose={() => setShowGiftModal(false)} />}
       {showVipForShare && (
-        <PlanPickerModal onClose={() => setShowVipForShare(false)} settings={settings}
-          onSuccess={() => { setShowVipForShare(false); handleShare(); }}
-          message="Shiriki video - Inahitaji VIP au Business Account" />
+        <Suspense fallback={null}>
+          <PlanPickerModal onClose={() => setShowVipForShare(false)} settings={settings}
+            onSuccess={() => { setShowVipForShare(false); handleShare(); }}
+            message="Shiriki video - Inahitaji VIP au Business Account" />
+        </Suspense>
       )}
 
       {/* Play icon - only visible when paused. Tapping anywhere toggles via handleTap. */}
