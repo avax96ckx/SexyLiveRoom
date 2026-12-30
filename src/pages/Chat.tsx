@@ -209,11 +209,6 @@ export default function Chat() {
                       </div>
                     )}
                   </div>
-                  {thread.unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                      {thread.unreadCount}
-                    </span>
-                  )}
                 </div>
                 <div className="flex-1 min-w-0 text-left">
                   <div className="flex items-center gap-1">
