@@ -19,7 +19,7 @@ let _settingsListeners: Array<() => void> = [];
 async function fetchGlobalSettings() {
   if (_globalSettings) return;
   if (_settingsFetchPromise) return _settingsFetchPromise;
-  _settingsFetchPromise = supabase.from('app_settings').select('key,value').then(({ data }) => {
+  _settingsFetchPromise = Promise.resolve(supabase.from('app_settings').select('key,value')).then(({ data }) => {
     _globalSettings = {};
     (data || []).forEach((r: any) => { _globalSettings![r.key] = r.value; });
     // Notify listeners
