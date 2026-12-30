@@ -141,3 +141,6 @@ grant execute on function public.create_qr_login_session() to anon, authenticate
 grant execute on function public.approve_qr_login_session(text) to authenticated;
 grant execute on function public.get_qr_login_session(text) to anon, authenticated;
 grant execute on function public.consume_qr_login_session(text) to service_role;
+
+-- Refresh PostgREST's function cache after this migration is executed.
+notify pgrst, 'reload schema';
