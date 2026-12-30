@@ -1,15 +1,13 @@
 name: OnSpace database migration guard
 
-# Do not run Supabase CLI against the unrelated yvq... project.
-# OnSpace database migrations must be applied only with an explicit
-# OnSpace PostgreSQL connection string supplied as a GitHub Actions secret.
+# Apply only to the OnSpace PostgreSQL database explicitly supplied as a secret.
+# Never fall back to the unrelated Supabase project used by the OG metadata workflow.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'supabase/migrations/20261211130000_manual_payment_rpc_fallback.sql'
-      - 'supabase/migrations/20261214030000_admin_payment_request_notifications.sql'
+      - 'supabase/migrations/20261230120000_atomic_wallet_transfers.sql'
       - '.github/workflows/supabase-migrations.yml'
 
 permissions:
@@ -17,11 +15,11 @@ permissions:
 
 jobs:
   apply-onspace-migrations:
-    name: Apply migrations to OnSpace only
+    name: Apply atomic wallet migration to OnSpace
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Require OnSpace database connection
         env:
@@ -37,12 +35,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
-      - name: Apply repository migrations to OnSpace
+      - name: Apply atomic wallet migration to OnSpace
         env:
           ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
         run: |
           set -euo pipefail
-          migration_file="supabase/migrations/20261214030000_admin_payment_request_notifications.sql"
+          migration_file="supabase/migrations/20261230120000_atomic_wallet_transfers.sql"
           test -f "$migration_file"
           echo "Applying $migration_file to the configured OnSpace database"
           psql "$ONSPACE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
