@@ -3,6 +3,11 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { UserProfile, Message } from '@/types';
+
+type ChatPeerProfile = Pick<UserProfile, 'id' | 'username' | 'is_vip' | 'is_business' | 'is_admin' | 'avatar_url' | 'blue_tick' | 'whatsapp'> & {
+  last_seen?: string | null;
+  is_online?: boolean | null;
+};
 import BlueTick from '@/components/features/BlueTick';
 import { ArrowLeft, Send, ImageIcon, Mic, MicOff, Phone, PhoneOff, Video, Trash2, X, Reply, Bookmark, Eye, ShieldCheck, Gift } from 'lucide-react';
 
@@ -78,7 +83,7 @@ function ChatAudioPlayer({ url, isOwn }: { url: string; isOwn?: boolean }) {
 }
 
 // Simplified in-app WebRTC call overlay for Messenger
-function MessengerCallOverlay({ targetUser, myProfile, isVideo, onEnd }: { targetUser: UserProfile; myProfile: any; isVideo: boolean; onEnd: () => void }) {
+function MessengerCallOverlay({ targetUser, myProfile, isVideo, onEnd }: { targetUser: ChatPeerProfile; myProfile: any; isVideo: boolean; onEnd: () => void }) {
   const [status, setStatus] = useState<'calling'|'connected'|'ended'>('calling');
   const [callTime, setCallTime] = useState(0);
   const [micMuted, setMicMuted] = useState(false);
@@ -280,7 +285,7 @@ function PreviewGrid({ files, onRemove }: { files: File[]; onRemove: (i: number)
 }
 
 // Send Gift Modal for Messenger
-function SendGiftModal({ otherUser, profile, onClose, onSuccess }: { otherUser: UserProfile; profile: any; onClose: () => void; onSuccess: () => void }) {
+function SendGiftModal({ otherUser, profile, onClose, onSuccess }: { otherUser: ChatPeerProfile; profile: any; onClose: () => void; onSuccess: () => void }) {
   const DEFAULT_GIFTS = [
     { emoji: '🌹', name: 'Waridi', amount: 100 },
     { emoji: '💐', name: 'Maua', amount: 200 },
@@ -428,7 +433,7 @@ export default function ChatDetail() {
   const targetMsgId = searchParams.get('msg');
   const { user, profile, isAdmin } = useAuth() as any;
   const { openMedia } = useMediaViewer();
-  const [otherUser, setOtherUser] = useState<UserProfile | null>(null);
+  const [otherUser, setOtherUser] = useState<ChatPeerProfile | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -584,7 +589,7 @@ export default function ChatDetail() {
     try {
       const { data } = await supabase.from('user_profiles').select('id,username,is_vip,is_business,is_admin,last_seen,is_online,avatar_url,blue_tick,whatsapp').eq('id', userId).single();
       if (data) {
-        setOtherUser(data as UserProfile);
+        setOtherUser(data as ChatPeerProfile);
         const diff = data.last_seen ? Date.now() - new Date(data.last_seen).getTime() : 999999;
         const onl = !!data.is_online && diff < 30000;
         setIsOtherOnline(onl);
