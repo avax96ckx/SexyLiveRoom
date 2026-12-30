@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
-  const isAdmin = checkIsAdmin(profile, user);
+  const isAdmin = checkIsAdmin(profile);
 
   const fetchAndSetProfile = useCallback(async (userId: string, authUser?: User | null): Promise<UserProfile | null> => {
     try {
