@@ -61,8 +61,8 @@ function WorldLiveGiftModal({ senderProfile, modelName, onClose }: { senderProfi
       }
 
       const { error: txError } = await supabase.from('transactions').insert([
-        { user_id: admin.id, amount: selected.amount, type: 'gift_received', status: 'approved', description: `WORLD LIVE SEXY: ${selected.emoji} ${selected.name} | Kutoka: ${sender.username || 'Mwanachama'}` },
-        { user_id: user.id, amount: selected.amount, type: 'gift_sent', status: 'approved', description: `WORLD LIVE SEXY: ${selected.emoji} ${selected.name} | Kwa: Admin` },
+        { user_id: admin.id, amount: selected.amount, type: 'gift_received', status: 'approved', description: `Zawadi ${selected.emoji} ${selected.name} | Kutoka: ${sender.username || 'Mwanachama'} | Chanzo: WORLD LIVE SEXY` },
+        { user_id: user.id, amount: selected.amount, type: 'gift_sent', status: 'approved', description: `Zawadi ${selected.emoji} ${selected.name} | Kwa: Admin | Chanzo: WORLD LIVE SEXY` },
       ]);
       if (txError) {
         if (useGiftBalance) await supabase.from('user_profiles').update({ gift_balance: giftBalance }).eq('id', user.id);
