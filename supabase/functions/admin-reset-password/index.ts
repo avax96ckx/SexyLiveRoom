@@ -63,40 +63,23 @@ Deno.serve(async (req) => {
       });
     }
 
+    // The caller has already been verified as an authenticated persisted admin.
+    // Use the supported Auth Admin API directly; avoid an undocumented SECURITY DEFINER RPC.
     console.log('Updating password for userId:', userId);
 
-    // PRIMARY: Use RPC to update password hash directly (bypasses IP restriction)
-    // This uses the update_user_password PostgreSQL function which runs SECURITY DEFINER
-    console.log('Trying RPC update_user_password...');
-    const { error: rpcError } = await supabaseAdmin.rpc('update_user_password', {
-      target_user_id: userId,
-      new_password: password,
-    });
-
-    if (!rpcError) {
-      console.log('Password updated successfully via RPC for userId:', userId);
-      return new Response(JSON.stringify({
-        success: true,
-        message: 'Password imebadilishwa kwa mafanikio'
-      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-    }
-
-    console.error('RPC update failed:', rpcError.message, '- trying admin API fallback');
-
-    // FALLBACK: Try admin API
     const { data, error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-      password: password,
+      password,
       email_confirm: true,
     });
 
     if (error) {
-      console.error('Admin API also failed:', error.message, error.status);
-      return new Response(JSON.stringify({ error: 'Imeshindwa kubadilisha password: ' + (rpcError.message || error.message) }), {
+      console.error('Admin password update failed:', error.message, error.status);
+      return new Response(JSON.stringify({ error: 'Imeshindwa kubadilisha password: ' + error.message }), {
         status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
-    console.log('Password updated successfully via admin API:', data?.user?.id);
+    console.log('Password updated successfully via Auth Admin API:', data?.user?.id);
 
     return new Response(JSON.stringify({
       success: true,
