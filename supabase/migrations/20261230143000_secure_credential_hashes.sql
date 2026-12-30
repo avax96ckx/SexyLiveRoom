@@ -34,6 +34,8 @@ alter table public.user_profiles
   add column if not exists wallet_password_hash text;
 
 -- A user can set or replace their own App Lock PIN. NULL disables the PIN.
+-- New credentials are stored only as bcrypt hashes; legacy plaintext values are
+-- retained only for accounts not yet migrated through these RPCs.
 create or replace function public.set_my_app_passcode(p_passcode text)
 returns jsonb
 language plpgsql
@@ -56,7 +58,7 @@ begin
   end if;
   update public.user_profiles
     set app_passcode_hash = extensions.crypt(p_passcode, extensions.gen_salt('bf', 12)),
-        app_passcode = p_passcode
+        app_passcode = null
     where id = v_user_id;
   if not found then raise exception 'Profile not found' using errcode = 'P0002'; end if;
   return jsonb_build_object('success', true, 'enabled', true);
@@ -101,7 +103,7 @@ begin
   end if;
   update public.user_profiles
     set wallet_password_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 12)),
-        wallet_password = p_password
+        wallet_password = null
     where id = v_user_id;
   if not found then raise exception 'Profile not found' using errcode = 'P0002'; end if;
   return jsonb_build_object('success', true);
