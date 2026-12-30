@@ -4,13 +4,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, deviceManagementRpc } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { getDeviceInfo } from '@/lib/deviceManager';
-import { Eye, EyeOff, Phone, Lock, User, Loader2, ArrowLeft, Mail } from 'lucide-react';
+import { Eye, EyeOff, Phone, Lock, User, Loader2, ArrowLeft, Mail, Camera, QrCode, X } from 'lucide-react';
+import jsQR from 'jsqr';
 
 export default function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { login: authLogin, user } = useAuth() as any;
   const qrLoginStarted = useRef(false);
+  const qrVideoRef = useRef<HTMLVideoElement | null>(null);
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const qrScanFrame = useRef<number | null>(null);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [qrScannerError, setQrScannerError] = useState('');
 
   const [mode, setMode] = useState<'login' | 'signup'>(
     params.get('mode') === 'signup' || params.get('bonus') === '1' ? 'signup' : 'login'
@@ -31,6 +37,73 @@ export default function Login() {
   useEffect(() => {
     if (user) navigate('/');
   }, [user, navigate]);
+
+  useEffect(() => {
+    if (!qrScannerOpen) return;
+    let active = true;
+    let stream: MediaStream | null = null;
+    let scanned = false;
+    const stopScanner = () => {
+      active = false;
+      if (qrScanFrame.current !== null) cancelAnimationFrame(qrScanFrame.current);
+      qrScanFrame.current = null;
+      stream?.getTracks().forEach(track => track.stop());
+      if (qrVideoRef.current) qrVideoRef.current.srcObject = null;
+    };
+    const scan = () => {
+      if (!active || scanned) return;
+      const video = qrVideoRef.current;
+      const canvas = qrCanvasRef.current;
+      if (video && canvas && video.readyState === HTMLMediaElement.HAVE_ENOUGH_DATA) {
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (context) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+          const result = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'attemptBoth' });
+          if (result?.data) {
+            try {
+              let payload = result.data;
+              if (/^https?:\\/\\//i.test(payload)) {
+                const scannedUrl = new URL(payload);
+                payload = scannedUrl.searchParams.get('deviceQR') || '';
+              }
+              if (!payload) throw new Error('QR hii si ya kuingia kwenye kifaa.');
+              const decoded = JSON.parse(atob(payload));
+              if (typeof decoded?.userId !== 'string' || !/^[a-f0-9]{64}$/i.test(decoded?.authToken || '') || Number(decoded?.exp) <= Date.now()) {
+                throw new Error('QR imekwisha muda au si sahihi. Tengeneza QR mpya kwenye kifaa kingine.');
+              }
+              scanned = true;
+              stopScanner();
+              setQrScannerOpen(false);
+              navigate(`/login?deviceQR=${encodeURIComponent(payload)}`, { replace: true });
+              return;
+            } catch (error: any) {
+              setQrScannerError(error?.message || 'QR code si sahihi.');
+            }
+          }
+        }
+      }
+      if (active) qrScanFrame.current = requestAnimationFrame(scan);
+    };
+    const start = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kivinjari hiki hakiruhusu kamera. Fungua tovuti kwa HTTPS.');
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (!active) { stream.getTracks().forEach(track => track.stop()); return; }
+        if (qrVideoRef.current) {
+          qrVideoRef.current.srcObject = stream;
+          await qrVideoRef.current.play();
+          scan();
+        }
+      } catch (error: any) {
+        setQrScannerError(error?.name === 'NotAllowedError' ? 'Ruhusu matumizi ya kamera kwenye kivinjari kisha jaribu tena.' : (error?.message || 'Imeshindikana kuwasha kamera.'));
+      }
+    };
+    void start();
+    return stopScanner;
+  }, [qrScannerOpen, navigate]);
 
   useEffect(() => {
     if (qrLoginStarted.current) return;
@@ -489,6 +562,32 @@ export default function Login() {
             <span className="text-gray-600 text-sm">au</span>
             <div className="flex-1 h-px" style={{ background: 'rgba(255,20,147,0.2)' }} />
           </div>
+
+          {isLogin && (
+            <div className="space-y-3">
+              <button type="button" onClick={() => { setQrScannerError(''); setQrScannerOpen(true); }}
+                disabled={loading || qrScannerOpen}
+                className="w-full py-3.5 rounded-2xl font-bold text-white flex items-center justify-center gap-3 transition-all active:scale-95 disabled:opacity-60"
+                style={{ background: 'linear-gradient(135deg,rgba(255,20,147,0.22),rgba(194,24,91,0.16))', border: '1px solid rgba(255,20,147,0.55)' }}>
+                <QrCode className="w-5 h-5" /> INGIA KWA QR CODE
+              </button>
+              {qrScannerOpen && (
+                <div className="rounded-2xl p-4 space-y-3" style={{ background: 'rgba(26,8,26,0.95)', border: '1px solid rgba(255,20,147,0.35)' }}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-white font-bold text-sm flex items-center gap-2"><Camera className="w-4 h-4 text-pink-400" /> Elekeza kamera kwenye QR</p>
+                    <button type="button" onClick={() => { setQrScannerOpen(false); setQrScannerError(''); }} aria-label="Funga kamera" className="text-gray-400 hover:text-white"><X className="w-5 h-5" /></button>
+                  </div>
+                  <div className="overflow-hidden rounded-xl bg-black">
+                    <video ref={qrVideoRef} className="w-full aspect-video object-cover" muted playsInline />
+                  </div>
+                  <canvas ref={qrCanvasRef} className="hidden" />
+                  <p className="text-gray-400 text-xs text-center">Tumia kifaa kingine kufungua Settings/Profile na kuonyesha QR ya kuingia.</p>
+                  {qrScannerError && <p role="alert" className="text-red-300 text-xs text-center">{qrScannerError}</p>}
+                </div>
+              )}
+            </div>
+          )}
+
 
           <button onClick={() => { setEmailMode(mode); setShowEmailAuth(true); }} disabled={loading || emailLoading}
             className="w-full py-3.5 rounded-2xl font-semibold text-white flex items-center justify-center gap-3 transition-all active:scale-95"
