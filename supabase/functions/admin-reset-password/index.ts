@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     // Fail closed: password reset must only be callable by an authenticated,
     // persisted administrator. Never continue when token/profile verification fails.
     const authHeader = req.headers.get('Authorization') || '';
-    const tokenMatch = authHeader.match(/^Bearer\\s+(.+)$/i);
+    const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
     if (!tokenMatch?.[1]) {
       return new Response(JSON.stringify({ error: 'Unathibitishwa. Ingia kama Admin.' }), {
         status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
