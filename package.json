@@ -74,7 +74,7 @@
     "react-leaflet": "^4.2.1",
     "react-redux": "^9.2.0",
     "react-resizable-panels": "^2.1.3",
-    "react-router-dom": "^6.26.2",
+    "react-router-dom": "^7.18.8",
     "recharts": "^2.12.7",
     "sonner": "^1.5.0",
     "tailwind-merge": "^2.5.2",
@@ -83,7 +83,6 @@
     "uuid": "^13.0.0",
     "vaul": "^0.9.3",
     "web-vitals": "^5.1.0",
-    "zod": "^3.23.8",
     "zustand": "^5.0.8",
     "jsqr": "^1.4.0"
   },
@@ -110,6 +109,7 @@
     "cross-spawn": "7.1.2",
     "picomatch@^2": "2.3.2",
     "yaml": "2.8.3",
-    "lodash": "4.18.1"
+    "lodash": "4.18.1",
+    "postcss-selector-parser": "6.1.6"
   }
 }
