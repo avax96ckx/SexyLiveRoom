@@ -8,7 +8,6 @@ import { ArrowLeft, MessageCircle, Phone, Share2, Video, X, Mic, MicOff, VideoOf
 import { toast } from 'sonner';
 import { PlanPickerModal } from '@/pages/Services';
 import QRCode from 'qrcode';
-import jsQR from 'jsqr';
 
 const ICE_SERVERS = {
   iceServers: [
@@ -796,6 +795,8 @@ export default function ViewProfile() {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     setQrScanError('');
+    let decodeQR: typeof import('jsqr').default | null = null;
+    const decoderReady = import('jsqr').then(module => { decodeQR = module.default; });
     const scan = () => {
       if (stopped) return;
       const video = qrVideoRef.current;
@@ -804,7 +805,8 @@ export default function ViewProfile() {
         canvas.height = video.videoHeight;
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const decoded = jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+        if (!decodeQR) { frame = requestAnimationFrame(scan); return; }
+        const decoded = decodeQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
         if (decoded?.data) {
           try {
             const target = new URL(decoded.data, window.location.origin);
@@ -825,7 +827,8 @@ export default function ViewProfile() {
       frame = requestAnimationFrame(scan);
     };
     navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then(media => {
+      .then(async media => {
+        await decoderReady;
         if (stopped) { media.getTracks().forEach(track => track.stop()); return; }
         stream = media;
         if (qrVideoRef.current) {
@@ -858,6 +861,7 @@ export default function ViewProfile() {
       context.drawImage(bitmap, 0, 0);
       bitmap.close();
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      const { default: jsQR } = await import('jsqr');
       const decoded = jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: 'attemptBoth' });
       if (!decoded?.data) {
         setQrScanError('QR haijasomeka. Jaribu picha iliyo wazi zaidi.');
