@@ -185,7 +185,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_sender_id uuid := auth.uid();
   v_sender public.user_profiles%rowtype;
@@ -253,7 +253,7 @@ begin
     'recipient_gift_balance', v_receiver_gift
   );
 end;
-$;
+$$;
 
 -- Send Gift balance (or Main balance if Gift is insufficient) to another member.
 create or replace function public.send_gift_wallet_to_member(
@@ -264,7 +264,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_sender_id uuid := auth.uid();
   v_sender public.user_profiles%rowtype;
@@ -342,7 +342,7 @@ begin
     'recipient_gift_balance', v_receiver_gift
   );
 end;
-$;
+$$;
 
 revoke all on function public.send_live_wallet_to_member(uuid, numeric) from public, anon;
 revoke all on function public.send_gift_wallet_to_member(uuid, numeric) from public, anon;
