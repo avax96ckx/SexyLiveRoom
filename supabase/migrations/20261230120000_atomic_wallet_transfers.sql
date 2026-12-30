@@ -1,5 +1,39 @@
 -- Atomic transfers between a member's own wallet balances.
 -- This migration is intended for the OnSpace database only.
+-- Validate the expected schema before creating anything, and apply atomically.
+begin;
+
+do $preflight$
+declare
+  missing_columns text;
+begin
+  select string_agg(required.table_name || '.' || required.column_name, ', ')
+    into missing_columns
+  from (values
+    ('user_profiles', 'id'),
+    ('user_profiles', 'live_balance'),
+    ('user_profiles', 'balance'),
+    ('user_profiles', 'gift_balance'),
+    ('transactions', 'user_id'),
+    ('transactions', 'amount'),
+    ('transactions', 'type'),
+    ('transactions', 'status'),
+    ('transactions', 'description')
+  ) as required(table_name, column_name)
+  where not exists (
+    select 1
+    from information_schema.columns c
+    where c.table_schema = 'public'
+      and c.table_name = required.table_name
+      and c.column_name = required.column_name
+  );
+
+  if missing_columns is not null then
+    raise exception 'OnSpace schema preflight failed; missing columns: %', missing_columns;
+  end if;
+end;
+$preflight$;
+
 create or replace function public.transfer_live_wallet(
   p_amount numeric,
   p_destination text
@@ -46,7 +80,7 @@ begin
   if p_destination = 'main' then
     v_main := v_main + p_amount;
     update public.user_profiles
-      set live_balance = v_live, balance = v_main, updated_at = now()
+      set live_balance = v_live, balance = v_main
       where id = v_user_id;
   else
     v_gift := v_gift + p_amount;
@@ -115,7 +149,7 @@ begin
   v_main := coalesce(v_profile.balance, 0) + p_amount;
 
   update public.user_profiles
-    set gift_balance = v_gift, balance = v_main, updated_at = now()
+    set gift_balance = v_gift, balance = v_main
     where id = v_user_id;
 
   insert into public.transactions (user_id, amount, type, status, description)
@@ -139,3 +173,5 @@ revoke all on function public.transfer_live_wallet(numeric, text) from public, a
 revoke all on function public.transfer_gift_wallet_to_main(numeric) from public, anon;
 grant execute on function public.transfer_live_wallet(numeric, text) to authenticated;
 grant execute on function public.transfer_gift_wallet_to_main(numeric) to authenticated;
+
+commit;
