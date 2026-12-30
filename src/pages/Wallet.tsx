@@ -462,7 +462,7 @@ function GiftHistoryTab({ userId }: { userId: string }) {
 
   async function fetchLiveGifts() {
     // Fetch both received (as host) and sent (as viewer)
-    const [{ data: received }, { data: sent }] = await Promise.all([
+    const [{ data: received }, { data: sent }, { data: worldTransactions }] = await Promise.all([
       supabase.from('live_gift_history')
         .select('*, sender:sender_id(id,username,avatar_url), session:session_id(title)')
         .eq('host_id', userId)
@@ -473,11 +473,31 @@ function GiftHistoryTab({ userId }: { userId: string }) {
         .eq('sender_id', userId)
         .order('created_at', { ascending: false })
         .limit(100),
+      // WORLD LIVE SEXY uses an external player, so it has no local live_sessions row.
+      // Its gift transactions are included here so they appear in the normal Live Gifts history.
+      supabase.from('transactions').select('id,user_id,amount,type,description,created_at')
+        .eq('user_id', userId).in('type', ['gift_received', 'gift_sent'])
+        .ilike('description', '%WORLD LIVE SEXY%')
+        .order('created_at', { ascending: false }).limit(100),
     ]);
     const receivedTagged = (received || []).map((g: any) => ({ ...g, _dir: 'received' }));
     const sentTagged = (sent || []).map((g: any) => ({ ...g, _dir: 'sent' }));
-    // Merge and sort by created_at
-    const merged = [...receivedTagged, ...sentTagged].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    const worldTagged = (worldTransactions || []).map((tx: any) => {
+      const isSent = tx.type === 'gift_sent';
+      const personMatch = String(tx.description || '').match(isSent ? /\\|\\s*Kwa:\\s*([^|]+)/i : /\\|\\s*Kutoka:\\s*([^|]+)/i);
+      const giftMatch = String(tx.description || '').match(/Zawadi\\s+(.*?)\\s*\\|/i);
+      const personName = personMatch?.[1]?.trim() || (isSent ? 'Admin' : 'Mwanachama');
+      return {
+        id: tx.id, _dir: isSent ? 'sent' : 'received',
+        coin_value: Number(tx.amount || 0), gift_type: giftMatch?.[1] || 'WORLD LIVE SEXY',
+        gift_emoji: String(giftMatch?.[1] || '🎁').match(/^\\S+/)?.[0] || '🎁',
+        created_at: tx.created_at,
+        sender: isSent ? null : { username: personName },
+        host: isSent ? { username: personName } : null,
+      };
+    });
+    const merged = [...receivedTagged, ...sentTagged, ...worldTagged]
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     setLiveGifts(merged);
   }
 
