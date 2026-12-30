@@ -21,26 +21,41 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    // Allow 5min buffer for clock skew
-    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    // Only accept tokens that are still valid at the exact time of use.
+    const now = new Date().toISOString();
     const { data: tokenRow, error: tokenErr } = await supabaseAdmin
       .from('device_auth_tokens')
-      .select('*')
+      .select('id')
       .eq('user_id', userId)
       .eq('token', token)
       .eq('used', false)
-      .gte('expires_at', fiveMinutesAgo)
-      .single();
+      .gt('expires_at', now)
+      .maybeSingle();
 
     if (tokenErr || !tokenRow) {
-      console.error('Token lookup error:', tokenErr?.message, 'userId:', userId);
+      console.error('QR token lookup failed:', tokenErr?.message || 'not found');
       return new Response(JSON.stringify({ error: 'QR Code imekwisha muda au si sahihi. Tengeneza mpya kwenye Vifaa Vyangu.' }), {
         status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
-    // Mark token as used immediately to prevent replay attacks
-    await supabaseAdmin.from('device_auth_tokens').update({ used: true }).eq('id', tokenRow.id);
+    // Atomic claim: only one concurrent request can change unused -> used.
+    const { data: claimedToken, error: claimErr } = await supabaseAdmin
+      .from('device_auth_tokens')
+      .update({ used: true })
+      .eq('id', tokenRow.id)
+      .eq('user_id', userId)
+      .eq('used', false)
+      .gt('expires_at', new Date().toISOString())
+      .select('id')
+      .maybeSingle();
+
+    if (claimErr || !claimedToken) {
+      console.error('QR token claim failed:', claimErr?.message || 'already used or expired');
+      return new Response(JSON.stringify({ error: 'QR Code tayari imetumika au imekwisha muda. Tengeneza mpya.' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
 
     // Get user profile to find their email
     const { data: prof, error: profErr } = await supabaseAdmin
@@ -57,7 +72,7 @@ Deno.serve(async (req) => {
     }
 
     const userEmail = prof.email;
-    console.log('QR login for userId:', userId, 'email:', userEmail);
+    console.log('QR login accepted for userId:', userId);
 
     // Generate magic link - this returns email_otp which client can use with verifyOtp
     // NO redirect needed - verifyOtp creates session directly!
