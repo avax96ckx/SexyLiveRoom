@@ -1302,7 +1302,7 @@ export default function Admin() {
         {pendingTx.length > 0 && <span className="bg-red-600 text-white text-xs font-black px-2 py-0.5 rounded-full" style={{ animation: 'pulse 1s ease-in-out infinite' }}>{pendingTx.length} pending</span>}
       </div>
 
-      <div className="px-4 py-3 grid grid-cols-4 gap-2">
+      <div className="px-4 py-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
         {[{ label: 'Members', value: members.length, color: 'text-blue-400' }, { label: 'VIP', value: members.filter(m => m.is_vip).length, color: 'text-yellow-400' }, { label: 'Business', value: members.filter(m => m.is_business).length, color: 'text-blue-300' }, { label: 'Pending', value: pendingTx.length, color: 'text-orange-400' }].map(s => (
           <div key={s.label} className="gradient-card rounded-xl p-2 text-center">
             <p className={`font-black text-lg ${s.color}`}>{s.value}</p>
@@ -1321,7 +1321,7 @@ export default function Admin() {
         ))}
       </div>
 
-      <div className="max-w-md mx-auto px-4">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {tab === 'homethemes' && <HomeThemesPanel />}
         {tab === 'storage' && <StorageSettingsPanel />}
