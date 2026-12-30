@@ -200,12 +200,16 @@ revoke all on function public.set_my_app_passcode(text) from public, anon;
 revoke all on function public.verify_my_app_passcode(text) from public, anon;
 revoke all on function public.set_my_wallet_password(text) from public, anon;
 revoke all on function public.verify_my_wallet_password(text) from public, anon;
-revoke all on function public.admin_set_member_app_passcode(uuid, text) from public, anon;\nrevoke all on function public.get_my_app_passcode_status() from public, anon;\nrevoke all on function public.get_my_wallet_password_status() from public, anon;
+revoke all on function public.admin_set_member_app_passcode(uuid, text) from public, anon;
+revoke all on function public.get_my_app_passcode_status() from public, anon;
+revoke all on function public.get_my_wallet_password_status() from public, anon;
 
 grant execute on function public.set_my_app_passcode(text) to authenticated;
 grant execute on function public.verify_my_app_passcode(text) to authenticated;
 grant execute on function public.set_my_wallet_password(text) to authenticated;
 grant execute on function public.verify_my_wallet_password(text) to authenticated;
-grant execute on function public.admin_set_member_app_passcode(uuid, text) to authenticated;\ngrant execute on function public.get_my_app_passcode_status() to authenticated;\ngrant execute on function public.get_my_wallet_password_status() to authenticated;
+grant execute on function public.admin_set_member_app_passcode(uuid, text) to authenticated;
+grant execute on function public.get_my_app_passcode_status() to authenticated;
+grant execute on function public.get_my_wallet_password_status() to authenticated;
 
 commit;
