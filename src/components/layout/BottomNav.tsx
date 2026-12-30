@@ -229,7 +229,7 @@ export default function BottomNav() {
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
-      <div className="nav-bar pointer-events-auto mx-auto flex h-16 w-full max-w-md items-center justify-around rounded-full border border-pink-400/25 px-2 shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+      <div className="nav-bar pointer-events-auto mx-auto flex h-[68px] w-full max-w-md md:max-w-3xl lg:max-w-4xl items-center justify-around rounded-[24px] border border-pink-400/25 px-2 md:px-5 shadow-[0_12px_40px_rgba(0,0,0,0.55)]">
         {navItems.map((item) => {
           const isActive = path === item.path || (item.path !== '/' && path.startsWith(item.path));
           const Icon = item.icon;
