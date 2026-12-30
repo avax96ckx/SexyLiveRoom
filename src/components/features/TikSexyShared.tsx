@@ -129,7 +129,8 @@ export const videoCache = {
         if (contentLength > 0 && onProgress) onProgress(Math.round(received / contentLength * 100));
       }
 
-      const blob = new Blob(chunks, { type: resp.headers.get('Content-Type') || 'video/mp4' });
+      const blobParts = chunks.map(chunk => chunk.slice().buffer as ArrayBuffer);
+      const blob = new Blob(blobParts, { type: resp.headers.get('Content-Type') || 'video/mp4' });
 
       // Store in Cache API
       if ('caches' in window) {
