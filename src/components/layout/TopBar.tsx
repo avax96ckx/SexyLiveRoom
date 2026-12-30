@@ -23,13 +23,15 @@ export default function TopBar() {
 
       const { data } = await supabase
         .from('notifications')
-        .select('id, title, message, read, created_at')
+        .select('id, title, message, read, created_at, user_id')
         .or(`user_id.eq.${user.id},user_id.is.null`)
         .eq('read', false)
         .order('created_at', { ascending: false })
         .limit(10);
 
-      const unread = (data || []).filter((n: any) => !deletedIds.includes(n.id));
+      const localRead = (() => { try { return new Set<string>(JSON.parse(localStorage.getItem(`slr_read_notifs_${user.id}`) || '[]')); } catch { return new Set<string>(); } })();
+      const lastReadAt = Number(localStorage.getItem(`slr_notif_last_read_${user.id}`) || 0);
+      const unread = (data || []).filter((n: any) => !deletedIds.includes(n.id) && !localRead.has(n.id) && !(n.user_id == null && new Date(n.created_at).getTime() <= lastReadAt));
       setNotifCount(unread.length);
 
       if (unread.length > 0) {
