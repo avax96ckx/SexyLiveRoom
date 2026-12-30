@@ -966,7 +966,8 @@ export default function ViewProfile() {
       )}
 
       {/* Cover photo */}
-      <div className="relative h-52 bg-[#1a0a1a]">
+      <div className="w-full max-w-5xl mx-auto overflow-hidden">
+      <div className="relative h-52 sm:h-64 bg-[#1a0a1a]">
         {profile.cover_url ?
           <img src={profile.cover_url} alt="Cover" className="w-full h-full object-cover" /> :
           <div className="w-full h-full" style={{ background: 'linear-gradient(135deg, rgba(255,20,147,0.5), rgba(155,31,232,0.5))' }} />}
@@ -994,7 +995,7 @@ export default function ViewProfile() {
         </div>
       </div>
 
-      <div className="px-4 pt-16 pb-4">
+      <div className="px-4 sm:px-6 lg:px-8 pt-16 pb-6">
         <div className="flex items-start justify-between mb-3">
           <div className="flex-1">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -1058,6 +1059,7 @@ export default function ViewProfile() {
         <button onClick={() => setShowProfileQR(true)} className="btn-outline w-full flex items-center justify-center gap-2 mt-2">
           <QrCode className="w-5 h-5" /> QR Code ya Profaili
         </button>
+      </div>
       </div>
 
       {/* Call Options Modal */}
