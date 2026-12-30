@@ -31,6 +31,7 @@ export default function Chat() {
   const [planMsg, setPlanMsg] = useState('');
   const [planSettings, setPlanSettings] = useState<any>({});
   const [threadOptions, setThreadOptions] = useState<{ userId: string; user: UserProfile } | null>(null);
+  const fetchingThreadsRef = useRef(false);
 
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
@@ -56,34 +57,39 @@ export default function Chat() {
   }, [user]);
 
   async function fetchThreads() {
-    if (!user) return;
-    const { data: msgs } = await supabase
-      .from('messages')
-      .select('*, sender:sender_id(id,username,avatar_url,blue_tick,is_vip,is_admin,is_business,last_seen,is_online), receiver:receiver_id(id,username,avatar_url,blue_tick,is_vip,is_admin,is_business,last_seen,is_online)')
-      .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
-      .order('created_at', { ascending: false });
+    if (!user || fetchingThreadsRef.current) return;
+    fetchingThreadsRef.current = true;
+    try {
+      const { data: msgs, error } = await supabase
+        .from('messages')
+        .select('*, sender:sender_id(id,username,avatar_url,blue_tick,is_vip,is_admin,is_business,last_seen,is_online), receiver:receiver_id(id,username,avatar_url,blue_tick,is_vip,is_admin,is_business,last_seen,is_online)')
+        .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`)
+        .order('created_at', { ascending: false });
 
-    if (!msgs) return;
+      if (error || !msgs) return;
 
-    const threadMap = new Map<string, ChatThread>();
-    msgs.forEach(msg => {
-      // Respect per-user chat deletion: hide only messages this account deleted.
-      if (msg.sender_id === user.id ? msg.deleted_by_sender : msg.deleted_by_receiver) return;
-      const other = msg.sender_id === user.id ? msg.receiver : msg.sender;
-      if (!other || !other.id) return;
-      if (!threadMap.has(other.id)) {
-        const diff = other.last_seen ? Date.now() - new Date(other.last_seen).getTime() : 999999;
-        const isOnline = !!other.is_online && diff < 30000;
-        threadMap.set(other.id, { user: other as UserProfile, lastMessage: msg as Message, unreadCount: 0, isOnline, lastSeen: isOnline ? null : other.last_seen });
-      }
-      if (msg.receiver_id === user.id && !msg.read) {
-        const t = threadMap.get(other.id)!;
-        t.unreadCount++;
-      }
-    });
+      const threadMap = new Map<string, ChatThread>();
+      msgs.forEach(msg => {
+        // Respect per-user chat deletion: hide only messages this account deleted.
+        if (msg.sender_id === user.id ? msg.deleted_by_sender : msg.deleted_by_receiver) return;
+        const other = msg.sender_id === user.id ? msg.receiver : msg.sender;
+        if (!other || !other.id) return;
+        if (!threadMap.has(other.id)) {
+          const diff = other.last_seen ? Date.now() - new Date(other.last_seen).getTime() : 999999;
+          const isOnline = !!other.is_online && diff < 30000;
+          threadMap.set(other.id, { user: other as UserProfile, lastMessage: msg as Message, unreadCount: 0, isOnline, lastSeen: isOnline ? null : other.last_seen });
+        }
+        if (msg.receiver_id === user.id && !msg.read) {
+          const t = threadMap.get(other.id)!;
+          t.unreadCount++;
+        }
+      });
 
-    setThreads(Array.from(threadMap.values()));
-    setLoading(false);
+      setThreads(Array.from(threadMap.values()));
+      setLoading(false);
+    } finally {
+      fetchingThreadsRef.current = false;
+    }
   }
 
   async function fetchMembers() {
