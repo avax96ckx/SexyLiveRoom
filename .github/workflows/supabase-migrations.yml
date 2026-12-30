@@ -22,21 +22,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Require OnSpace database connection
+      - name: Check OnSpace database connection availability
+        id: connection
         env:
           ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
         run: |
           if [ -z "$ONSPACE_DATABASE_URL" ]; then
-            echo "::error::ONSPACE_DATABASE_URL is not configured. Refusing to target any other database."
-            exit 1
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::ONSPACE_DATABASE_URL is not configured. Database migrations are safely skipped; no alternate database will be used."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "OnSpace database connection is configured."
           fi
 
       - name: Install PostgreSQL client
+        if: steps.connection.outputs.configured == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
       - name: Apply ordered migrations to OnSpace
+        if: steps.connection.outputs.configured == 'true'
         env:
           ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
         run: |
@@ -49,3 +55,7 @@ jobs:
             echo "Applying $migration_file to the configured OnSpace database"
             psql "$ONSPACE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
           done
+
+      - name: Report safe skip
+        if: steps.connection.outputs.configured != 'true'
+        run: echo "Skipped database changes because the production OnSpace connection is not configured."
