@@ -8,33 +8,78 @@ const corsHeaders = {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Allow': 'POST, OPTIONS' }
+    });
+  }
+
   try {
-    const supabaseAdmin = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+    const authorization = req.headers.get('Authorization') || '';
+    const bearer = authorization.match(/^Bearer\\s+(.+)$/i)?.[1];
+
+    if (!supabaseUrl || !serviceKey || !anonKey || !bearer) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    const authClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: `Bearer ${bearer}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: authData, error: authError } = await authClient.auth.getUser();
+    if (authError || !authData.user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: senderProfile, error: senderError } = await supabaseAdmin
+      .from('user_profiles').select('is_admin').eq('id', authData.user.id).maybeSingle();
+    if (senderError) throw new Error('Could not verify sender permissions.');
 
     const body = await req.json();
-    const { user_id, title, message, type, link } = body;
+    const { user_id, title, message, type, link } = body ?? {};
+    const isAdmin = senderProfile?.is_admin === true;
 
-    if (!title || !message) {
-      return new Response(JSON.stringify({ error: 'title and message required' }), {
+    if (!title || !message || typeof title !== 'string' || typeof message !== 'string' ||
+        title.length > 120 || message.length > 1000 ||
+        (type != null && (typeof type !== 'string' || type.length > 60)) ||
+        (link != null && (typeof link !== 'string' || link.length > 500 || !link.startsWith('/')))) {
+      return new Response(JSON.stringify({ error: 'Invalid notification payload' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 
-    // Get push subscriptions for the user (or all if no user_id)
-    let query = supabaseAdmin.from('push_subscriptions').select('*');
+    if (!user_id && !isAdmin) {
+      return new Response(JSON.stringify({ error: 'Only admins can broadcast notifications' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    if (user_id && user_id !== authData.user.id && !isAdmin) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    let query = supabaseAdmin.from('push_subscriptions').select('id,user_id,subscription');
     if (user_id) query = query.eq('user_id', user_id);
 
     const { data: subs, error: subErr } = await query;
-    if (subErr) throw new Error('DB error: ' + subErr.message);
+    if (subErr) throw new Error('Could not load push subscriptions.');
 
-    const results = [];
+    let sent = 0;
+    let failed = 0;
     for (const sub of (subs || [])) {
       try {
         const subscription = JSON.parse(sub.subscription);
-        // If subscription has a real Web Push endpoint, send notification
         if (subscription.endpoint && subscription.endpoint.startsWith('https://')) {
           const result = await sendWebPushNotification(subscription, {
             title,
@@ -44,18 +89,17 @@ Deno.serve(async (req) => {
             data: { url: link || '/notifications', type },
             tag: `slr-${type || 'general'}-${Date.now()}`,
           });
-          results.push({ user_id: sub.user_id, success: result });
+          if (result) sent++; else failed++;
         } else {
-          // Fallback: just mark as attempted (app will poll notifications table)
-          results.push({ user_id: sub.user_id, success: true, method: 'poll' });
+          sent++;
         }
       } catch (err) {
-        console.error('Push failed for sub:', sub.id, err);
-        results.push({ user_id: sub.user_id, success: false, error: String(err) });
+        console.error('Push delivery failed for subscription:', sub.id, err);
+        failed++;
       }
     }
 
-    return new Response(JSON.stringify({ sent: results.length, results }), {
+    return new Response(JSON.stringify({ sent, failed }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
