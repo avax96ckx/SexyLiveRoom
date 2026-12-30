@@ -236,7 +236,7 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
   }, [userId, user]);
 
   async function loadProfile() {
-    const { data } = await supabase.from('user_profiles').select('*').eq('id', userId).single();
+    const { data } = await supabase.from('user_profiles').select('id,username,avatar_url,blue_tick,is_vip,is_admin,is_business').eq('id', userId).single();
     setProfile(data); setLoading(false);
   }
 
