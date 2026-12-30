@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Heart, MessageCircle, Share2, Gift, Plus, Download, WifiOff, Bookmark, X, Search, Play, Volume2, VolumeX } from 'lucide-react';
-import { triggerDownload } from '@/pages/Downloads';
 import { toast } from 'sonner';
 import BlueTick from '@/components/features/BlueTick';
 import { TikPost, isVideoFile, TikSexyLogo, CommentPanel, TikGiftModal, getSaveData } from '@/components/features/TikSexyShared';
@@ -660,6 +659,7 @@ export function FeedItem({
       ? (dlUrl.match(/\.(mp4|webm|mov|avi|mkv|3gp|m4v)/i)?.[1] || 'mp4')
       : (dlUrl.match(/\.(jpg|jpeg|png|webp|gif)/i)?.[1] || 'jpg');
     const dlName = (post.title || (isVid ? 'video' : 'picha')) + '.' + ext;
+    const { triggerDownload } = await import('@/pages/Downloads');
     await triggerDownload({ url: dlUrl, name: dlName, type: isVid ? 'video' : 'image', userId: user.id, thumbUrl: post.thumbnail_url || undefined });
     if (!isPrivileged && giftDownloadCredits > 0) {
       const newCreds = Math.max(0, giftDownloadCredits - 1);
