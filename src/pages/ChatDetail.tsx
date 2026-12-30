@@ -667,9 +667,13 @@ export default function ChatDetail() {
       setLastCount(msgs.length);
       setMessages(msgs);
       const unread = msgs.filter(m => m.sender_id === userId && m.receiver_id === user.id && !m.read);
-      if (unread.length > 0) {
-        await supabase.from('messages').update({ read: true, read_at: new Date().toISOString() })
+      // Only mark messages as read while this chat is actually visible and focused.
+      // Background polling must not send a false read receipt.
+      if (unread.length > 0 && document.visibilityState === 'visible' && document.hasFocus()) {
+        const { error: readError } = await supabase.from('messages')
+          .update({ read: true, read_at: new Date().toISOString() })
           .eq('sender_id', userId).eq('receiver_id', user.id).eq('read', false);
+        if (readError) console.error('Unable to update message read receipt:', readError);
       }
     } catch (err) {
       console.error('fetchMessages error:', err);
