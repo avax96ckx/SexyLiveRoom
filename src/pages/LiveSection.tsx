@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import InAppBrowser from '@/components/features/InAppBrowser';
@@ -9,8 +9,9 @@ import { ArrowLeft, Plus, Phone, X, Upload, Share2, Trash2, Radio, Edit3, Bookma
 import { toast } from 'sonner';
 import PaymentModal from '@/components/features/PaymentModal';
 import UploadProgress from '@/components/features/UploadProgress';
-import AdSlot from '@/components/features/AdSlot';
-import { PlanPickerModal } from '@/pages/Services';
+
+const AdSlot = lazy(() => import('@/components/features/AdSlot'));
+const PlanPickerModal = lazy(() => import('@/pages/Services').then(module => ({ default: module.PlanPickerModal })));
 
 // ─── Online/Offline indicator badge ─────────────────────────────────────────
 function OnlineBadge({ isOnline }: { isOnline: boolean }) {
@@ -316,7 +317,7 @@ export default function LiveSection() {
 
   return (
     <div className="min-h-screen bg-background">
-      {(settings.feature_mode_live || 'payment') === 'ads' && <AdSlot placement="live" />}
+      {(settings.feature_mode_live || 'payment') === 'ads' && <Suspense fallback={null}><AdSlot placement="live" /></Suspense>}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate(-1)} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">🔴 LIVE</h1>
@@ -651,7 +652,7 @@ export default function LiveSection() {
       )}
 
       {showPlanPicker && (
-        <PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings}
+        <Suspense fallback={null}><PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings}
           onSuccess={() => setShowPlanPicker(false)} />
       )}
 
