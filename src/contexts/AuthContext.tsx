@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User } from '@supabase/supabase-js';
-import { supabase, isAdminPhone, isAdminEmail, deviceManagementRpc } from '@/lib/supabase';
+import { supabase, deviceManagementRpc } from '@/lib/supabase';
 import { UserProfile } from '@/types';
 import { getDeviceInfo } from '@/lib/deviceManager';
 
@@ -19,14 +19,10 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-function checkIsAdmin(profile: any, authUser?: User | null): boolean {
-  if (!profile) return false;
-  if (profile.is_admin === true) return true;
-  if (profile.google_email && isAdminEmail(profile.google_email)) return true;
-  if (profile.phone && isAdminPhone(profile.phone)) return true;
-  if (profile.email && isAdminEmail(profile.email)) return true;
-  if (authUser?.email && isAdminEmail(authUser.email)) return true;
-  return false;
+function checkIsAdmin(profile: any): boolean {
+  // Admin authority must come from the persisted profile role, never from
+  // user-editable phone/email metadata in the browser.
+  return profile?.is_admin === true;
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -55,16 +51,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!data.avatar_url && (meta?.avatar_url || meta?.picture)) updates.avatar_url = meta?.avatar_url || meta?.picture;
           if (!data.username && (meta?.full_name || meta?.name)) updates.username = meta?.full_name || meta?.name;
           if (!data.google_email && authUser.email) updates.google_email = authUser.email;
-          if (isAdminEmail(authUser.email || '') && !data.is_admin) updates.is_admin = true;
           if (Object.keys(updates).length > 0) {
             await supabase.from('user_profiles').update(updates).eq('id', userId);
             Object.assign(data, updates);
           }
-        }
-
-        if (authUser && isAdminPhone(data.phone || '') && !data.is_admin) {
-          await supabase.from('user_profiles').update({ is_admin: true }).eq('id', userId);
-          data.is_admin = true;
         }
 
         setProfile(data as UserProfile);
@@ -79,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const username = meta?.full_name || meta?.name || meta?.username || authUser.email?.split('@')[0] || 'User';
         const avatar = meta?.avatar_url || meta?.picture;
         const googleEmail = isGoogle ? authUser.email : null;
-        const adminFlag = isAdminEmail(authUser.email || '') || isAdminEmail(googleEmail || '');
+        const adminFlag = false;
 
         const { data: newProf } = await supabase.from('user_profiles').upsert({
           id: userId,
