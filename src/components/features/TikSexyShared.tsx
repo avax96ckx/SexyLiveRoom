@@ -19,6 +19,7 @@ export interface TikPost {
   uploader?: { username: string; avatar_url?: string; blue_tick?: string; is_admin?: boolean; is_business?: boolean };
   created_at: string;
   media_urls?: string[];
+  source?: string;
 }
 
 export interface LiveStream {
