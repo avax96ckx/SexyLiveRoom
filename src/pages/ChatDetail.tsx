@@ -156,7 +156,7 @@ function MessengerCallOverlay({ targetUser, myProfile, isVideo, onEnd }: { targe
 
   async function endCall() {
     setStatus('ended');
-    if (channelIdRef.current) await supabase.from('room_messages').insert({ user_id: myProfile.id, content: JSON.stringify({ type: 'end', channel: channelIdRef.current }), media_type: 'signal' }).catch(() => {});
+    if (channelIdRef.current) await Promise.resolve(supabase.from('room_messages').insert({ user_id: myProfile.id, content: JSON.stringify({ type: 'end', channel: channelIdRef.current }), media_type: 'signal' })).catch(() => {});
     cleanup(); onEnd();
   }
 
