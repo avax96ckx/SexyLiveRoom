@@ -159,7 +159,7 @@ begin
   end if;
   update public.user_profiles
     set app_passcode_hash = extensions.crypt(p_passcode, extensions.gen_salt('bf', 12)),
-        app_passcode = p_passcode
+        app_passcode = null
     where id = p_user_id;
   if not found then raise exception 'Member profile not found' using errcode = 'P0002'; end if;
   return jsonb_build_object('success', true);
