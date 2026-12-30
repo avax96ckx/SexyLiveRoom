@@ -1,3 +1,4 @@
+import { TrendingUp } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart } from 'recharts';
 
 type Metric = 'comments' | 'gifts' | 'viewers';
@@ -28,7 +29,7 @@ export default function LiveReplayCharts({ data, metric, onMetricChange, duratio
   const labels = { comments: 'Maoni', gifts: 'Zawadi', viewers: 'Watazamaji' };
   return (
     <div className="p-4 space-y-4">
-      <div className="flex items-center gap-2"><span className="text-primary">↗</span><p className="text-white font-bold">Mwelekeo wa Live</p></div>
+      <div className="flex items-center gap-2"><TrendingUp className="w-4 h-4 text-primary" /><p className="text-white font-bold">Mwelekeo wa Live</p></div>
       <div className="flex gap-2">
         {(['comments', 'gifts', 'viewers'] as const).map(m => (
           <button key={m} onClick={() => onMetricChange(m)}
