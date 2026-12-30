@@ -82,6 +82,8 @@ export interface Transaction {
 
 export interface ContentPost {
   sort_order?: number;
+  is_boosted?: boolean;
+  boost_expires_at?: string;
   id: string;
   type: string;
   section?: string;
@@ -168,6 +170,7 @@ export interface Download {
   content_url?: string;
   content_name?: string;
   content_type?: string;
+  thumbnail_url?: string;
   file_size: number;
   progress: number;
   status: string;
