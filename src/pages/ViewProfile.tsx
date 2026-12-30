@@ -7,7 +7,6 @@ import BlueTick from '@/components/features/BlueTick';
 import { ArrowLeft, MessageCircle, Phone, Share2, Video, X, Mic, MicOff, VideoOff, PhoneOff, Volume2, VolumeX, FlipHorizontal, Gift, QrCode, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { PlanPickerModal } from '@/pages/Services';
-import QRCode from 'qrcode';
 
 const ICE_SERVERS = {
   iceServers: [
@@ -778,11 +777,19 @@ export default function ViewProfile() {
   useEffect(() => {
     let active = true;
     if (showProfileQR && id) {
-      QRCode.toDataURL(profileShareLink, {
-        width: 640, margin: 2, errorCorrectionLevel: 'H',
-        color: { dark: '#160616', light: '#FFFFFF' },
-      }).then((dataUrl: string) => { if (active) setProfileQRData(dataUrl); })
-        .catch(() => toast.error('Imeshindwa kutengeneza QR ya profile.'));
+      void (async () => {
+        try {
+          const { default: QRCode } = await import('qrcode');
+          if (!active) return;
+          const dataUrl = await QRCode.toDataURL(profileShareLink, {
+            width: 640, margin: 2, errorCorrectionLevel: 'H',
+            color: { dark: '#160616', light: '#FFFFFF' },
+          });
+          if (active) setProfileQRData(dataUrl);
+        } catch {
+          if (active) toast.error('Imeshindwa kutengeneza QR ya profile.');
+        }
+      })();
     }
     return () => { active = false; };
   }, [showProfileQR, id]);
