@@ -85,7 +85,7 @@ begin
   else
     v_gift := v_gift + p_amount;
     update public.user_profiles
-      set live_balance = v_live, gift_balance = v_gift, updated_at = now()
+      set live_balance = v_live, gift_balance = v_gift
       where id = v_user_id;
   end if;
 
