@@ -301,7 +301,7 @@ export default function Notifications() {
     setNotifications(prev => prev.filter(n => n.id !== id));
     const target = notifications.find(n => n.id === id);
     if (target && target.user_id === user.id) {
-      await supabase.from('notifications').delete().eq('id', id).eq('user_id', user.id).catch(() => {});
+      await Promise.resolve(supabase.from('notifications').delete().eq('id', id).eq('user_id', user.id)).catch(() => {});
     }
   }
 
@@ -311,7 +311,7 @@ export default function Notifications() {
     ids.forEach(id => { addDeleted(id, user.id); localDel.current.add(id); });
     setNotifications([]);
     const ownIds = notifications.filter(n => ids.includes(n.id) && n.user_id === user.id).map(n => n.id);
-    if (ownIds.length) await supabase.from('notifications').delete().eq('user_id', user.id).in('id', ownIds).catch(() => {});
+    if (ownIds.length) await Promise.resolve(supabase.from('notifications').delete().eq('user_id', user.id).in('id', ownIds)).catch(() => {});
     toast.success('🗑️ Arifa zote zimefutwa!');
   }
 
