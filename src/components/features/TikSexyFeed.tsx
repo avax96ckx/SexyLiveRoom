@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Hls from 'hls.js';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Heart, MessageCircle, Share2, Gift, Plus, Download, WifiOff, Bookmark, X, Search, Play, Volume2, VolumeX } from 'lucide-react';
@@ -403,13 +402,37 @@ export function FeedItem({
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !isActive || !isVideo || !/\.m3u8(?:[?#]|$)/i.test(mediaUrl)) return;
-    if (Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
-      hls.loadSource(mediaUrl);
-      hls.attachMedia(video);
-      return () => hls.destroy();
-    }
-    if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = mediaUrl;
+
+    let cancelled = false;
+    let hls: import('hls.js').default | null = null;
+
+    // Load the HLS engine only when an active feed item actually needs an
+    // .m3u8 stream. This keeps the large player library out of initial loading.
+    const attachHls = async () => {
+      try {
+        const { default: Hls } = await import('hls.js');
+        if (cancelled) return;
+
+        if (Hls.isSupported()) {
+          hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+          hls.loadSource(mediaUrl);
+          hls.attachMedia(video);
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          video.src = mediaUrl;
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('TikSexy HLS player failed to load:', error);
+          if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = mediaUrl;
+        }
+      }
+    };
+
+    void attachHls();
+    return () => {
+      cancelled = true;
+      hls?.destroy();
+    };
   }, [mediaUrl, isActive, isVideo]);
 
   useEffect(() => {
