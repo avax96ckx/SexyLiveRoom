@@ -332,6 +332,7 @@ function TikSexyInbox() {
   const [loading, setLoading] = useState(true);
   const [showPlanPicker, setShowPlanPicker] = useState(false);
   const [planSettings, setPlanSettings] = useState<any>({});
+  const fetchingThreadsRef = useRef(false);
 
   useEffect(() => {
     if (!user) { setLoading(false); return; }
@@ -347,24 +348,28 @@ function TikSexyInbox() {
   }, [user]);
 
   async function fetchThreads() {
-    if (!user) return;
-    const { data: msgs } = await supabase.from('messages')
-      .select('*, sender:sender_id(id,username,avatar_url,blue_tick,is_vip,last_seen,is_online), receiver:receiver_id(id,username,avatar_url,blue_tick,is_vip,last_seen,is_online)')
-      .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).order('created_at', { ascending: false });
-    if (!msgs) return;
-    const map = new Map<string, any>();
-    msgs.forEach((msg: any) => {
-      const other = msg.sender_id === user.id ? msg.receiver : msg.sender;
-      if (!other?.id) return;
-      if (!map.has(other.id)) {
-        const diff = other.last_seen ? Date.now() - new Date(other.last_seen).getTime() : 999999;
-        map.set(other.id, { user: other, lastMessage: msg, unreadCount: 0, isOnline: !!other.is_online && diff < 30000 });
-      }
-      if (msg.receiver_id === user.id && !msg.read) map.get(other.id)!.unreadCount++;
-    });
-    setThreads(Array.from(map.values())); setLoading(false);
+    if (!user || fetchingThreadsRef.current) return;
+    fetchingThreadsRef.current = true;
+    try {
+      const { data: msgs, error } = await supabase.from('messages')
+        .select('*, sender:sender_id(id,username,avatar_url,blue_tick,is_vip,last_seen,is_online), receiver:receiver_id(id,username,avatar_url,blue_tick,is_vip,last_seen,is_online)')
+        .or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).order('created_at', { ascending: false });
+      if (error || !msgs) return;
+      const map = new Map<string, any>();
+      msgs.forEach((msg: any) => {
+        const other = msg.sender_id === user.id ? msg.receiver : msg.sender;
+        if (!other?.id) return;
+        if (!map.has(other.id)) {
+          const diff = other.last_seen ? Date.now() - new Date(other.last_seen).getTime() : 999999;
+          map.set(other.id, { user: other, lastMessage: msg, unreadCount: 0, isOnline: !!other.is_online && diff < 30000 });
+        }
+        if (msg.receiver_id === user.id && !msg.read) map.get(other.id)!.unreadCount++;
+      });
+      setThreads(Array.from(map.values())); setLoading(false);
+    } finally {
+      fetchingThreadsRef.current = false;
+    }
   }
-
   async function fetchMembers() {
     if (!user) return;
     const { data } = await supabase.from('user_profiles').select('*').neq('id', user.id).eq('account_status', 'active')
