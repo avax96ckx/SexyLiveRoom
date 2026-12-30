@@ -8,35 +8,35 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { AppProvider } from "@/contexts/AppContext";
 import { MediaViewerProvider } from "@/components/features/GlobalMediaViewer";
 import { useAuth } from "@/contexts/AuthContext";
-import { useEffect, useState, useRef } from "react";
+import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { supabase, globalUploadTracker } from "@/lib/supabase";
-import Index from "./pages/Index";
-import Login from "./pages/Login";
-import EditProfile from "./pages/EditProfile";
-import Chat from "./pages/Chat";
-import ChatDetail from "./pages/ChatDetail";
-import SexyRoom from "./pages/SexyRoom";
-import Downloads from "./pages/Downloads";
-import Notifications from "./pages/Notifications";
-import Wallet from "./pages/Wallet";
-import Services from "./pages/Services";
-import Settings from "./pages/Settings";
-import Admin from "./pages/Admin";
-import MalayaSection from "./pages/MalayaSection";
-import VideoSection from "./pages/VideoSection";
-import LiveSection from "./pages/LiveSection";
-import VideoPlayer from "./pages/VideoPlayer";
-import Support from "./pages/Support";
-import ViewProfile from "./pages/ViewProfile";
-import NotFound from "./pages/NotFound";
-import Saved from "./pages/Saved";
-import Gift from "./pages/Gift";
-import TikSexy from "./pages/TikSexy";
-import AdminServices from "./pages/AdminServices";
-import LiveSetup from "./pages/LiveSetup";
-import LiveStream from "./pages/LiveStream";
-import LiveDiscover from "./pages/LiveDiscover";
-import LiveReplay from "./pages/LiveReplay";
+const Index = lazy(() => import("./pages/Index"));
+const Login = lazy(() => import("./pages/Login"));
+const EditProfile = lazy(() => import("./pages/EditProfile"));
+const Chat = lazy(() => import("./pages/Chat"));
+const ChatDetail = lazy(() => import("./pages/ChatDetail"));
+const SexyRoom = lazy(() => import("./pages/SexyRoom"));
+const Downloads = lazy(() => import("./pages/Downloads"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Wallet = lazy(() => import("./pages/Wallet"));
+const Services = lazy(() => import("./pages/Services"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Admin = lazy(() => import("./pages/Admin"));
+const MalayaSection = lazy(() => import("./pages/MalayaSection"));
+const VideoSection = lazy(() => import("./pages/VideoSection"));
+const LiveSection = lazy(() => import("./pages/LiveSection"));
+const VideoPlayer = lazy(() => import("./pages/VideoPlayer"));
+const Support = lazy(() => import("./pages/Support"));
+const ViewProfile = lazy(() => import("./pages/ViewProfile"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Saved = lazy(() => import("./pages/Saved"));
+const Gift = lazy(() => import("./pages/Gift"));
+const TikSexy = lazy(() => import("./pages/TikSexy"));
+const AdminServices = lazy(() => import("./pages/AdminServices"));
+const LiveSetup = lazy(() => import("./pages/LiveSetup"));
+const LiveStream = lazy(() => import("./pages/LiveStream"));
+const LiveDiscover = lazy(() => import("./pages/LiveDiscover"));
+const LiveReplay = lazy(() => import("./pages/LiveReplay"));
 
 import { Phone, Video, X, PhoneOff, MessageCircle } from "lucide-react";
 
@@ -1023,7 +1023,8 @@ function AppRoutes() {
       <GlobalVideoStorageChooser />
       <BlockGuard>
         <PasscodeGuard>
-          <Routes>
+          <Suspense fallback={<div className="min-h-[50vh] flex items-center justify-center bg-[#0a030f] text-pink-300 text-sm font-semibold">Inapakia ukurasa...</div>}>
+            <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/p/:kind/:id" element={<SharedPostRedirect />} />
             <Route path="/login" element={<Login />} />
@@ -1057,7 +1058,8 @@ function AppRoutes() {
             <Route path="/u/:handle" element={<ViewProfile />} />
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="*" element={<NotFound />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </PasscodeGuard>
       </BlockGuard>
     </>
