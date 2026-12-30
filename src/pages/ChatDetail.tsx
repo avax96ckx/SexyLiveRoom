@@ -514,9 +514,7 @@ export default function ChatDetail() {
     };
     document.addEventListener('visibilitychange', handleVisibility);
     const handleFocus = () => { supabase.from('user_profiles').update({ is_online: true, last_seen: new Date().toISOString() }).eq('id', user.id); };
-    const handleBlur = () => { supabase.from('user_profiles').update({ is_online: false, last_seen: new Date().toISOString() }).eq('id', user.id); };
     window.addEventListener('focus', handleFocus);
-    window.addEventListener('blur', handleBlur);
 
     return () => {
       clearInterval(msgInterval);
@@ -526,7 +524,7 @@ export default function ChatDetail() {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('app-settings-updated', settingsListener);
-      supabase.from('user_profiles').update({ is_online: false, last_seen: new Date().toISOString() }).eq('id', user.id);
+      // Do not force OFFLINE on unmount; another app route may already be active.
     };
   }, [userId, user?.id]);
 
