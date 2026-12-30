@@ -485,10 +485,10 @@ export default function MalayaSection() {
       setUploadData({ title: '', location: '', phone: '', whatsapp: '', region: '', price: '0', is_free: true, show_in_tiksexy: true });
       fetchData();
       // Notify followers background
-      supabase.from('tik_follows').select('follower_id').eq('following_id', user.id).then(({ data: follows }) => {
+      void Promise.resolve(supabase.from('tik_follows').select('follower_id').eq('following_id', user.id)).then(({ data: follows }) => {
         if (follows && follows.length > 0) {
           const notifs = follows.map((f: any) => ({ user_id: f.follower_id, title: `📄 Upload Mpya kutoka @${profile?.username}!`, message: `💋 Malaya: ${uploadData.title || 'Tangazo jipya'}`, type: 'new_upload', link: '/malaya' }));
-          for (let i = 0; i < notifs.length; i += 50) supabase.from('notifications').insert(notifs.slice(i, i + 50)).catch(() => {});
+          for (let i = 0; i < notifs.length; i += 50) void Promise.resolve(supabase.from('notifications').insert(notifs.slice(i, i + 50))).catch(() => {});
         }
       }).catch(() => {});
     } catch (err) {
