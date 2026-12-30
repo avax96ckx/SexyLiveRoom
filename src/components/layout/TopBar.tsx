@@ -66,7 +66,7 @@ export default function TopBar() {
 
 
       <div className="top-bar px-4 py-2">
-        <div className="flex items-center justify-between max-w-md mx-auto">
+        <div className="flex items-center justify-between w-full max-w-7xl mx-auto px-1 sm:px-2 lg:px-6">
           {/* Left: Gift + Wallet icons */}
           <div className="flex items-center gap-2">
             <button
