@@ -170,8 +170,14 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
     startOrResumeWatch(username);
     const url = new URL(window.location.href);
     url.searchParams.set('worldLive', username);
-    // Keep a dedicated history entry so browser/Android Back closes the player first.
-    window.history.pushState({ ...(window.history.state || {}), slrWorldLiveOverlay: true }, '', url.toString());
+    // Keep one dedicated history entry for the overlay; changing models must not
+    // create a new Back step for every next/previous tap.
+    const historyState = { ...(window.history.state || {}), slrWorldLiveOverlay: true };
+    if ((window.history.state as any)?.slrWorldLiveOverlay) {
+      window.history.replaceState(historyState, '', url.toString());
+    } else {
+      window.history.pushState(historyState, '', url.toString());
+    }
   }, [startOrResumeWatch]);
 
   const clearPlayerState = useCallback(() => {
