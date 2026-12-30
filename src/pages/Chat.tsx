@@ -183,7 +183,7 @@ export default function Chat() {
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto w-full max-w-4xl mx-auto">
         {tab === 'chats' ? (
           filteredThreads.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-40 text-gray-500">
