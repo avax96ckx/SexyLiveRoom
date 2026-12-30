@@ -93,7 +93,7 @@ export default function LiveReplay() {
     if (!sess) { navigate(-1); return; }
     setSession(sess);
 
-    const { data: host } = await supabase.from('user_profiles').select('*').eq('id', sess.host_id).single();
+    const { data: host } = await supabase.from('user_profiles').select('id,username,avatar_url,blue_tick').eq('id', sess.host_id).single();
     setHostProfile(host);
 
     if (user) {
