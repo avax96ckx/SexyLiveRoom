@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile, globalUploadTracker } from '@/lib/supabase';
@@ -6,13 +6,14 @@ import { ContentPost, VideoCategory } from '@/types';
 import { ArrowLeft, Plus, Play, Upload, X, Share2, Trash2, Download, Bookmark, Edit3, Gift, EyeOff, ArrowUp, ArrowDown, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
-import AdSlot from '@/components/features/AdSlot';
-import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
 import { uploadBunnyStreamVideo } from '@/lib/bunnyStream';
 import { resolveBunnyVideoLink } from '@/lib/bunnyLinks';
 
+
+const AdSlot = lazy(() => import('@/components/features/AdSlot'));
+const PlanPickerModal = lazy(() => import('@/pages/Services').then(module => ({ default: module.PlanPickerModal })));
 
 function buildSocialPostUrl(post: ContentPost, _route: string, _fallbackTitle: string): string {
   // Short, clean share URL. The Vercel handler renders metadata for crawlers
@@ -881,7 +882,7 @@ export default function VideoSection() {
 
   return (
     <div className="min-h-screen bg-background">
-      {(settings.feature_mode_video || 'payment') === 'ads' && <AdSlot placement="video" />}
+      {(settings.feature_mode_video || 'payment') === 'ads' && <Suspense fallback={null}><AdSlot placement="video" /></Suspense>}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate('/', { replace: true })} className="text-gray-400">
           <ArrowLeft className="w-6 h-6" />
@@ -1226,7 +1227,7 @@ export default function VideoSection() {
         </div>
       )}
 
-      {showPlanPicker && <PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} message={planPickerMsg} onSuccess={() => setShowPlanPicker(false)} />}
+      {showPlanPicker && <Suspense fallback={null}><PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} message={planPickerMsg} onSuccess={() => setShowPlanPicker(false)} /></Suspense>}
       {balanceModal && <BalanceConfirmModal amount={balanceModal.price || 0} itemName={balanceModal.title || 'Video'} balance={profile?.balance || 0} onConfirm={() => confirmBalancePay(balanceModal)} onCancel={() => setBalanceModal(null)} />}
       {giftPost && profile && <VideoGiftModal post={giftPost} myProfile={profile} onClose={() => setGiftPost(null)} />}
 
