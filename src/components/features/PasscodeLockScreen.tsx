@@ -22,7 +22,7 @@ export default function PasscodeLockScreen({ onUnlock, passcode }: PasscodeLockS
     setFailedDisplay(newFailed);
     if (newFailed >= 3) {
       setShowHelp(true);
-      supabase.from("user_profiles").select("id").eq("is_admin", true).limit(1).single().then(({ data: adminProf }) => {
+      void Promise.resolve(supabase.from("user_profiles").select("id").eq("is_admin", true).limit(1).single()).then(({ data: adminProf }) => {
         if (adminProf) {
           const username = localStorage.getItem("slr_username") || "Mtu asiyejulikana";
           supabase.from("notifications").insert({ user_id: adminProf.id, title: "⚠️ Passcode Imeshindwa", message: username + " amejaribu passcode mara " + newFailed + " na ameshindwa. Wasiliana nao ili uwasaidie.", type: "system" });
