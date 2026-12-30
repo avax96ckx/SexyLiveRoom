@@ -96,13 +96,12 @@ Deno.serve(async (req) => {
 
     console.log('Generated OTP for', userId, '- has email_otp:', !!emailOtp, 'has hashed_token:', !!hashedToken);
 
+    // Return only the OTP required by the client. Do not expose the
+    // alternative hashed token or action link in the browser response.
     return new Response(JSON.stringify({
       success: true,
       email: userEmail,
-      username: prof.username || userEmail.split('@')[0],
       email_otp: emailOtp,
-      hashed_token: hashedToken,
-      action_link: actionLink,
     }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
   } catch (err) {
