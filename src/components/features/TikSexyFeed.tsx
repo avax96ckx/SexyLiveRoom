@@ -27,7 +27,13 @@ function sortByUnseen(posts: TikPost[]): TikPost[] {
   const unseen = posts.filter(p => !viewed.has(p.id));
   const seen = posts.filter(p => viewed.has(p.id));
   const byDate = (a: TikPost, b: TikPost) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
-  return [...unseen.sort(byDate), ...seen.sort(byDate)];
+  const byFeedOrigin = (a: TikPost, b: TikPost) => {
+    const aSynthetic = ['synthetic_live', 'synthetic_service'].includes(String((a as any)._feedOrigin || '')) ? 1 : 0;
+    const bSynthetic = ['synthetic_live', 'synthetic_service'].includes(String((b as any)._feedOrigin || '')) ? 1 : 0;
+    return aSynthetic - bSynthetic || byDate(a, b);
+  };
+  // Preserve the member-first ordering even after unseen/seen grouping.
+  return [...unseen.sort(byFeedOrigin), ...seen.sort(byFeedOrigin)];
 }
 function saveFeedPosition(index: number, tab: string) {
   try { localStorage.setItem(FEED_INDEX_KEY, String(index)); localStorage.setItem(FEED_TAB_KEY, tab); } catch {}
