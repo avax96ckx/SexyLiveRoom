@@ -57,7 +57,7 @@ begin
     raise exception 'App Lock PIN must contain 4 to 6 digits' using errcode = '22023';
   end if;
   update public.user_profiles
-    set app_passcode_hash = extensions.crypt(p_passcode, extensions.gen_salt('bf', 12)),
+    set app_passcode_hash = crypt(p_passcode, gen_salt('bf', 12)),
         app_passcode = null
     where id = v_user_id;
   if not found then raise exception 'Profile not found' using errcode = 'P0002'; end if;
@@ -80,7 +80,7 @@ begin
     into v_hash, v_legacy
     from public.user_profiles where id = v_user_id;
   if v_hash is not null then
-    return v_hash = extensions.crypt(p_passcode, v_hash);
+    return v_hash = crypt(p_passcode, v_hash);
   end if;
   -- Transitional fallback for accounts not yet migrated to a hash.
   return v_legacy is not null and v_legacy = p_passcode;
@@ -102,7 +102,7 @@ begin
     raise exception 'Wallet password must contain 6 to 128 characters' using errcode = '22023';
   end if;
   update public.user_profiles
-    set wallet_password_hash = extensions.crypt(p_password, extensions.gen_salt('bf', 12)),
+    set wallet_password_hash = crypt(p_password, gen_salt('bf', 12)),
         wallet_password = null
     where id = v_user_id;
   if not found then raise exception 'Profile not found' using errcode = 'P0002'; end if;
@@ -125,7 +125,7 @@ begin
     into v_hash, v_legacy
     from public.user_profiles where id = v_user_id;
   if v_hash is not null then
-    return v_hash = extensions.crypt(p_password, v_hash);
+    return v_hash = crypt(p_password, v_hash);
   end if;
   -- Transitional fallback for accounts not yet migrated to a hash.
   return v_legacy is not null and v_legacy = p_password;
@@ -158,7 +158,7 @@ begin
     raise exception 'Invalid member or PIN' using errcode = '22023';
   end if;
   update public.user_profiles
-    set app_passcode_hash = extensions.crypt(p_passcode, extensions.gen_salt('bf', 12)),
+    set app_passcode_hash = crypt(p_passcode, gen_salt('bf', 12)),
         app_passcode = null
     where id = p_user_id;
   if not found then raise exception 'Member profile not found' using errcode = 'P0002'; end if;
