@@ -52,7 +52,7 @@ export default function PasscodeLockScreen({ onUnlock, passcode }: PasscodeLockS
   async function requestHelp() {
     try {
       const { data: setting } = await supabase.from("app_settings").select("value").eq("key", "whatsapp_support").single();
-      const adminWA = (setting?.value || "+255655299602").replace(/\\D/g, "");
+      const adminWA = (setting?.value || "+255655299602").replace(/\D/g, "");
       const username = localStorage.getItem("slr_username") || localStorage.getItem("slr_user_phone") || "Sijui";
       const msg = encodeURIComponent("Habari Admin, nimesahau passcode ya SexyRoom. Jina langu: " + username);
       window.open("https://wa.me/" + adminWA + "?text=" + msg, "_blank");
