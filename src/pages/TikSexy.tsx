@@ -146,7 +146,8 @@ function TikSexyUploadStep2({ file, preview, isVideo, thumbnail, onBack }: {
           const tb = thumbnail || await generateVideoThumbnail(file);
           if (tb) {
             const tp = `posts/${user.id}/${Date.now()}_thumb.jpg`;
-            thumbUrl = await uploadFile('content', tp, tb);
+            const thumbFile = tb instanceof File ? tb : new File([tb], 'thumbnail.jpg', { type: tb.type || 'image/jpeg' });
+            thumbUrl = await uploadFile('content', tp, thumbFile);
           }
         } catch {}
       }
