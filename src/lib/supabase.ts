@@ -350,11 +350,11 @@ export const globalUploadTracker = {
       resumeInfo: null,
     });
     this.notify();
-    supabase.from('upload_sessions').insert({
+    void Promise.resolve(supabase.from('upload_sessions').insert({
       id: sessionId, user_id: info.userId || null, username: info.username || null,
       file_name: info.fileName, file_size: info.fileSize, section: info.section,
       content_type: info.contentType, status: 'uploading', progress: 0,
-    }).then(() => {}).catch(() => {});
+    })).catch(() => {});
   },
 
   updateProgress(sessionId: string, pct: number, uploadedBytes?: number) {
@@ -381,21 +381,21 @@ export const globalUploadTracker = {
     const lastPersist = this.progressPersistAt.get(sessionId) || 0;
     if (pct >= 100 || now - lastPersist >= 1200) {
       this.progressPersistAt.set(sessionId, now);
-      supabase.from('upload_sessions').update({
+      void Promise.resolve(supabase.from('upload_sessions').update({
         progress: pct, uploaded_bytes: uploadedBytes ?? 0,
         status: pct >= 100 ? 'completed' : 'uploading',
         completed_at: pct >= 100 ? new Date().toISOString() : null,
-      }).eq('id', sessionId).then(() => {}).catch(() => {});
+      }).eq('id', sessionId)).catch(() => {});
     }
   },
 
   complete(sessionId: string, mediaUrl?: string, contentPostId?: string) {
     const s = this.sessions.get(sessionId);
     if (s) { s.progress = 100; this.notify(); }
-    supabase.from('upload_sessions').update({
+    void Promise.resolve(supabase.from('upload_sessions').update({
       progress: 100, status: 'completed', media_url: mediaUrl || null,
       content_post_id: contentPostId || null, completed_at: new Date().toISOString(),
-    }).eq('id', sessionId).then(() => {}).catch(() => {});
+    }).eq('id', sessionId)).catch(() => {});
     setTimeout(() => { this.sessions.delete(sessionId); this.xhrMap.delete(sessionId); this.notify(); }, 2000);
   },
 
@@ -415,8 +415,8 @@ export const globalUploadTracker = {
       queued.forEach(item => item.reject(new Error("Upload cancelled")));
       this.notify();
     }
-    supabase.from('upload_sessions').update({ status: 'cancelled', completed_at: new Date().toISOString() })
-      .eq('id', sessionId).then(() => {}).catch(() => {});
+    void Promise.resolve(supabase.from('upload_sessions').update({ status: 'cancelled', completed_at: new Date().toISOString() })
+      .eq('id', sessionId)).catch(() => {});
   },
 
   pause(sessionId: string) {
@@ -426,7 +426,7 @@ export const globalUploadTracker = {
     // Abort live XHR — this stops the transfer mid-way
     this.xhrMap.get(sessionId)?.abort();
     this.xhrMap.delete(sessionId);
-    supabase.from('upload_sessions').update({ status: 'paused' }).eq('id', sessionId).catch(() => {});
+    void Promise.resolve(supabase.from('upload_sessions').update({ status: 'paused' }).eq('id', sessionId)).catch(() => {});
     this.notify();
   },
 
@@ -436,7 +436,7 @@ export const globalUploadTracker = {
     s.paused = false;
     s.abortController = new AbortController();
     // TUS resumes from the server-confirmed Upload-Offset; keep prior progress.
-    supabase.from('upload_sessions').update({ status: 'uploading', progress: s.progress }).eq('id', sessionId).catch(() => {});
+    void Promise.resolve(supabase.from('upload_sessions').update({ status: 'uploading', progress: s.progress }).eq('id', sessionId)).catch(() => {});
     this.notify();
     this._startNext();
     // The original TUS loop remains alive while paused and resumes from server offset.
@@ -449,10 +449,10 @@ export const globalUploadTracker = {
     this.progressPersistAt.delete(sessionId);
     this.xhrMap.delete(sessionId);
     this.notify();
-    supabase.from('upload_sessions').update({ status: 'failed', completed_at: new Date().toISOString() })
+    void Promise.resolve(supabase.from('upload_sessions').update({ status: 'failed', completed_at: new Date().toISOString() })
       .eq('id', sessionId).then(() => {
         if (userId) void this.loadRecoveries(userId);
-      }).catch(() => {});
+      })).catch(() => {});
   },
 
   startBackgroundSync() {
@@ -460,11 +460,11 @@ export const globalUploadTracker = {
       if (this.sessions.size === 0) return;
       this.sessions.forEach((s, sessionId) => {
         if (s.cancelled || s.paused) return;
-        supabase.from('upload_sessions').update({
+        void Promise.resolve(supabase.from('upload_sessions').update({
           progress: s.progress,
           status: s.progress >= 100 ? 'completed' : 'uploading',
           uploaded_bytes: Math.round(s.fileSize * s.progress / 100),
-        }).eq('id', sessionId).catch(() => {});
+        }).eq('id', sessionId)).catch(() => {});
       });
     }, 5000);
   }
