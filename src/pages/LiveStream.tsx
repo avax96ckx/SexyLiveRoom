@@ -1001,7 +1001,7 @@ export default function LiveStream() {
     if (!data) { toast.error('Live haipatikani'); navigate(-1); return; }
     setSession(data); setLikeCount(data.like_count || 0); setCommentCount(data.comment_count || 0);
     setPeakViewers(data.peak_viewers || 0); hostIdRef.current = data.host_id;
-    const { data: hp } = await supabase.from('user_profiles').select('*').eq('id', data.host_id).single();
+    const { data: hp } = await supabase.from('user_profiles').select('id,username,avatar_url,blue_tick').eq('id', data.host_id).single();
     setHostProfile(hp);
     if (!isHost && data.is_paid && (data.entry_price || 0) > 0 && user) {
       const { data: unlocked } = await supabase.from('user_unlocked_content')
