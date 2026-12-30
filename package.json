@@ -104,5 +104,8 @@
     "typescript": "^5.5.3",
     "typescript-eslint": "^8.0.1",
     "vite": "^6.4.6"
+  },
+  "overrides": {
+    "sucrase": "3.35.1"
   }
 }
