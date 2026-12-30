@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
@@ -151,7 +152,12 @@ export default function EditProfile() {
   const [showDevices, setShowDevices] = useState(false);
   const [deviceQR, setDeviceQR] = useState('');
   const [deviceQRExpiry, setDeviceQRExpiry] = useState(0);
+  const [deviceQRLoading, setDeviceQRLoading] = useState(false);
   const deviceQRInterval = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => () => {
+    if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
+  }, []);
 
   useEffect(() => {
     if (!user) navigate('/login');
@@ -172,34 +178,42 @@ export default function EditProfile() {
   }
 
   async function generateDeviceQR() {
-    if (!user) return;
+    if (!user || deviceQRLoading) return;
+    setDeviceQRLoading(true);
     setDeviceQR('');
     setDeviceQRExpiry(0);
-    // Create a cryptographically random, one-time token.
-    const randomBytes = crypto.getRandomValues(new Uint8Array(32));
-    const authToken = Array.from(randomBytes, byte => byte.toString(16).padStart(2, '0')).join('');
-    const expiry = Date.now() + 60000;
-    const { error } = await supabase.from('device_auth_tokens').insert({
-      user_id: user.id,
-      token: authToken,
-      expires_at: new Date(expiry).toISOString(),
-    });
-    if (error) {
-      console.error('[Device QR] Token insert failed:', { code: error.code, message: error.message });
-      toast.error('Imeshindikana kutengeneza QR. Jaribu tena.');
-      return;
-    }
-    const token = btoa(JSON.stringify({ userId: user.id, authToken, exp: expiry }));
-    const qrData = `${window.location.origin}/login?deviceQR=${encodeURIComponent(token)}`;
-    setDeviceQR(`https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrData)}&bgcolor=0a030f&color=FF1493`);
-    setDeviceQRExpiry(60);
     if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
-    deviceQRInterval.current = setInterval(() => {
-      setDeviceQRExpiry(prev => {
-        if (prev <= 1) { void generateDeviceQR(); return 0; }
-        return prev - 1;
+    try {
+      const { data, error } = await supabase.rpc('create_qr_login_session');
+      const session = Array.isArray(data) ? data[0] : data;
+      if (error || !session?.session_token || !session?.expires_at) {
+        throw new Error(error?.message || 'Database haikurudisha QR session.');
+      }
+      const remainingSeconds = Math.max(0, Math.floor((new Date(session.expires_at).getTime() - Date.now()) / 1000));
+      if (remainingSeconds <= 0) throw new Error('QR imekwisha muda kabla ya kuonyeshwa. Jaribu tena.');
+      const qrImage = await QRCode.toDataURL(session.session_token, {
+        width: 280, margin: 2, errorCorrectionLevel: 'H',
+        color: { dark: '#0a030f', light: '#ffffff' },
       });
-    }, 1000);
+      setDeviceQR(qrImage);
+      setDeviceQRExpiry(remainingSeconds);
+      deviceQRInterval.current = setInterval(() => {
+        setDeviceQRExpiry(previous => {
+          if (previous <= 1) {
+            if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
+            deviceQRInterval.current = null;
+            setDeviceQR('');
+            return 0;
+          }
+          return previous - 1;
+        });
+      }, 1000);
+    } catch (error: any) {
+      console.error('[Device QR] Session creation failed:', error?.message || error);
+      toast.error('Imeshindikana kutengeneza QR: ' + (error?.message || 'Jaribu tena.'));
+    } finally {
+      setDeviceQRLoading(false);
+    }
   }
 
   // Generate QR code using free QR API
@@ -890,7 +904,7 @@ export default function EditProfile() {
             {/* QR Code for adding new device */}
             <div className="content-box p-5 text-center">
               <h3 className="text-white font-bold mb-2">Ongeza Device Mpya</h3>
-              <p className="text-gray-400 text-xs mb-3">Scan QR code hii kwa simu nyingine ili login otomatiki</p>
+              <p className="text-gray-400 text-xs mb-3">Fungua Profile kwenye simu iliyoingia tayari, chagua Link a Device / Scan QR, kisha scan QR hii.</p>
               {deviceQR ? (
                 <div className="relative inline-block">
                   <div className="bg-white p-3 rounded-2xl inline-block">
@@ -903,7 +917,7 @@ export default function EditProfile() {
                   </div>
                 </div>
               ) : (
-                <button onClick={generateDeviceQR} className="btn-primary w-full">Tengeneza QR Code</button>
+                <button onClick={generateDeviceQR} disabled={deviceQRLoading} className="btn-primary w-full disabled:opacity-60">{deviceQRLoading ? "Inatengeneza QR..." : "Tengeneza QR Code"}</button>
               )}
               {deviceQRExpiry > 0 && (
                 <div className="mt-3">
@@ -913,7 +927,7 @@ export default function EditProfile() {
                       {deviceQRExpiry}s
                     </span>
                   </div>
-                  <p className="text-gray-500 text-xs mt-1">QR inabadilika kila sekunde 60 kwa usalama</p>
+                  <p className="text-gray-500 text-xs mt-1">QR hii ni ya matumizi moja na itaisha baada ya dakika 2.</p>
                 </div>
               )}
             </div>
