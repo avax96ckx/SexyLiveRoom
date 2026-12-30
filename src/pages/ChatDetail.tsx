@@ -466,6 +466,9 @@ export default function ChatDetail() {
   const swipeStartY = useRef<Record<string, number>>({});
   const settingsRef = useRef<any>({});
   const playedMsgIds = useRef<Set<string>>(new Set());
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const hasLoadedMessagesRef = useRef(false);
+  const fetchingMessagesRef = useRef(false);
   const onlineIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isPrivileged = profile?.is_vip || profile?.is_business || profile?.is_admin;
@@ -628,34 +631,51 @@ export default function ChatDetail() {
   }
 
   async function fetchMessages() {
-    if (!user || !userId) return;
+    if (!user || !userId || fetchingMessagesRef.current) return;
+    fetchingMessagesRef.current = true;
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('messages')
         .select('*, sender:sender_id(id,username,avatar_url,blue_tick)')
         .or(`and(sender_id.eq.${user.id},receiver_id.eq.${userId}),and(sender_id.eq.${userId},receiver_id.eq.${user.id})`)
         .order('created_at');
+
+      if (error) throw error;
+
       // A deleted message stays hidden only for the account that deleted it.
       const msgs = ((data || []) as Message[]).filter((m: any) =>
         m.sender_id === user.id ? !m.deleted_by_sender : !m.deleted_by_receiver
       );
-      if (lastCount > 0 && msgs.length > lastCount) {
-        const newMsgs = msgs.slice(lastCount);
-        const trulyNew = newMsgs.filter(m => m.sender_id !== user.id && !playedMsgIds.current.has(m.id));
-        if (trulyNew.length > 0) {
+
+      // Compare message IDs, not array lengths: deletions and polling must not
+      // suppress notifications for genuinely new incoming messages.
+      if (hasLoadedMessagesRef.current) {
+        const newIncoming = msgs.filter(m =>
+          m.sender_id !== user.id && !seenMessageIdsRef.current.has(m.id)
+        );
+        if (newIncoming.length > 0) {
           playSound(settingsRef.current.sound_messenger);
-          trulyNew.forEach(m => playedMsgIds.current.add(m.id));
-          if (playedMsgIds.current.size > 500) playedMsgIds.current = new Set(Array.from(playedMsgIds.current).slice(-200));
+          newIncoming.forEach(m => playedMsgIds.current.add(m.id));
         }
       }
+      seenMessageIdsRef.current = new Set(msgs.map(m => m.id));
+      if (seenMessageIdsRef.current.size > 500) {
+        seenMessageIdsRef.current = new Set(Array.from(seenMessageIdsRef.current).slice(-300));
+      }
+      hasLoadedMessagesRef.current = true;
+
       setLastCount(msgs.length);
       setMessages(msgs);
       const unread = msgs.filter(m => m.sender_id === userId && m.receiver_id === user.id && !m.read);
       if (unread.length > 0) {
         await supabase.from('messages').update({ read: true, read_at: new Date().toISOString() })
-          .eq('sender_id', userId!).eq('receiver_id', user.id).eq('read', false);
+          .eq('sender_id', userId).eq('receiver_id', user.id).eq('read', false);
       }
-    } catch (err) { console.error('fetchMessages error:', err); }
+    } catch (err) {
+      console.error('fetchMessages error:', err);
+    } finally {
+      fetchingMessagesRef.current = false;
+    }
   }
 
   async function sendMessage() {
