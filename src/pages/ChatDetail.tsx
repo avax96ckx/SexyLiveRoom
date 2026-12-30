@@ -772,10 +772,33 @@ export default function ChatDetail() {
   }
 
   async function deleteMessage(msgId: string) {
+    if (!user) return;
     const msg = messages.find(m => m.id === msgId);
-    if (isAdmin || msg?.sender_id === user?.id) await supabase.from('messages').delete().eq('id', msgId);
-    else await supabase.from('messages').update({ deleted_by_sender: true, content: null, media_url: null }).eq('id', msgId).eq('sender_id', user?.id);
-    setShowOptions(null); fetchMessages();
+    if (!msg) return;
+
+    // Hide this message only for the account performing the action.
+    const deleteField = msg.sender_id === user.id ? 'deleted_by_sender' : 'deleted_by_receiver';
+    const { error } = await supabase.from('messages')
+      .update({ [deleteField]: true })
+      .eq('id', msgId);
+
+    if (error) {
+      toast.error('Imeshindwa kufuta ujumbe. Jaribu tena.');
+      return;
+    }
+    setShowOptions(null);
+    setMessages(prev => prev.filter(m => m.id !== msgId));
+    await fetchMessages();
+    toast.success('Ujumbe umefutwa kwako.');
+  }
+
+  async function deleteMessageForEveryone(msgId: string) {
+    if (!isAdmin || !window.confirm('Futa ujumbe huu kwa washiriki wote?')) return;
+    const { error } = await supabase.from('messages').delete().eq('id', msgId);
+    if (error) { toast.error('Imeshindwa kufuta ujumbe.'); return; }
+    setShowOptions(null);
+    setMessages(prev => prev.filter(m => m.id !== msgId));
+    toast.success('Ujumbe umefutwa kwa wote.');
   }
 
   async function reactToMessage(msgId: string, emoji: string) {
@@ -1004,8 +1027,9 @@ export default function ChatDetail() {
             </div>
             <div className="space-y-1">
               <button onClick={() => { const m = messages.find(msg => msg.id === showOptions); if (m) { setReplyTo(m); setShowOptions(null); } }} className="w-full flex items-center gap-3 p-3 hover:bg-white/5 rounded-xl text-white"><Reply className="w-4 h-4 text-primary" /> Jibu</button>
-              {(messages.find(m => m.id === showOptions)?.sender_id === user?.id || isAdmin) && (
-                <button onClick={() => deleteMessage(showOptions!)} className="w-full flex items-center gap-3 p-3 hover:bg-white/5 rounded-xl text-red-400"><Trash2 className="w-4 h-4" /> Futa Ujumbe Huu</button>
+              <button onClick={() => deleteMessage(showOptions!)} className="w-full flex items-center gap-3 p-3 hover:bg-white/5 rounded-xl text-red-400"><Trash2 className="w-4 h-4" /> Futa Kwangu</button>
+              {isAdmin && (
+                <button onClick={() => deleteMessageForEveryone(showOptions!)} className="w-full flex items-center gap-3 p-3 hover:bg-white/5 rounded-xl text-red-500"><Trash2 className="w-4 h-4" /> Futa kwa Wote (Admin)</button>
               )}
               {isAdmin && (
                 <button onClick={async () => {
