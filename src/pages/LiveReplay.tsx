@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { ArrowLeft, MessageCircle, Gift, Crown, Share2, Play, TrendingUp, Download } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Gift, Crown, Share2, Play, Download } from 'lucide-react';
 import BlueTick from '@/components/features/BlueTick';
 import { toast } from 'sonner';
 import { triggerDownload } from '@/pages/Downloads';
@@ -219,8 +219,6 @@ export default function LiveReplay() {
     ? buildEngagementData(session.started_at, session.ended_at, comments, giftHistory, session.peak_viewers || 0)
     : [];
 
-  const metricColors = { comments: '#FF1493', gifts: '#FFD700', viewers: '#00BFFF' };
-  const metricLabels = { comments: 'Maoni', gifts: 'Zawadi', viewers: 'Watazamaji' };
 
   if (loading) return (
     <div className="fixed inset-0 bg-black flex items-center justify-center z-50">
