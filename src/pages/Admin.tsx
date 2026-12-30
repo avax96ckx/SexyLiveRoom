@@ -596,6 +596,42 @@ export default function Admin() {
     sendVipExpiryReminders();
   }, [isAdmin]);
 
+  async function sendNotification() {
+    const title = notifTitle.trim();
+    const message = notifMsg.trim();
+    if (!title || !message) {
+      toast.error('Jaza kichwa na ujumbe wa arifa kwanza.');
+      return;
+    }
+    const recipients = notifTarget === 'one'
+      ? members.filter(member => member.id === selectedMemberId)
+      : members;
+    if (!recipients.length) {
+      toast.error(notifTarget === 'one' ? 'Chagua member wa kumtumia arifa.' : 'Hakuna members wa kutumiwa arifa.');
+      return;
+    }
+    try {
+      for (let i = 0; i < recipients.length; i += 50) {
+        const batch = recipients.slice(i, i + 50).map(member => ({
+          user_id: member.id,
+          title,
+          message,
+          type: 'admin_announcement',
+          ...(notifLink.trim() ? { link: notifLink.trim() } : {}),
+        }));
+        const { error } = await supabase.from('notifications').insert(batch);
+        if (error) throw error;
+      }
+      toast.success(`Arifa imetumwa kwa ${recipients.length} member${recipients.length === 1 ? '' : 's'}.`);
+      setNotifTitle('');
+      setNotifMsg('');
+      setNotifLink('');
+    } catch (error) {
+      console.error('[Admin] Notification send failed:', error);
+      toast.error('Imeshindikana kutuma arifa. Jaribu tena.');
+    }
+  }
+
   async function sendVipExpiryReminders() {
     try {
       const in3Days = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
