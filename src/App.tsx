@@ -771,8 +771,8 @@ function GlobalKeyboardControls() {
           event.preventDefault();
           feed.focus({ preventScroll: true });
           feed.dispatchEvent(new KeyboardEvent('keydown', { key: event.key, bubbles: true }));
+          return;
         }
-        return;
       }
 
       if (!video) return;
