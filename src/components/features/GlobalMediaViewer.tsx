@@ -56,7 +56,17 @@ export function MediaViewerProvider({ children }: { children: React.ReactNode })
     <MediaViewerContext.Provider value={{ openMedia, openImage, openVideo, closeMedia }}>
       {children}
       {mediaState && (
-        <Suspense fallback={null}>
+        <Suspense fallback={
+          <div
+            className="fixed inset-0 z-[500] flex flex-col items-center justify-center bg-black"
+            role="status"
+            aria-live="polite"
+            aria-label="Inafungua media"
+          >
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-pink-500/30 border-t-pink-500" />
+            <p className="mt-4 text-sm font-semibold text-white">Inafungua media...</p>
+          </div>
+        }>
           <GalleryViewer
             items={mediaState.items}
             startIndex={mediaState.index}
