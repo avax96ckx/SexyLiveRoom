@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile, globalUploadTracker } from '@/lib/supabase';
@@ -10,10 +10,11 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import UploadProgress from '@/components/features/UploadProgress';
-import AdSlot from '@/components/features/AdSlot';
-import { PlanPickerModal } from '@/pages/Services';
 import { triggerDownload } from '@/pages/Downloads';
 import { generateVideoThumbnail } from '@/lib/generateThumbnail';
+
+const AdSlot = lazy(() => import('@/components/features/AdSlot'));
+const PlanPickerModal = lazy(() => import('@/pages/Services').then(module => ({ default: module.PlanPickerModal })));
 
 // Full-screen gallery
 function GalleryModal({ post, initialIndex = 0, onClose }: {
@@ -722,7 +723,7 @@ export default function MalayaSection() {
 
   return (
     <div className="min-h-screen bg-background pb-4">
-      {(settings.feature_mode_malaya || 'payment') === 'ads' && <AdSlot placement="malaya" />}
+      {(settings.feature_mode_malaya || 'payment') === 'ads' && <Suspense fallback={null}><AdSlot placement="malaya" /></Suspense>}
       <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
         <button onClick={() => navigate('/', { replace: true })} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
         <h1 className="text-white font-bold text-xl flex-1">💋 MALAYA</h1>
@@ -1119,7 +1120,7 @@ export default function MalayaSection() {
       )}
 
       {showPlanPicker && (
-        <PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} message={planPickerMsg} onSuccess={() => setShowPlanPicker(false)} />
+        <Suspense fallback={null}><PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} message={planPickerMsg} onSuccess={() => setShowPlanPicker(false)} />
       )}
 
       {/* Gift Modal */}
