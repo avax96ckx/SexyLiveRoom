@@ -740,6 +740,72 @@ function BackButtonHandler() {
   return null;
 }
 
+// ─── Desktop keyboard controls ───────────────────────────────────────────────
+function GlobalKeyboardControls() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const isEditable = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return !!el?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]');
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey && event.key !== 'ArrowLeft') return;
+      if (isEditable(event.target)) return;
+      const video = document.querySelector('video') as HTMLVideoElement | null;
+
+      // Standard browser Backspace navigation (without affecting text fields).
+      if (event.key === 'Backspace' && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        navigate(-1);
+        return;
+      }
+
+      // TikSexy's vertical video feed already has next/previous handlers.
+      if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(event.key)) {
+        const feed = location.pathname === '/tiksexy'
+          ? document.querySelector('.tiksexy-feed-stage') as HTMLElement | null
+          : null;
+        if (feed) {
+          event.preventDefault();
+          feed.focus({ preventScroll: true });
+          feed.dispatchEvent(new KeyboardEvent('keydown', { key: event.key, bubbles: true }));
+        }
+        return;
+      }
+
+      if (!video) return;
+      const togglePlayback = () => {
+        if (video.paused) void video.play().catch(() => {});
+        else video.pause();
+      };
+      if (event.key === ' ' || event.key.toLowerCase() === 'k') {
+        if ((event.target as HTMLElement)?.tagName === 'BUTTON') return;
+        event.preventDefault(); togglePlayback();
+      } else if (event.key.toLowerCase() === 'm') {
+        event.preventDefault(); video.muted = !video.muted;
+      } else if (event.key.toLowerCase() === 'j' || event.key === 'ArrowLeft') {
+        event.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 10);
+      } else if (event.key.toLowerCase() === 'l' || event.key === 'ArrowRight') {
+        event.preventDefault(); if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration, video.currentTime + 10);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault(); video.volume = Math.min(1, video.volume + 0.05);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault(); video.volume = Math.max(0, video.volume - 0.05);
+      } else if (event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        else if (video.requestFullscreen) void video.requestFullscreen().catch(() => {});
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
 // ─── Global App Settings (font/color) ───────────────────────────────────────
 function GlobalAppSettings() {
   useEffect(() => {
@@ -950,6 +1016,7 @@ function AppRoutes() {
       <GlobalAppSettings />
       <ScrollToTop />
       <BackButtonHandler />
+      <GlobalKeyboardControls />
       <IncomingCallOverlay />
       <PushPermissionRequester />
       <UploadDock />
