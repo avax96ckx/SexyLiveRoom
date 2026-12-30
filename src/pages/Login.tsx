@@ -139,7 +139,7 @@ export default function Login() {
       const { data: verified, error: verifyError } = await supabase.auth.verifyOtp({
         email: qrResult.email,
         token: qrResult.email_otp,
-        type: 'email',
+        type: 'magiclink',
       });
       if (verifyError || !verified?.user) {
         throw new Error('Imeshindwa kuthibitisha QR. Jaribu kutengeneza QR mpya.');
