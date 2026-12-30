@@ -440,11 +440,11 @@ function WebRTCCall({
         });
         // Second attempt after 200ms for reliability
         setTimeout(async () => {
-          await supabase.from('room_messages').insert({ 
+          await Promise.resolve(supabase.from('room_messages').insert({ 
             user_id: myProfile.id, 
             content: endSignal, 
             media_type: 'signal' 
-          }).catch(() => {});
+          })).catch(() => {});
         }, 200);
       } catch {}
     }
