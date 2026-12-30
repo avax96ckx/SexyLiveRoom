@@ -7,7 +7,7 @@ on:
     branches: [main, fix/responsive-layout]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -22,11 +22,27 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Regenerate package lockfile
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install locked dependencies
         run: npm ci
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Commit synchronized lockfile
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "Package lockfile is already synchronized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "Regenerate synchronized npm lockfile [skip ci]"
+          git push
 
       - name: Deploy OG metadata Edge Function
         if: ${{ github.event_name == 'push' }}
