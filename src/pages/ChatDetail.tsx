@@ -582,7 +582,7 @@ export default function ChatDetail() {
 
   async function fetchOtherUser() {
     try {
-      const { data } = await supabase.from('user_profiles').select('*').eq('id', userId).single();
+      const { data } = await supabase.from('user_profiles').select('id,username,is_vip,is_business,is_admin,last_seen,is_online,avatar_url,blue_tick,whatsapp').eq('id', userId).single();
       if (data) {
         setOtherUser(data as UserProfile);
         const diff = data.last_seen ? Date.now() - new Date(data.last_seen).getTime() : 999999;
