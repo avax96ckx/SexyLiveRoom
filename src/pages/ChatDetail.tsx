@@ -522,7 +522,6 @@ export default function ChatDetail() {
       if (onlineIntervalRef.current) clearInterval(onlineIntervalRef.current);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
-      window.removeEventListener('blur', handleBlur);
       window.removeEventListener('app-settings-updated', settingsListener);
       // Do not force OFFLINE on unmount; another app route may already be active.
     };
