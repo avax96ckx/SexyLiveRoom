@@ -17,6 +17,7 @@ export default function Login() {
   const qrScanFrame = useRef<number | null>(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrScannerError, setQrScannerError] = useState('');
+  const [qrLoginStatus, setQrLoginStatus] = useState('');
 
   const [mode, setMode] = useState<'login' | 'signup'>(
     params.get('mode') === 'signup' || params.get('bonus') === '1' ? 'signup' : 'login'
@@ -77,7 +78,9 @@ export default function Login() {
               scanned = true;
               stopScanner();
               setQrScannerOpen(false);
-              navigate(`/login?deviceQR=${encodeURIComponent(payload)}`, { replace: true });
+              setQrScannerError('');
+              setQrLoginStatus('QR imesomwa. Inathibitisha akaunti, subiri...');
+              void handleDeviceQRLogin(payload);
               return;
             } catch (error: any) {
               setQrScannerError(error?.message || 'QR code si sahihi.');
@@ -115,6 +118,7 @@ export default function Login() {
 
   async function handleDeviceQRLogin(qrPayload: string) {
     setLoading(true);
+    setQrLoginStatus('Inathibitisha QR...');
     try {
       let decoded: any;
       try {
@@ -167,12 +171,14 @@ export default function Login() {
       }
 
       authLogin(verified.user, profile);
+      setQrLoginStatus('QR imekubaliwa. Umeingia kikamilifu!');
       toast.success('QR imekubaliwa! Umeingia kwenye kifaa hiki.');
       navigate('/', { replace: true });
     } catch (error: any) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-      toast.error(error?.message || 'QR login imeshindwa. Jaribu tena.');
-      navigate('/login', { replace: true });
+      const message = error?.message || 'QR login imeshindwa. Jaribu tena.';
+      setQrLoginStatus('Imeshindikana: ' + message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -565,7 +571,7 @@ export default function Login() {
 
           {isLogin && (
             <div className="space-y-3">
-              <button type="button" onClick={() => { setQrScannerError(''); setQrScannerOpen(true); }}
+              <button type="button" onClick={() => { setQrScannerError(''); setQrLoginStatus(''); setQrScannerOpen(true); }}
                 disabled={loading || qrScannerOpen}
                 className="w-full py-3.5 rounded-2xl font-bold text-white flex items-center justify-center gap-3 transition-all active:scale-95 disabled:opacity-60"
                 style={{ background: 'linear-gradient(135deg,rgba(255,20,147,0.22),rgba(194,24,91,0.16))', border: '1px solid rgba(255,20,147,0.55)' }}>
@@ -585,6 +591,7 @@ export default function Login() {
                   {qrScannerError && <p role="alert" className="text-red-300 text-xs text-center">{qrScannerError}</p>}
                 </div>
               )}
+              {qrLoginStatus && <p role="status" aria-live="polite" className="text-xs text-center rounded-xl px-3 py-2" style={{ color: qrLoginStatus.startsWith('Imeshindikana') ? '#fda4af' : '#f9a8d4', background: 'rgba(255,20,147,0.10)' }}>{qrLoginStatus}</p>}
             </div>
           )}
 
