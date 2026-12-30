@@ -8,7 +8,6 @@ import BlueTick from '@/components/features/BlueTick';
 import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package, Monitor, Smartphone, Tablet, Shield, ShieldOff, Trash2, Clock, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { getDeviceDisplay } from '@/lib/deviceManager';
-import jsQR from 'jsqr';
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -160,6 +159,7 @@ export default function Settings() {
               if (!context) return [];
               context.drawImage(video, 0, 0, canvas.width, canvas.height);
               const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+              const { default: jsQR } = await import('jsqr');
               const code = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'attemptBoth' });
               return code ? [{ rawValue: code.data }] : [];
             },
@@ -227,6 +227,7 @@ export default function Settings() {
         if (!context) throw new Error('Canvas haipatikani');
         context.drawImage(bitmap, 0, 0);
         const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+        const { default: jsQR } = await import('jsqr');
         rawValue = jsQR(frame.data, frame.width, frame.height, { inversionAttempts: 'attemptBoth' })?.data || '';
       }
       if (rawValue) handleQRResult(String(rawValue));
