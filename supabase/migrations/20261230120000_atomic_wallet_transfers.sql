@@ -1,0 +1,141 @@
+-- Atomic transfers between a member's own wallet balances.
+-- This migration is intended for the OnSpace database only.
+create or replace function public.transfer_live_wallet(
+  p_amount numeric,
+  p_destination text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_profile public.user_profiles%rowtype;
+  v_main numeric(14,2);
+  v_live numeric(14,2);
+  v_gift numeric(14,2);
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_amount is null or p_amount <= 0 or p_amount > 999999999999.99
+     or p_amount <> round(p_amount, 2) then
+    raise exception 'Invalid transfer amount' using errcode = '22023';
+  end if;
+  if p_destination not in ('main', 'gift') then
+    raise exception 'Invalid destination wallet' using errcode = '22023';
+  end if;
+
+  select * into v_profile
+  from public.user_profiles
+  where id = v_user_id
+  for update;
+
+  if not found then
+    raise exception 'Wallet profile not found' using errcode = 'P0002';
+  end if;
+  if coalesce(v_profile.live_balance, 0) < p_amount then
+    raise exception 'Insufficient Live wallet balance' using errcode = '22003';
+  end if;
+
+  v_live := coalesce(v_profile.live_balance, 0) - p_amount;
+  v_main := coalesce(v_profile.balance, 0);
+  v_gift := coalesce(v_profile.gift_balance, 0);
+
+  if p_destination = 'main' then
+    v_main := v_main + p_amount;
+    update public.user_profiles
+      set live_balance = v_live, balance = v_main, updated_at = now()
+      where id = v_user_id;
+  else
+    v_gift := v_gift + p_amount;
+    update public.user_profiles
+      set live_balance = v_live, gift_balance = v_gift, updated_at = now()
+      where id = v_user_id;
+  end if;
+
+  insert into public.transactions (user_id, amount, type, status, description)
+  values (
+    v_user_id,
+    p_amount,
+    'gift_transfer',
+    'approved',
+    case when p_destination = 'main'
+      then 'Uhamisho: Live → Akaunti Kuu'
+      else 'Uhamisho: Live → Zawadi'
+    end
+  );
+
+  return jsonb_build_object(
+    'live_balance', v_live,
+    'balance', v_main,
+    'gift_balance', v_gift,
+    'destination', p_destination,
+    'amount', p_amount
+  );
+end;
+$$;
+
+create or replace function public.transfer_gift_wallet_to_main(
+  p_amount numeric
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_profile public.user_profiles%rowtype;
+  v_main numeric(14,2);
+  v_gift numeric(14,2);
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_amount is null or p_amount <= 0 or p_amount > 999999999999.99
+     or p_amount <> round(p_amount, 2) then
+    raise exception 'Invalid transfer amount' using errcode = '22023';
+  end if;
+
+  select * into v_profile
+  from public.user_profiles
+  where id = v_user_id
+  for update;
+
+  if not found then
+    raise exception 'Wallet profile not found' using errcode = 'P0002';
+  end if;
+  if coalesce(v_profile.gift_balance, 0) < p_amount then
+    raise exception 'Insufficient Gift wallet balance' using errcode = '22003';
+  end if;
+
+  v_gift := coalesce(v_profile.gift_balance, 0) - p_amount;
+  v_main := coalesce(v_profile.balance, 0) + p_amount;
+
+  update public.user_profiles
+    set gift_balance = v_gift, balance = v_main, updated_at = now()
+    where id = v_user_id;
+
+  insert into public.transactions (user_id, amount, type, status, description)
+  values (
+    v_user_id,
+    p_amount,
+    'gift_transfer',
+    'approved',
+    'Uhamisho: Zawadi → Akaunti Kuu'
+  );
+
+  return jsonb_build_object(
+    'gift_balance', v_gift,
+    'balance', v_main,
+    'amount', p_amount
+  );
+end;
+$$;
+
+revoke all on function public.transfer_live_wallet(numeric, text) from public, anon;
+revoke all on function public.transfer_gift_wallet_to_main(numeric) from public, anon;
+grant execute on function public.transfer_live_wallet(numeric, text) to authenticated;
+grant execute on function public.transfer_gift_wallet_to_main(numeric) to authenticated;
