@@ -484,13 +484,15 @@ function GiftHistoryTab({ userId }: { userId: string }) {
     const sentTagged = (sent || []).map((g: any) => ({ ...g, _dir: 'sent' }));
     const worldTagged = (worldTransactions || []).map((tx: any) => {
       const isSent = tx.type === 'gift_sent';
-      const personMatch = String(tx.description || '').match(isSent ? /\\|\\s*Kwa:\\s*([^|]+)/i : /\\|\\s*Kutoka:\\s*([^|]+)/i);
-      const giftMatch = String(tx.description || '').match(/Zawadi\\s+(.*?)\\s*\\|/i);
+      const personMatch = String(tx.description || '').match(isSent ? /\|\s*Kwa:\s*([^|]+)/i : /\|\s*Kutoka:\s*([^|]+)/i);
+      const giftMatch = String(tx.description || '').match(/Zawadi\s+(.*?)\s*\|/i);
+      const giftLabel = giftMatch?.[1]?.trim() || 'WORLD LIVE SEXY';
+      const emojiAndName = giftLabel.match(/^(\S+)\s*(.*)$/);
       const personName = personMatch?.[1]?.trim() || (isSent ? 'Admin' : 'Mwanachama');
       return {
         id: tx.id, _dir: isSent ? 'sent' : 'received',
-        coin_value: Number(tx.amount || 0), gift_type: giftMatch?.[1] || 'WORLD LIVE SEXY',
-        gift_emoji: String(giftMatch?.[1] || '🎁').match(/^\\S+/)?.[0] || '🎁',
+        coin_value: Number(tx.amount || 0), gift_type: emojiAndName?.[2] || giftLabel,
+        gift_emoji: emojiAndName?.[1] || '🎁',
         created_at: tx.created_at,
         sender: isSent ? null : { username: personName },
         host: isSent ? { username: personName } : null,
