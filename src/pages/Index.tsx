@@ -347,8 +347,7 @@ export default function Index() {
       for (let i = 0; i < 4; i++) {
         lc.push(livePostCovers[i] || liveOptCovers[i] || '');
       }
-      setLiveCovers(lc.filter(Boolean));
-      contentCacheRef.current.liveCovers = lc.filter(Boolean);
+      setLiveCovers(lc.filter(Boolean));      contentCacheRef.current.liveCovers = lc.filter(Boolean);
 
       // Services boxes: prefer thumbnail_url (from video), fallback to image_url
       const { data: svcs } = await supabase.from('services').select('image_url,thumbnail_url,video_url').eq('is_active', true).eq('type', 'admin_service').order('display_order').limit(4);
@@ -462,7 +461,7 @@ export default function Index() {
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 p-3 pt-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 p-3 pt-0">
           {[0, 1, 2, 3].map(i => {
             const box = sectionBoxes[i];
             // Admin box cover overrides category cover
@@ -512,7 +511,7 @@ export default function Index() {
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 p-3 pt-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 p-3 pt-0">
           {[0, 1, 2, 3].map(i => {
             const box = sectionBoxes[i];
             const post = sectionPosts[i];
@@ -578,7 +577,7 @@ export default function Index() {
             <button onClick={() => requireAuth(() => navigate('/live'))} className="ona-zaidi flex items-center gap-1">ONA ZAIDI <ChevronRight className="w-4 h-4" /></button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 p-3 pt-0">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 p-3 pt-0">
           {[0, 1, 2, 3].map(i => {
             const box = sectionBoxes[i];
             const post = livePosts[i];
@@ -635,7 +634,7 @@ export default function Index() {
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 p-3 pt-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 p-3 pt-0">
         {(serviceCovers.length > 0 ? serviceCovers : ['', '', '', '']).map((coverUrl, i) => (
           <div key={i} className="relative rounded-xl overflow-hidden cursor-pointer group" style={{ aspectRatio: '0.75', background: '#1a0a1a' }}
             onClick={() => navigate('/admin-services')}>
@@ -664,7 +663,7 @@ export default function Index() {
           ONA ZAIDI <ChevronRight className="w-4 h-4" />
         </button>
       </div>
-      <div className="grid grid-cols-2 gap-2 p-3 pt-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 p-3 pt-0">
         {[0, 1, 2, 3].map(i => {
           const coverUrl = tiksexyCovers[i];
           return (
@@ -697,8 +696,7 @@ export default function Index() {
         <div className="mx-3 mt-2 rounded-2xl p-4 flex items-center gap-3" style={{ background: 'rgba(255,20,147,0.1)', border: '1px solid rgba(255,20,147,0.3)' }}>
           <Bell className="w-8 h-8 text-primary flex-shrink-0" />
           <div className="flex-1"><p className="text-white font-bold text-sm">Ruhusu Arifa</p><p className="text-gray-400 text-xs">Pata arifa za ujumbe mpya na malipo hata nje ya app</p></div>
-          <button onClick={requestPushPermission} className="gradient-pink text-white text-xs font-bold px-3 py-2 rounded-xl flex-shrink-0">Ruhusu</button>
-          <button onClick={() => setShowNotifPrompt(false)} className="text-gray-500 text-xs">✕</button>
+          <button onClick={requestPushPermission} className="gradient-pink text-white text-xs font-bold px-3 py-2 rounded-xl flex-shrink-0">Ruhusu</button>          <button onClick={() => setShowNotifPrompt(false)} className="text-gray-500 text-xs">✕</button>
         </div>
       )}
 
@@ -714,7 +712,7 @@ export default function Index() {
         </div>
       )}
 
-      <div className="max-w-md mx-auto">
+      <div className="w-full max-w-6xl mx-auto px-1 sm:px-2 lg:px-4">
         {/* Profile Card */}
         <div className="mx-3 mt-2 mb-3 rounded-2xl p-4 flex items-center gap-4 cursor-pointer"
           style={{ background: 'rgba(26,8,26,0.9)', border: '1px solid rgba(255,20,147,0.4)' }}
