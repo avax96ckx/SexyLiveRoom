@@ -52,7 +52,7 @@ export default function Chat() {
       clearInterval(interval);
       clearInterval(onlineInterval);
       document.removeEventListener('visibilitychange', handleVisibility);
-      supabase.from('user_profiles').update({ is_online: false, last_seen: new Date().toISOString() }).eq('id', user.id);
+      // Do not force OFFLINE during route changes; the heartbeat expires naturally.
     };
   }, [user]);
 
