@@ -174,7 +174,8 @@ export default function EditProfile() {
   function generateDeviceQR() {
     if (!user) return;
     // Create a one-time auth token and store in DB
-    const authToken = Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2) + Date.now().toString(36);
+    const randomBytes = crypto.getRandomValues(new Uint8Array(32));
+    const authToken = Array.from(randomBytes, byte => byte.toString(16).padStart(2, '0')).join('');
     const expiry = Date.now() + 60000;
     // Store in DB
     supabase.from('device_auth_tokens').insert({
