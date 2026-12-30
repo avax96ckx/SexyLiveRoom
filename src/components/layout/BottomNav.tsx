@@ -93,7 +93,7 @@ export default function BottomNav() {
   useEffect(() => {
     if (!user) return;
     const fetchUnread = async () => {
-      const { count } = await supabase.from('messages').select('*', { count: 'exact', head: true }).eq('receiver_id', user.id).eq('read', false);
+      const { count } = await supabase.from('messages').select('*', { count: 'exact', head: true }).eq('receiver_id', user.id).eq('read', false).or('deleted_by_receiver.is.null,deleted_by_receiver.eq.false');
       setChatBadge(count || 0);
     };
     fetchUnread();
