@@ -2930,7 +2930,7 @@ export default function Admin() {
               <div>
                 <label className="text-gray-400 text-xs mb-1 block">🔑 Badilisha Password ya Login</label>
                 <div className="flex gap-2">
-                  <input type="text" placeholder="Password mpya (herufi 6+)" id={`password-input-${editMember.id}`} className="input-field flex-1" />
+                  <input type="password" placeholder="Password mpya (herufi 6+)" id={`password-input-${editMember.id}`} className="input-field flex-1" />
                   <button onClick={async () => { const inp = document.getElementById(`password-input-${editMember.id}`) as HTMLInputElement; const val = inp?.value?.trim(); if (!val || val.length < 6) { toast.error('Password lazima iwe herufi 6 au zaidi'); return; } try { const { data, error } = await supabase.functions.invoke('admin-reset-password', { body: { userId: editMember.id, password: val } }); if (error) { toast.error('Hitilafu: ' + error.message); } else if (data?.success) { toast.success(`✅ Password imebadilishwa!`); if (inp) inp.value = ''; } else { toast.error(data?.error || 'Hitilafu'); } } catch (e: any) { toast.error('Hitilafu: ' + (e?.message || 'Imeshindwa')); } }} className="btn-primary text-sm px-3 flex-shrink-0">Badilisha</button>
                 </div>
               </div>
