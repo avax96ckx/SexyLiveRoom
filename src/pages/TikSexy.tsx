@@ -373,7 +373,7 @@ function TikSexyInbox() {
   }
   async function fetchMembers() {
     if (!user) return;
-    const { data } = await supabase.from('user_profiles').select('*').neq('id', user.id).eq('account_status', 'active')
+    const { data } = await supabase.from('user_profiles').select('id,username,avatar_url,blue_tick,is_vip,is_business,is_admin,account_status').neq('id', user.id).eq('account_status', 'active')
       .order('is_admin', { ascending: false }).order('is_business', { ascending: false }).limit(200);
     setMembers((data || []) as UserProfile[]);
   }
