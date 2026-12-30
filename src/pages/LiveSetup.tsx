@@ -147,7 +147,7 @@ export default function LiveSetup() {
     try {
       streamRef.current?.getTracks().forEach(t => t.stop());
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode, width: { ideal: preset.width }, height: { ideal: preset.height }, aspectRatio: { ideal: 9 / 16 }, frameRate: { ideal: fps }, zoom: false as any },
+        video: { facingMode, width: { ideal: preset.width }, height: { ideal: preset.height }, aspectRatio: { ideal: 9 / 16 }, frameRate: { ideal: fps } },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000, channelCount: 1 },
       });
       streamRef.current = stream;
