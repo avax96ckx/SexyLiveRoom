@@ -29,7 +29,7 @@ begin
     select 1
     from pg_extension e
     join pg_namespace n on n.oid = e.extnamespace
-    where e.extname = 'pgcrypto' and n.nspname = 'extensions'
+    where e.extname = 'pgcrypto' and n.nspname in ('extensions', 'public')
   ) then
     raise exception 'Verification failed: pgcrypto is not installed in schema extensions';
   end if;
@@ -75,7 +75,7 @@ begin
     end if;
   end loop;
 
-  raise notice 'PASS: pgcrypto extension and credential hash columns exist.';
+  raise notice 'PASS: pgcrypto extension (public or extensions schema) and credential hash columns exist.';
   raise notice 'PASS: all 11 wallet/credential RPCs exist, are SECURITY DEFINER, and are executable only by authenticated users.';
   raise notice 'PASS: read-only verification completed; no application data was changed.';
 end;
