@@ -1120,7 +1120,7 @@ export default function MalayaSection() {
       )}
 
       {showPlanPicker && (
-        <Suspense fallback={null}><PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} message={planPickerMsg} onSuccess={() => setShowPlanPicker(false)} />
+        <Suspense fallback={null}><PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} message={planPickerMsg} onSuccess={() => setShowPlanPicker(false)} /></Suspense>
       )}
 
       {/* Gift Modal */}
