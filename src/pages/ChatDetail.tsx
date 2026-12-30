@@ -635,7 +635,10 @@ export default function ChatDetail() {
         .select('*, sender:sender_id(id,username,avatar_url,blue_tick)')
         .or(`and(sender_id.eq.${user.id},receiver_id.eq.${userId}),and(sender_id.eq.${userId},receiver_id.eq.${user.id})`)
         .order('created_at');
-      const msgs = (data || []) as Message[];
+      // A deleted message stays hidden only for the account that deleted it.
+      const msgs = ((data || []) as Message[]).filter((m: any) =>
+        m.sender_id === user.id ? !m.deleted_by_sender : !m.deleted_by_receiver
+      );
       if (lastCount > 0 && msgs.length > lastCount) {
         const newMsgs = msgs.slice(lastCount);
         const trulyNew = newMsgs.filter(m => m.sender_id !== user.id && !playedMsgIds.current.has(m.id));
