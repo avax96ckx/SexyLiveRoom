@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, normalizePhone, phoneToEmail, getAllPhoneEmails, deviceManagementRpc } from '@/lib/supabase';
@@ -10,6 +10,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { login: authLogin, user } = useAuth() as any;
+  const qrLoginStarted = useRef(false);
 
   const [mode, setMode] = useState<'login' | 'signup'>(
     params.get('mode') === 'signup' || params.get('bonus') === '1' ? 'signup' : 'login'
@@ -30,6 +31,81 @@ export default function Login() {
   useEffect(() => {
     if (user) navigate('/');
   }, [user, navigate]);
+
+  useEffect(() => {
+    if (qrLoginStarted.current) return;
+    const qrPayload = params.get('deviceQR');
+    if (!qrPayload) return;
+    qrLoginStarted.current = true;
+    void handleDeviceQRLogin(qrPayload);
+  }, [params]);
+
+  async function handleDeviceQRLogin(qrPayload: string) {
+    setLoading(true);
+    try {
+      let decoded: any;
+      try {
+        decoded = JSON.parse(atob(qrPayload));
+      } catch {
+        throw new Error('QR ya kifaa si sahihi. Tengeneza QR mpya.');
+      }
+      const userId = typeof decoded?.userId === 'string' ? decoded.userId : '';
+      const authToken = typeof decoded?.authToken === 'string' ? decoded.authToken : '';
+      const expiresAt = Number(decoded?.exp);
+      if (!userId || !/^[a-f0-9]{64}$/i.test(authToken) || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        throw new Error('QR ya kifaa imekwisha muda au si sahihi. Tengeneza mpya.');
+      }
+
+      const { data: qrResult, error: qrError } = await supabase.functions.invoke('qr-login', {
+        body: { token: authToken, userId },
+      });
+      if (qrError || !qrResult?.success || !qrResult?.email || !qrResult?.email_otp) {
+        throw new Error(qrResult?.error || qrError?.message || 'QR login haikukubaliwa. Tengeneza QR mpya.');
+      }
+
+      const { data: verified, error: verifyError } = await supabase.auth.verifyOtp({
+        email: qrResult.email,
+        token: qrResult.email_otp,
+        type: 'email',
+      });
+      if (verifyError || !verified?.user) {
+        throw new Error('Imeshindwa kuthibitisha QR. Jaribu kutengeneza QR mpya.');
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from('user_profiles').select('*').eq('id', verified.user.id).maybeSingle();
+      if (profileError || !profile) throw new Error('Wasifu wa akaunti haujapatikana.');
+      if (profile.is_blocked || profile.account_status === 'blocked') {
+        await supabase.auth.signOut({ scope: 'local' });
+        throw new Error('Akaunti hii imezuiwa. Wasiliana na admin.');
+      }
+
+      const device = getDeviceInfo(verified.user.id);
+      const { data: deviceAccess, error: deviceError } = await deviceManagementRpc('register_my_device', {
+        p_device_id: device.deviceId,
+        p_device_name: device.deviceName,
+        p_browser: device.browser,
+        p_os: device.os,
+        p_device_type: device.deviceType,
+      });
+      if (deviceError || deviceAccess?.allowed === false) {
+        await supabase.auth.signOut({ scope: 'local' });
+        throw new Error('Kifaa hiki hakiruhusiwi kuingia kwenye akaunti hii.');
+      }
+
+      authLogin(verified.user, profile);
+      toast.success('QR imekubaliwa! Umeingia kwenye kifaa hiki.');
+      navigate('/', { replace: true });
+    } catch (error: any) {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      toast.error(error?.message || 'QR login imeshindwa. Jaribu tena.');
+      navigate('/login', { replace: true });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+
 
   // ─── LOGIN ───────────────────────────────────────────────────────────────
   async function handleLogin() {
