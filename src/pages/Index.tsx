@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -7,12 +7,14 @@ import { supabase } from '@/lib/supabase';
 import { AppSettings, HomeBox, ContentPost } from '@/types';
 import TopBar from '@/components/layout/TopBar';
 import BottomNav from '@/components/layout/BottomNav';
-import AuthModal from '@/components/features/AuthModal';
-import BlueTick from '@/components/features/BlueTick';
-import AdSlot from '@/components/features/AdSlot';
-import StripchatLiveSection from '@/components/features/StripchatLiveSection';
 import { ChevronRight, Plus, Copy, Gift, Download, MessageCircle, Crown, Share2, Search, X, Play, Bell, ArrowDownCircle, Upload, UserRound, Video, Radio, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+
+const AuthModal = lazy(() => import('@/components/features/AuthModal'));
+const BlueTick = lazy(() => import('@/components/features/BlueTick'));
+const AdSlot = lazy(() => import('@/components/features/AdSlot'));
+const StripchatLiveSection = lazy(() => import('@/components/features/StripchatLiveSection'));
+
 
 // TikSexy icon (same as BottomNav)
 const TikSexyIcon = () => (
@@ -690,7 +692,9 @@ export default function Index() {
   return (
     <div className="page-container home-theme-page" data-home-theme={activeHomeTheme}>
       <TopBar />
-      {(settings.feature_mode_home || 'ads') === 'ads' && <AdSlot placement="home" />}
+      {(settings.feature_mode_home || 'ads') === 'ads' && (
+        <Suspense fallback={null}><AdSlot placement="home" /></Suspense>
+      )}
 
       {showNotifPrompt && (
         <div className="mx-3 mt-2 rounded-2xl p-4 flex items-center gap-3" style={{ background: 'rgba(255,20,147,0.1)', border: '1px solid rgba(255,20,147,0.3)' }}>
@@ -727,7 +731,7 @@ export default function Index() {
           <div className="flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-white font-black text-xl">{profile?.username || (user ? 'Member' : 'Wageni')}</span>
-              {profile?.blue_tick && <BlueTick tickId={profile.blue_tick} size={18} />}
+              {profile?.blue_tick && <Suspense fallback={null}><BlueTick tickId={profile.blue_tick} size={18} /></Suspense>}
             </div>
             {profile?.is_business && <span className="text-xs text-yellow-400 font-semibold">💼 Business Account</span>}
             {!user && <p className="text-gray-400 text-sm">Bonyeza kuingia</p>}
@@ -790,7 +794,7 @@ export default function Index() {
           renderTikSexySection()}
 
         {/* Dedicated Stripchat-only card directly below TikSexy on Home. */}
-        <StripchatLiveSection homeCard />
+        <Suspense fallback={null}><StripchatLiveSection homeCard /></Suspense>
 
         {/* Referral Card */}
         {user && profile && (
@@ -939,7 +943,11 @@ export default function Index() {
         </div>
       )}
       <BottomNav />
-      {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
+      {showAuthModal && (
+        <Suspense fallback={null}>
+          <AuthModal onClose={() => setShowAuthModal(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
