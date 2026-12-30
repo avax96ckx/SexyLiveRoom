@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261230120000_atomic_wallet_transfers.sql'
+      - 'supabase/migrations/20261230143000_secure_credential_hashes.sql'
       - '.github/workflows/supabase-migrations.yml'
 
 permissions:
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   apply-onspace-migrations:
-    name: Apply atomic wallet migration to OnSpace
+    name: Apply ordered database migrations to OnSpace
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -35,12 +36,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
-      - name: Apply atomic wallet migration to OnSpace
+      - name: Apply ordered migrations to OnSpace
         env:
           ONSPACE_DATABASE_URL: ${{ secrets.ONSPACE_DATABASE_URL }}
         run: |
           set -euo pipefail
-          migration_file="supabase/migrations/20261230120000_atomic_wallet_transfers.sql"
-          test -f "$migration_file"
-          echo "Applying $migration_file to the configured OnSpace database"
-          psql "$ONSPACE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
+          for migration_file in \
+            supabase/migrations/20261230120000_atomic_wallet_transfers.sql \
+            supabase/migrations/20261230143000_secure_credential_hashes.sql
+          do
+            test -f "$migration_file"
+            echo "Applying $migration_file to the configured OnSpace database"
+            psql "$ONSPACE_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
+          done
