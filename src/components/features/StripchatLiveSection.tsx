@@ -170,18 +170,37 @@ export default function StripchatLiveSection({ homeCard = false }: { homeCard?: 
     startOrResumeWatch(username);
     const url = new URL(window.location.href);
     url.searchParams.set('worldLive', username);
-    window.history.replaceState({}, '', url.toString());
+    // Keep a dedicated history entry so browser/Android Back closes the player first.
+    window.history.pushState({ ...(window.history.state || {}), slrWorldLiveOverlay: true }, '', url.toString());
   }, [startOrResumeWatch]);
 
-  const closePlayer = useCallback(() => {
+  const clearPlayerState = useCallback(() => {
     setSelected('');
     setWatchStartedAt(0);
     setWatchLocked(false);
     setShowVipPicker(false);
     const url = new URL(window.location.href);
     url.searchParams.delete('worldLive');
-    window.history.replaceState({}, '', url.toString());
+    window.history.replaceState(window.history.state || {}, '', url.toString());
   }, []);
+
+  const closePlayer = useCallback(() => {
+    if ((window.history.state as any)?.slrWorldLiveOverlay) {
+      window.history.back();
+      return;
+    }
+    clearPlayerState();
+  }, [clearPlayerState]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const handlePlayerBack = () => {
+      if ((window.history.state as any)?.slrWorldLiveOverlay) return;
+      clearPlayerState();
+    };
+    window.addEventListener('popstate', handlePlayerBack);
+    return () => window.removeEventListener('popstate', handlePlayerBack);
+  }, [selected, clearPlayerState]);
 
   const activeIndex = filtered.findIndex(model => model.username === selected);
   const active = activeIndex >= 0 ? filtered[activeIndex] : undefined;
