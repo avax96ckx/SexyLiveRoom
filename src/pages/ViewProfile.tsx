@@ -761,7 +761,7 @@ export default function ViewProfile() {
   }, [id, user, profile]);
 
   async function fetchProfile() {
-    const { data } = await supabase.from('user_profiles').select('*').eq('id', id).single();
+    const { data } = await supabase.from('user_profiles').select('id,username,whatsapp,phone,phone_visible,cover_url,avatar_url,blue_tick,is_vip,is_business,is_admin').eq('id', id).single();
     setProfile(data as UserProfile);
     setLoading(false);
   }
