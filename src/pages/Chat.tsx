@@ -67,6 +67,8 @@ export default function Chat() {
 
     const threadMap = new Map<string, ChatThread>();
     msgs.forEach(msg => {
+      // Respect per-user chat deletion: hide only messages this account deleted.
+      if (msg.sender_id === user.id ? msg.deleted_by_sender : msg.deleted_by_receiver) return;
       const other = msg.sender_id === user.id ? msg.receiver : msg.sender;
       if (!other || !other.id) return;
       if (!threadMap.has(other.id)) {
