@@ -41,7 +41,6 @@ export default function Settings() {
     if (!isBusiness || !showUploadView || !user) return;
     supabase.from('upload_sessions').select('*').eq('user_id', user.id).in('status', ['completed', 'failed']).order('completed_at', { ascending: false }).limit(30).then(({ data }) => {
       setMyCompletedUploads(data || []);
-      setCompletedUploadsStore(data || []);
     });
   }, [showUploadView, user, isBusiness]);
 
