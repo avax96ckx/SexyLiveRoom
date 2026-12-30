@@ -22,6 +22,17 @@ import { toast } from 'sonner';
 // ─── Constants ────────────────────────────────────────────────────────────────
 const POLL_MS = 4000;
 const DELETED_KEY = 'slr_del_notifs_v4';
+const readKey = (userId: string) => `slr_read_notifs_${userId}`;
+function getRead(userId: string): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(readKey(userId)) || '[]')); }
+  catch { return new Set(); }
+}
+function addRead(userId: string, id: string) {
+  try {
+    const s = getRead(userId); s.add(id);
+    localStorage.setItem(readKey(userId), JSON.stringify([...s].slice(-3000)));
+  } catch {}
+}
 // Session-scoped set — resets on page reload (allows re-notification after refresh)
 const SESSION_SHOWN = new Set<string>();
 
@@ -194,7 +205,11 @@ export default function Notifications() {
     }
 
     const deleted = getDeleted();
-    let list = filterByRole(data || []).filter(n => !deleted.has(n.id) && !localDel.current.has(n.id));
+    const readIds = getRead(user.id);
+    const lastReadAt = Number(localStorage.getItem(`slr_notif_last_read_${user.id}`) || 0);
+    let list = filterByRole(data || [])
+      .filter(n => !deleted.has(n.id) && !localDel.current.has(n.id))
+      .map(n => ({ ...n, read: !!n.read || readIds.has(n.id) || (n.user_id == null && new Date(n.created_at).getTime() <= lastReadAt) }));
 
     if (isFirstFetch.current) {
       isFirstFetch.current = false;
@@ -244,32 +259,38 @@ export default function Notifications() {
       });
     }
 
+    // Read state for broadcast rows is per-account and stays in this browser.
+    // Only update rows owned by the signed-in account in the shared database.
+    const markAllReadOnOpen = async () => {
+      const now = Date.now();
+      try {
+        localStorage.setItem(`slr_notif_last_read_${user.id}`, now.toString());
+        localStorage.setItem('slr_notif_last_read', now.toString());
+      } catch {}
+      await supabase.from('notifications').update({ read: true })
+        .eq('user_id', user.id).eq('read', false);
+    };
+    markAllReadOnOpen();
     fetchNotifs();
     const interval = setInterval(() => fetchNotifs(), POLL_MS);
-
-    // Mark ALL unread as read immediately when page opens (fixes persistent badge bug)
-    // Set a long-lived timestamp so BottomNav knows to keep badge at 0
-    const markAllRead = async () => {
-      await supabase.from('notifications')
-        .update({ read: true })
-        .or(`user_id.eq.${user.id},user_id.is.null`)
-        .eq('read', false);
-      try { localStorage.setItem('slr_notif_last_read', Date.now().toString()); } catch {}
-    };
-    markAllRead();
 
     return () => clearInterval(interval);
   }, [user, fetchNotifs, navigate, updatePerm]);
 
   async function markRead(id: string) {
-    await supabase.from('notifications').update({ read: true }).eq('id', id);
+    const target = notifications.find(n => n.id === id);
+    if (!target) return;
+    if (target.user_id == null) addRead(user.id, id);
+    else await supabase.from('notifications').update({ read: true }).eq('id', id).eq('user_id', user.id);
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
   }
 
   async function markAllRead() {
     const ids = notifications.filter(n => !n.read).map(n => n.id);
     if (!ids.length) { toast.info('Zote zimeshasomwa'); return; }
-    await supabase.from('notifications').update({ read: true }).in('id', ids);
+    const ownIds = notifications.filter(n => ids.includes(n.id) && n.user_id === user.id).map(n => n.id);
+    notifications.filter(n => ids.includes(n.id) && n.user_id == null).forEach(n => addRead(user.id, n.id));
+    if (ownIds.length) await supabase.from('notifications').update({ read: true }).eq('user_id', user.id).in('id', ownIds);
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
     toast.success(`✅ ${ids.length} arifa zimesomwa!`);
   }
@@ -278,7 +299,10 @@ export default function Notifications() {
     e?.stopPropagation();
     addDeleted(id); localDel.current.add(id);
     setNotifications(prev => prev.filter(n => n.id !== id));
-    await supabase.from('notifications').delete().eq('id', id).catch(() => {});
+    const target = notifications.find(n => n.id === id);
+    if (target && target.user_id === user.id) {
+      await supabase.from('notifications').delete().eq('id', id).eq('user_id', user.id).catch(() => {});
+    }
   }
 
   async function clearAll() {
@@ -286,7 +310,8 @@ export default function Notifications() {
     const ids = notifications.map(n => n.id);
     ids.forEach(id => { addDeleted(id); localDel.current.add(id); });
     setNotifications([]);
-    await supabase.from('notifications').delete().in('id', ids).catch(() => {});
+    const ownIds = notifications.filter(n => ids.includes(n.id) && n.user_id === user.id).map(n => n.id);
+    if (ownIds.length) await supabase.from('notifications').delete().eq('user_id', user.id).in('id', ownIds).catch(() => {});
     toast.success('🗑️ Arifa zote zimefutwa!');
   }
 
