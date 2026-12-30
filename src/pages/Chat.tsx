@@ -96,7 +96,7 @@ export default function Chat() {
     // Show ALL members to everyone - restriction is only on opening chat
     const { data } = await supabase
       .from('user_profiles')
-      .select('*')
+      .select('id,username,avatar_url,blue_tick,is_vip,is_business,is_admin,account_status')
       .neq('id', user?.id || '')
       .eq('account_status', 'active')
       .order('is_admin', { ascending: false })
