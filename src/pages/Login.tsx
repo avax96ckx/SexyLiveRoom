@@ -65,7 +65,7 @@ export default function Login() {
           if (result?.data) {
             try {
               let payload = result.data;
-              if (/^https?:\\/\\//i.test(payload)) {
+              if (/^https?:\/\//i.test(payload)) {
                 const scannedUrl = new URL(payload);
                 payload = scannedUrl.searchParams.get('deviceQR') || '';
               }
