@@ -33,8 +33,7 @@ jobs:
           npm audit --json > npm-audit.json || true
           node -e 'const a=require("./npm-audit.json"); const v=a.vulnerabilities||{}; console.log("npm audit totals:", JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,item] of Object.entries(v)) console.log(JSON.stringify({name,severity:item.severity,via:item.via?.map(x=>typeof x==="string"?x:x.title),range:item.range,fixAvailable:item.fixAvailable}));'
 
-      - name: TypeScript diagnostics (non-blocking)
-        continue-on-error: true
+      - name: TypeScript type check
         run: npx tsc -p tsconfig.app.json --noEmit
 
       - name: Build production bundle
