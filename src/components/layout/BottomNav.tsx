@@ -137,8 +137,11 @@ export default function BottomNav() {
       if (window.location.pathname === '/notifications') { setNotifBadge(0); return; }
       const lastRead = parseInt(localStorage.getItem('slr_notif_last_read') || '0');
       if (lastRead > Date.now() - 10000) { setNotifBadge(0); return; }
-      const { count } = await supabase.from('notifications').select('*', { count: 'exact', head: true }).or(`user_id.eq.${user.id},user_id.is.null`).eq('read', false);
-      setNotifBadge(count || 0);
+      const { data } = await supabase.from('notifications').select('id,user_id,created_at').or(`user_id.eq.${user.id},user_id.is.null`).eq('read', false);
+      const localRead = (() => { try { return new Set<string>(JSON.parse(localStorage.getItem(`slr_read_notifs_${user.id}`) || '[]')); } catch { return new Set<string>(); } })();
+      const lastReadAt = Number(localStorage.getItem(`slr_notif_last_read_${user.id}`) || 0);
+      const unread = (data || []).filter((n: any) => !localRead.has(n.id) && !(n.user_id == null && new Date(n.created_at).getTime() <= lastReadAt));
+      setNotifBadge(unread.length);
     };
     fetchNotifs();
     const interval = setInterval(fetchNotifs, 5000);
@@ -159,18 +162,21 @@ export default function BottomNav() {
     const checkNewNotifs = async () => {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       const { data } = await supabase.from('notifications')
-        .select('id,title,message,type,link,read,created_at')
+        .select('id,title,message,type,link,read,created_at,user_id')
         .or(`user_id.eq.${user.id},user_id.is.null`)
         .eq('read', false)
         .order('created_at', { ascending: false })
         .limit(20);
       if (!data) return;
+      const localRead = (() => { try { return new Set<string>(JSON.parse(localStorage.getItem(`slr_read_notifs_${user.id}`) || '[]')); } catch { return new Set<string>(); } })();
+      const lastReadAt = Number(localStorage.getItem(`slr_notif_last_read_${user.id}`) || 0);
+      const visibleUnread = data.filter((n: any) => !localRead.has(n.id) && !(n.user_id == null && new Date(n.created_at).getTime() <= lastReadAt));
       if (!globalNotifInit.current) {
         data.forEach(n => globalSeenNotifIds.current.add(n.id));
         globalNotifInit.current = true;
         return;
       }
-      for (const n of data) {
+      for (const n of visibleUnread) {
         if (!globalSeenNotifIds.current.has(n.id)) {
           globalSeenNotifIds.current.add(n.id);
           const link = n.link || ROUTES_MAP[n.type] || '/notifications';
@@ -212,10 +218,12 @@ export default function BottomNav() {
       setProfileBadge(0);
       setNotifBadge(0);
       try { localStorage.setItem('slr_last_follower_check', Date.now().toString()); } catch {}
-      try { localStorage.setItem('slr_notif_last_read', Date.now().toString()); } catch {}
-      if (user) {
-        supabase.from('notifications').update({ read: true }).or(`user_id.eq.${user.id},user_id.is.null`).eq('read', false).then(() => {});
-      }
+      try {
+        const now = Date.now().toString();
+        localStorage.setItem('slr_notif_last_read', now);
+        if (user) localStorage.setItem(`slr_notif_last_read_${user.id}`, now);
+      } catch {}
+      if (user) supabase.from('notifications').update({ read: true }).eq('user_id', user.id).eq('read', false).then(() => {});
     }
   }, [path, user]);
 
