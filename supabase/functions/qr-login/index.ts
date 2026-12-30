@@ -17,9 +17,8 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => null);
     const token = typeof body?.token === 'string' ? body.token : '';
-    const userId = typeof body?.userId === 'string' ? body.userId : '';
-    if (!/^[a-f0-9]{64}$/i.test(token) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
-      return new Response(JSON.stringify({ error: 'Missing token or userId' }), {
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+      return new Response(JSON.stringify({ error: 'QR session token si sahihi.' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
@@ -34,38 +33,14 @@ Deno.serve(async (req) => {
     }
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey);
 
-    // Only accept tokens that are still valid at the exact time of use.
-    const now = new Date().toISOString();
-    const { data: tokenRow, error: tokenErr } = await supabaseAdmin
-      .from('device_auth_tokens')
-      .select('id')
-      .eq('user_id', userId)
-      .eq('token', token)
-      .eq('used', false)
-      .gt('expires_at', now)
-      .maybeSingle();
-
-    if (tokenErr || !tokenRow) {
-      console.error('QR token lookup failed:', tokenErr?.message || 'not found');
-      return new Response(JSON.stringify({ error: 'QR Code imekwisha muda au si sahihi. Tengeneza mpya kwenye Vifaa Vyangu.' }), {
-        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
-    }
-
-    // Atomic claim: only one concurrent request can change unused -> used.
-    const { data: claimedToken, error: claimErr } = await supabaseAdmin
-      .from('device_auth_tokens')
-      .update({ used: true })
-      .eq('id', tokenRow.id)
-      .eq('user_id', userId)
-      .eq('used', false)
-      .gt('expires_at', new Date().toISOString())
-      .select('id')
-      .maybeSingle();
-
-    if (claimErr || !claimedToken) {
-      console.error('QR token claim failed:', claimErr?.message || 'already used or expired');
-      return new Response(JSON.stringify({ error: 'QR Code tayari imetumika au imekwisha muda. Tengeneza mpya.' }), {
+    // Consume the authenticated QR session atomically. The RPC returns null
+    // for expired, pending, unknown, or already-consumed sessions.
+    const { data: userId, error: consumeErr } = await supabaseAdmin.rpc('consume_qr_login_session', {
+      p_session_token: token,
+    });
+    if (consumeErr || !userId) {
+      console.error('QR session consume failed:', consumeErr?.message || 'not approved, expired, or already consumed');
+      return new Response(JSON.stringify({ error: 'QR bado haijaidhinishwa, imeisha muda, au tayari imetumika. Scan QR mpya.' }), {
         status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
@@ -73,7 +48,7 @@ Deno.serve(async (req) => {
     // Get user profile to find their email
     const { data: prof, error: profErr } = await supabaseAdmin
       .from('user_profiles')
-      .select('id, email')
+      .select('id, email, is_blocked, account_status')
       .eq('id', userId)
       .single();
 
@@ -81,6 +56,12 @@ Deno.serve(async (req) => {
       console.error('Profile lookup error:', profErr);
       return new Response(JSON.stringify({ error: 'Akaunti haijapatikana. Jaribu kuingia kawaida.' }), {
         status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (prof.is_blocked || prof.account_status === 'blocked') {
+      return new Response(JSON.stringify({ error: 'Akaunti hii imezuiwa. Wasiliana na admin.' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
