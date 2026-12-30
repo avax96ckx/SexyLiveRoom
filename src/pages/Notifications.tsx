@@ -21,7 +21,7 @@ import { toast } from 'sonner';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const POLL_MS = 4000;
-const DELETED_KEY = 'slr_del_notifs_v4';
+const deletedKey = (userId: string) => `slr_del_notifs_v4_${userId}`;
 const readKey = (userId: string) => `slr_read_notifs_${userId}`;
 function getRead(userId: string): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(readKey(userId)) || '[]')); }
@@ -75,14 +75,14 @@ const COLORS: Record<string, string> = {
 };
 
 // ─── localStorage helpers ─────────────────────────────────────────────────────
-function getDeleted(): Set<string> {
-  try { return new Set(JSON.parse(localStorage.getItem(DELETED_KEY) || '[]')); }
+function getDeleted(userId: string): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(deletedKey(userId)) || '[]')); }
   catch { return new Set(); }
 }
-function addDeleted(id: string) {
+function addDeleted(id: string, userId: string) {
   try {
     const s = getDeleted(); s.add(id);
-    localStorage.setItem(DELETED_KEY, JSON.stringify([...s].slice(-3000)));
+    localStorage.setItem(deletedKey(userId), JSON.stringify([...s].slice(-3000)));
   } catch {}
 }
 
@@ -204,7 +204,7 @@ export default function Notifications() {
       return;
     }
 
-    const deleted = getDeleted();
+    const deleted = getDeleted(user.id);
     const readIds = getRead(user.id);
     const lastReadAt = Number(localStorage.getItem(`slr_notif_last_read_${user.id}`) || 0);
     let list = filterByRole(data || [])
@@ -297,7 +297,7 @@ export default function Notifications() {
 
   async function deleteNotif(id: string, e?: React.MouseEvent) {
     e?.stopPropagation();
-    addDeleted(id); localDel.current.add(id);
+    addDeleted(id, user.id); localDel.current.add(id);
     setNotifications(prev => prev.filter(n => n.id !== id));
     const target = notifications.find(n => n.id === id);
     if (target && target.user_id === user.id) {
