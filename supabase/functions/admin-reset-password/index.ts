@@ -34,27 +34,33 @@ Deno.serve(async (req) => {
       }
     );
 
-    // Verify caller is admin
-    const authHeader = req.headers.get('Authorization');
-    const token = authHeader?.replace('Bearer ', '');
-    if (token) {
-      try {
-        const { data: callerData } = await supabaseAdmin.auth.getUser(token);
-        if (callerData?.user) {
-          const { data: callerProfile } = await supabaseAdmin
-            .from('user_profiles')
-            .select('is_admin')
-            .eq('id', callerData.user.id)
-            .single();
-          if (callerProfile && !callerProfile.is_admin) {
-            return new Response(JSON.stringify({ error: 'Huna ruhusa ya kubadilisha password' }), {
-              status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-            });
-          }
-        }
-      } catch (e) {
-        console.log('Caller verify skipped:', e);
-      }
+    // Fail closed: password reset must only be callable by an authenticated,
+    // persisted administrator. Never continue when token/profile verification fails.
+    const authHeader = req.headers.get('Authorization') || '';
+    const tokenMatch = authHeader.match(/^Bearer\\s+(.+)$/i);
+    if (!tokenMatch?.[1]) {
+      return new Response(JSON.stringify({ error: 'Unathibitishwa. Ingia kama Admin.' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    const { data: callerData, error: callerAuthError } = await supabaseAdmin.auth.getUser(tokenMatch[1]);
+    if (callerAuthError || !callerData?.user) {
+      return new Response(JSON.stringify({ error: 'Session si halali. Ingia tena.' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    const { data: callerProfile, error: callerProfileError } = await supabaseAdmin
+      .from('user_profiles')
+      .select('is_admin')
+      .eq('id', callerData.user.id)
+      .maybeSingle();
+
+    if (callerProfileError || callerProfile?.is_admin !== true) {
+      return new Response(JSON.stringify({ error: 'Huna ruhusa ya kubadilisha password.' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
     }
 
     console.log('Updating password for userId:', userId);
