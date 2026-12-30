@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { ArrowLeft, MessageCircle, Gift, Crown, Share2, Play, TrendingUp, Download } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Area, AreaChart } from 'recharts';
 import BlueTick from '@/components/features/BlueTick';
 import { toast } from 'sonner';
 import { triggerDownload } from '@/pages/Downloads';
@@ -56,20 +55,7 @@ function formatBucketLabel(startMs: number, endMs: number): string {
   return `${m}m`;
 }
 
-function CustomTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="rounded-xl px-3 py-2 text-xs border"
-      style={{ background: 'rgba(10,3,15,0.95)', border: '1px solid rgba(255,20,147,0.3)' }}>
-      <p className="text-gray-400 mb-1">{label}</p>
-      {payload.map((p: any) => (
-        <p key={p.name} style={{ color: p.color }} className="font-bold">
-          {p.name === 'comments' ? '💬' : p.name === 'gifts' ? '🎁' : '👁'} {p.value}
-        </p>
-      ))}
-    </div>
-  );
-}
+const LiveReplayCharts = lazy(() => import('@/components/features/LiveReplayCharts'));
 
 export default function LiveReplay() {
   const { id } = useParams<{ id: string }>();
@@ -406,94 +392,16 @@ export default function LiveReplay() {
         )}
 
         {activeTab === 'chart' && (
-          <div className="p-4 space-y-4">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-primary" />
-              <p className="text-white font-bold">Mwelekeo wa Live</p>
-            </div>
-            <div className="flex gap-2">
-              {(['comments', 'gifts', 'viewers'] as const).map(m => (
-                <button key={m} onClick={() => setChartMetric(m)}
-                  className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all border ${
-                    chartMetric === m ? 'text-white border-transparent' : 'border-white/10 text-gray-500'
-                  }`}
-                  style={chartMetric === m ? { background: metricColors[m] + '33', borderColor: metricColors[m] + '66', color: metricColors[m] } : {}}>
-                  {m === 'comments' ? '💬 Maoni' : m === 'gifts' ? '🎁 Zawadi' : '👁 Viewers'}
-                </button>
-              ))}
-            </div>
-            {engagementData.length > 0 ? (
-              <div className="bg-[#1a0a1a] rounded-2xl p-4 border border-white/5">
-                <p className="text-gray-500 text-xs mb-4">
-                  {metricLabels[chartMetric]} wakati wa live · kila sehemu ≈ {Math.floor((session.ended_at ? (new Date(session.ended_at).getTime() - new Date(session.started_at).getTime()) : 0) / 10 / 60000)}m
-                </p>
-                <ResponsiveContainer width="100%" height={200}>
-                  <AreaChart data={engagementData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={metricColors[chartMetric]} stopOpacity={0.3} />
-                        <stop offset="95%" stopColor={metricColors[chartMetric]} stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="label" tick={{ fill: '#6b7280', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: '#6b7280', fontSize: 10 }} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Area type="monotone" dataKey={chartMetric} stroke={metricColors[chartMetric]} strokeWidth={2.5}
-                      fill="url(#areaGrad)"
-                      dot={{ fill: metricColors[chartMetric], r: 3, strokeWidth: 0 }}
-                      activeDot={{ r: 5, strokeWidth: 0 }} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            ) : (
-              <div className="bg-[#1a0a1a] rounded-2xl p-8 border border-white/5 text-center">
-                <TrendingUp className="w-12 h-12 text-gray-700 mx-auto mb-3" />
-                <p className="text-gray-500 text-sm">Hakuna data ya kutosha kwa chart</p>
-              </div>
-            )}
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { label: 'Peak Maoni/min', value: engagementData.length ? Math.max(...engagementData.map(d => d.comments)) : 0, emoji: '💬', color: metricColors.comments },
-                { label: 'Peak Zawadi/min', value: engagementData.length ? Math.max(...engagementData.map(d => d.gifts)) : 0, emoji: '🎁', color: metricColors.gifts },
-                { label: 'Peak Viewers', value: session.peak_viewers || 0, emoji: '👁', color: metricColors.viewers },
-              ].map(stat => (
-                <div key={stat.label} className="bg-[#1a0a1a] rounded-xl p-3 border border-white/5 text-center">
-                  <span className="text-lg">{stat.emoji}</span>
-                  <p className="font-black text-lg mt-1" style={{ color: stat.color }}>{formatCoins(stat.value)}</p>
-                  <p className="text-gray-600 text-[9px]">{stat.label}</p>
-                </div>
-              ))}
-            </div>
-            {engagementData.length > 0 && (
-              <div className="bg-[#1a0a1a] rounded-2xl p-4 border border-white/5">
-                <p className="text-gray-500 text-xs mb-4">Kulinganisha vipimo vyote</p>
-                <ResponsiveContainer width="100%" height={160}>
-                  <LineChart data={engagementData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                    <XAxis dataKey="label" tick={{ fill: '#6b7280', fontSize: 9 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: '#6b7280', fontSize: 9 }} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Line type="monotone" dataKey="comments" stroke={metricColors.comments} strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="gifts" stroke={metricColors.gifts} strokeWidth={2} dot={false} />
-                    <Line type="monotone" dataKey="viewers" stroke={metricColors.viewers} strokeWidth={1.5} dot={false} strokeDasharray="4 2" />
-                  </LineChart>
-                </ResponsiveContainer>
-                <div className="flex justify-center gap-4 mt-2">
-                  {[
-                    { color: metricColors.comments, label: 'Maoni' },
-                    { color: metricColors.gifts, label: 'Zawadi' },
-                    { color: metricColors.viewers, label: 'Viewers' },
-                  ].map(item => (
-                    <div key={item.label} className="flex items-center gap-1">
-                      <div className="w-3 h-0.5 rounded-full" style={{ background: item.color }} />
-                      <span className="text-gray-500 text-[9px]">{item.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <Suspense fallback={<div className="p-8 text-center text-gray-400">Inapakia chati...</div>}>
+            <LiveReplayCharts
+              data={engagementData}
+              metric={chartMetric}
+              onMetricChange={setChartMetric}
+              durationMinutes={Math.floor((session.ended_at ? (new Date(session.ended_at).getTime() - new Date(session.started_at).getTime()) : 0) / 10 / 60000)}
+              peakViewers={session.peak_viewers || 0}
+              formatCoins={formatCoins}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'comments' && (
