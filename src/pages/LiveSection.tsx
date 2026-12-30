@@ -653,7 +653,7 @@ export default function LiveSection() {
 
       {showPlanPicker && (
         <Suspense fallback={null}><PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings}
-          onSuccess={() => setShowPlanPicker(false)} />
+          onSuccess={() => setShowPlanPicker(false)} /></Suspense>
       )}
 
       {/* Gift Choice Modal for Live */}
