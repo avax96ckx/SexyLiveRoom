@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -6,7 +6,7 @@ import { UserProfile } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
 import { ArrowLeft, MessageCircle, Phone, Share2, Video, X, Mic, MicOff, VideoOff, PhoneOff, Volume2, VolumeX, FlipHorizontal, Gift, QrCode, Copy } from 'lucide-react';
 import { toast } from 'sonner';
-import { PlanPickerModal } from '@/pages/Services';
+const PlanPickerModal = lazy(() => import('@/pages/Services').then(module => ({ default: module.PlanPickerModal })));
 
 const ICE_SERVERS = {
   iceServers: [
@@ -1186,7 +1186,9 @@ export default function ViewProfile() {
       )}
 
       {showPlanPicker && (
-        <PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} onSuccess={() => setShowPlanPicker(false)} />
+        <Suspense fallback={null}>
+          <PlanPickerModal onClose={() => setShowPlanPicker(false)} settings={settings} onSuccess={() => setShowPlanPicker(false)} />
+        </Suspense>
       )}
 
       {/* Gift Modal for ViewProfile */}
