@@ -115,7 +115,7 @@ export default function StorageSettingsPanel() {
     refresh().catch(error => {
       console.warn('[StorageSettings] settings refresh failed:', error);
     });
-    supabase.from('video_categories').select('id,name').order('display_order')
+    void Promise.resolve(supabase.from('video_categories').select('id,name').order('display_order'))
       .then(({ data, error }) => {
         if (error) throw error;
         const rows = (data || []) as VideoCategoryOption[];
