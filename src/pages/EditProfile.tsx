@@ -482,9 +482,9 @@ export default function EditProfile() {
         </div>
       </div>
 
-      <div className="max-w-md mx-auto">
+      <div className="w-full max-w-3xl mx-auto px-0 sm:px-3 lg:px-4">
         {/* Cover Photo */}
-        <div className="relative h-40 bg-[#1a0a1a] cursor-pointer group" onClick={() => coverRef.current?.click()}>
+        <div className="relative h-40 sm:h-52 lg:h-60 bg-[#1a0a1a] cursor-pointer group" onClick={() => coverRef.current?.click()}>
           {coverUrl ? <img src={coverUrl} alt="Cover" className="w-full h-full object-cover" /> :
             <div className="w-full h-full flex items-center justify-center gradient-card"><Camera className="w-10 h-10 text-gray-500" /></div>}
           <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -537,7 +537,7 @@ export default function EditProfile() {
         </div>
         {uploadingAvatar && <div className="mx-4 mb-2"><UploadProgress progress={avatarPct} fileSize={avatarSize} fileName="Profile Photo" /></div>}
 
-        <div className="px-4 space-y-4">
+        <div className="px-4 sm:px-5 lg:px-6 space-y-4">
           {/* 1. Jina */}
           <div>
             <label className="text-gray-400 text-sm font-semibold mb-2 block">Jina</label>
