@@ -904,7 +904,7 @@ export default function ChatDetail() {
                   {otherUser?.avatar_url ? <img src={otherUser.avatar_url} className="w-full h-full object-cover" alt="" /> : <div className="w-full h-full gradient-pink flex items-center justify-center"><span className="text-white text-xs font-bold">{otherUser?.username?.[0]?.toUpperCase()}</span></div>}
                 </div>
               )}
-              <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} ${hasMedia ? 'flex-1 min-w-0' : 'max-w-[82%]'}`} style={hasMedia ? { maxWidth: 'calc(100vw - 52px)' } : {}}>
+              <div className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'} ${hasMedia ? 'flex-1 min-w-0' : 'max-w-[82%]'}`} style={hasMedia ? { maxWidth: 'min(680px, calc(100vw - 52px))' } : {}}>
                 {msg.reply_to && <div className="text-xs text-gray-400 border-l-2 border-primary px-2 py-0.5 mb-0.5 mx-1 bg-black/20 rounded-r-lg">↩ Jibu</div>}
                 {(msg as any).is_auto_reply && !isOwn && (
                   <div className="text-[9px] text-blue-400 px-2 mb-0.5">🤖 Jibu la Otomatiki</div>
