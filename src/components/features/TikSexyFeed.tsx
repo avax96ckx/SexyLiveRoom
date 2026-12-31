@@ -1415,7 +1415,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
 
   return (
     <div ref={containerRef} tabIndex={0} aria-label="TikSexy video feed" onTouchStartCapture={handleFeedTouchStart} onTouchEndCapture={handleFeedTouchEnd} className="tiksexy-feed-stage flex-1 relative overflow-hidden bg-black" style={{ touchAction: 'pan-x' }}>
-      <div data-overlay="true" className="absolute top-2 left-0 right-0 z-30 px-3 flex flex-col gap-2 pointer-events-none">
+      <div data-overlay="true" className="absolute top-[58px] md:top-2 left-0 right-0 z-30 px-3 flex flex-col gap-2 pointer-events-none">
         <div className="flex items-center gap-2 pointer-events-auto">
           <button onClick={() => { setTrendingMode(false); setExploreCategory('all'); }} className={`px-3 py-1.5 rounded-full text-xs font-black border ${!trendingMode ? 'bg-white text-black border-white' : 'bg-black/60 text-white border-white/20'}`}>Kwa Ajili Yako</button>
           <button onClick={() => setTrendingMode(true)} className={`px-3 py-1.5 rounded-full text-xs font-black border ${trendingMode ? 'bg-primary text-white border-primary' : 'bg-black/60 text-white border-white/20'}`}>🔥 Trending</button>
