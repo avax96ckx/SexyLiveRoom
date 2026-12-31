@@ -9,6 +9,11 @@ import BlueTick from '@/components/features/BlueTick';
 import { TikPost, TikSexyLogo, isVideoFile, TikGiftModal } from '@/components/features/TikSexyShared';
 import { FeedItem } from '@/components/features/TikSexyFeed';
 
+// Keep recently opened profiles warm between visits so the header and grid
+// can paint immediately while background refreshes update the cached data.
+const tikSexyProfileCache = new Map<string, any>();
+const tikSexyPostsCache = new Map<string, TikPost[]>();
+
 // ─── Thumbnail with video duration ───────────────────────────────────────────
 function VideoDurationThumb({ post, onClick, onMouseDown, onMouseUp, onMouseLeave, onTouchStart, onTouchEnd, children }: {
   post: TikPost; onClick: () => void;
@@ -187,9 +192,9 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
 }) {
   const { user, profile: myProfile } = useAuth();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<any>(null);
-  const [posts, setPosts] = useState<TikPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<any>(() => tikSexyProfileCache.get(userId) || null);
+  const [posts, setPosts] = useState<TikPost[]>(() => tikSexyPostsCache.get(userId) || []);
+  const [loading, setLoading] = useState(!tikSexyProfileCache.has(userId));
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
@@ -211,15 +216,16 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
   }, [userId, user]);
 
   async function loadProfile() {
-    const { data } = await supabase.from('user_profiles').select('id,username,avatar_url,cover_url,blue_tick,is_vip,is_admin,is_business').eq('id', userId).single();
-    setProfile(data); setLoading(false);
+    const { data } = await supabase.from('user_profiles').select('id,username,avatar_url,cover_url,blue_tick,is_vip,is_admin,is_business').eq('id', userId).maybeSingle();
+    if (data) { tikSexyProfileCache.set(userId, data); setProfile(data); }
+    setLoading(false);
   }
 
   async function loadPosts() {
-    // Keep the first profile paint fast: fetch only fields used by the grid/viewer
-    // and cap the initial page instead of downloading every post and joined profile.
+    // Include uploader identity so the creator avatar/name/tick are present
+    // immediately in the profile's full-screen post viewer.
     const { data, error } = await supabase.from('content_posts')
-      .select('id,type,media_url,media_urls,thumbnail_url,title,description,views,price,is_free,uploader_id,created_at,source')
+      .select('id,type,media_url,media_urls,thumbnail_url,title,description,views,price,is_free,uploader_id,created_at,source,uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
       .eq('uploader_id', userId)
       .order('created_at', { ascending: false })
       .limit(36);
@@ -227,7 +233,9 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
       console.warn('[TikSexy profile] posts load failed:', error.message);
       return;
     }
-    setPosts((data || []) as TikPost[]);
+    const nextPosts = (data || []) as TikPost[];
+    tikSexyPostsCache.set(userId, nextPosts);
+    setPosts(nextPosts);
   }
 
   async function loadStats() {
@@ -443,14 +451,16 @@ export function TikSexyProfile({ onOpenProfile, onOpenPost, saveData, setSaveDat
   }, [user]);
 
   async function loadPosts() {
-    const { data } = await supabase.from('content_posts').select('*').eq('uploader_id', user!.id).order('created_at', { ascending: false });
+    const { data } = await supabase.from('content_posts')
+      .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
+      .eq('uploader_id', user!.id).order('created_at', { ascending: false }).limit(60);
     const p = (data || []) as TikPost[];
     setMyPosts(p);
+    setLoading(false);
     if (p.length > 0) {
       const { count } = await supabase.from('tik_likes').select('id', { count: 'exact', head: true }).in('post_id', p.map(x => x.id));
       setLikeCount(count || 0);
     }
-    setLoading(false);
   }
 
   async function loadFollowersList() {
