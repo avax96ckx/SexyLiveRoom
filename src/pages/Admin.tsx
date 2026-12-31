@@ -543,7 +543,7 @@ async function notifyPaymentDecision(tx: Transaction, approved: boolean, reason?
 
 export default function Admin() {
   const navigate = useNavigate();
-  const { isAdmin, user } = useAuth();
+  const { isAdmin, user, loading } = useAuth();
   const [tab, setTab] = useState<AdminTab>('members');
   const [members, setMembers] = useState<UserProfile[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -635,6 +635,7 @@ export default function Admin() {
   const markEditing = () => { userIsEditing.current = true; clearTimeout((markEditing as any)._t); (markEditing as any)._t = setTimeout(() => { userIsEditing.current = false; }, 10000); };
 
   useEffect(() => {
+    if (loading) return;
     if (!isAdmin) { navigate('/'); return; }
     fetchAll();
     loadHomeCards();
@@ -646,7 +647,7 @@ export default function Admin() {
     }, 30000);
     const displayInterval = setInterval(() => setAutoRefreshTick(t => t + 1), 60000);
     return () => { clearInterval(interval); clearInterval(autoInterval); clearInterval(displayInterval); };
-  }, [isAdmin]);
+  }, [isAdmin, loading]);
 
 
   // Auto-send VIP expiry reminders when admin opens the panel
