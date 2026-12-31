@@ -45,3 +45,10 @@ create policy "Users join published activities" on public.community_activity_par
 );
 drop policy if exists "Users leave own activities" on public.community_activity_participants;
 create policy "Users leave own activities" on public.community_activity_participants for delete to authenticated using (user_id = auth.uid());
+
+-- Expose aggregate participation totals without exposing individual participant identities.
+create or replace view public.community_activity_counts as
+select activity_id, count(*)::integer as participant_count
+from public.community_activity_participants
+group by activity_id;
+grant select on public.community_activity_counts to authenticated;
