@@ -80,6 +80,14 @@ export default function EventsChallenges({ adminMode = false }: { adminMode?: bo
 
   const visible = items.filter(x => (kind === 'all' || x.kind === kind) &&
     (adminMode ? true : x.status === 'published'));
+  const canJoin = (activity: Activity) => activity.status === 'published' &&
+    new Date(activity.ends_at).getTime() > Date.now();
+  const activityStatusLabel = (activity: Activity) => {
+    if (activity.status === 'cancelled') return 'Imefutwa';
+    if (activity.status === 'completed' || new Date(activity.ends_at).getTime() <= Date.now()) return 'Imekamilika';
+    if (new Date(activity.starts_at).getTime() > Date.now()) return 'Inakuja';
+    return 'Inaendelea';
+  };
 
   return <div className="min-h-screen bg-background text-white p-4 space-y-4">
     <div className="flex items-center gap-3">
@@ -110,10 +118,10 @@ export default function EventsChallenges({ adminMode = false }: { adminMode?: bo
     </div>
     {loading ? <div className="text-center py-10 text-gray-400">Inapakia...</div> : visible.length === 0 ? <div className="rounded-2xl bg-white/5 p-8 text-center"><CalendarDays className="w-9 h-9 mx-auto mb-2 text-pink-400" /><p className="font-bold">Hakuna {kind === 'all' ? 'Events au Challenges' : kind === 'challenge' ? 'Challenges' : 'Events'} kwa sasa</p><p className="text-xs text-gray-500 mt-1">Rudi tena baadaye kuona shughuli mpya.</p></div> :
       <div className="space-y-3">{visible.map(item => <article key={item.id} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-3">
-        <div className="flex items-start gap-3"><div className="w-10 h-10 rounded-xl bg-pink-500/15 flex items-center justify-center text-xl">{item.kind === 'challenge' ? '🏆' : '📅'}</div><div className="flex-1 min-w-0"><div className="flex items-center gap-2 flex-wrap"><h3 className="font-bold">{item.title}</h3><span className="text-[10px] uppercase rounded-full bg-pink-500/15 text-pink-300 px-2 py-1">{item.status}</span></div><p className="text-xs text-pink-300 mt-1">{item.category || 'Community'} {item.reward ? ' • Zawadi: ' + item.reward : ''}</p></div></div>
+        <div className="flex items-start gap-3"><div className="w-10 h-10 rounded-xl bg-pink-500/15 flex items-center justify-center text-xl">{item.kind === 'challenge' ? '🏆' : '📅'}</div><div className="flex-1 min-w-0"><div className="flex items-center gap-2 flex-wrap"><h3 className="font-bold">{item.title}</h3><span className="text-[10px] uppercase rounded-full bg-pink-500/15 text-pink-300 px-2 py-1">{activityStatusLabel(item)}</span></div><p className="text-xs text-pink-300 mt-1">{item.category || 'Community'} {item.reward ? ' • Zawadi: ' + item.reward : ''}</p></div></div>
         {item.description && <p className="text-sm text-gray-300 whitespace-pre-wrap">{item.description}</p>}
-        <div className="flex flex-wrap gap-3 text-[11px] text-gray-400"><span className="flex items-center gap-1"><Clock className="w-3 h-3" />{new Date(item.starts_at).toLocaleString()}</span><span className="flex items-center gap-1"><Users className="w-3 h-3" />{item.participant_count || 0} washiriki</span></div>
-        {!adminMode && <button disabled={item.joined} onClick={() => join(item)} className="w-full rounded-xl py-2.5 font-bold text-sm gradient-pink disabled:opacity-50">{item.joined ? '✓ Umejiunga' : 'Jiunge sasa'}</button>}
+        <div className="flex flex-wrap gap-3 text-[11px] text-gray-400"><span className="flex items-center gap-1"><Clock className="w-3 h-3" />Mwanzo: {new Date(item.starts_at).toLocaleString()}</span><span className="flex items-center gap-1"><Clock className="w-3 h-3" />Mwisho: {new Date(item.ends_at).toLocaleString()}</span><span className="flex items-center gap-1"><Users className="w-3 h-3" />{item.participant_count || 0} washiriki</span></div>
+        {!adminMode && <button disabled={!!item.joined || !canJoin(item)} onClick={() => join(item)} className="w-full rounded-xl py-2.5 font-bold text-sm gradient-pink disabled:opacity-50">{item.joined ? '✓ Umejiunga' : canJoin(item) ? 'Jiunge sasa' : 'Ushiriki umefungwa'}</button>}
       </article>)}</div>}
   </div>;
 }
