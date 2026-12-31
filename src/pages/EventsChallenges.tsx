@@ -28,17 +28,16 @@ export default function EventsChallenges({ adminMode = false }: { adminMode?: bo
   const load = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase.from('community_activities')
-      .select('*, community_activity_participants(count)')
+       .select('*')
       .order('starts_at', { ascending: true });
     if (error) {
       console.error('[EventsChallenges] load failed:', error);
       toast.error('Data za Events & Challenges hazipatikani. Database migration inahitajika.');
       setItems([]);
     } else {
-      const rows = (data || []).map((row: any) => ({
-        ...row,
-        participant_count: row.community_activity_participants?.[0]?.count || 0,
-      }));
+      const { data: counts } = await supabase.from('community_activity_counts').select('activity_id,participant_count');
+      const countMap = new Map((counts || []).map((x: any) => [x.activity_id, Number(x.participant_count) || 0]));
+      const rows = (data || []).map((row: any) => ({ ...row, participant_count: countMap.get(row.id) || 0 }));
       if (user?.id) {
         const { data: joined } = await supabase.from('community_activity_participants')
           .select('activity_id').eq('user_id', user.id);
