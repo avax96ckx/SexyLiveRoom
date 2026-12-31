@@ -1,6 +1,6 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Home, MessageCircle, Settings } from 'lucide-react';
+import { Home, MessageCircle, Settings, Trophy } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useEffect, useState, useRef } from 'react';
 import { downloadManager } from '@/pages/Downloads';
@@ -198,6 +198,7 @@ export default function BottomNav() {
   const navItems = [
     { path: '/', label: t('nav_home'), icon: Home, badge: homeBadge },
     { path: '/tiksexy', label: 'tik-sexy', icon: TikSexyIcon, isTikSexy: true, badge: tiksexyBadge },
+    { path: '/events-challenges', label: 'Challenges', icon: Trophy, badge: 0 },
     { path: '/sexyroom', label: 'Chat Room', icon: LipsIcon, isSpecial: true, badge: roomBadge },
     { path: '/chat', label: t('nav_chat'), icon: MessageCircle, badge: chatBadge },
     { path: '/settings', label: t('nav_settings'), icon: Settings, badge: notifBadge + profileBadge },
@@ -228,7 +229,7 @@ export default function BottomNav() {
   }, [path, user]);
 
   const handleNav = (item: typeof navItems[0]) => {
-    if (item.path === '/chat' || item.path === '/sexyroom') {
+    if (item.path === '/chat' || item.path === '/sexyroom' || item.path === '/events-challenges') {
       requireAuth(() => navigate(item.path));
     } else {
       navigate(item.path);
