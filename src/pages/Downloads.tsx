@@ -21,6 +21,28 @@ type ActiveDownload = {
 };
 
 const DOWNLOAD_CHUNK_SIZE = 1024 * 1024;
+
+// Bunny Stream stores the public playback URL as HLS (playlist.m3u8).
+// HLS playlists are not a single video file, so the chunk downloader cannot
+// resume them as byte ranges. Resolve Bunny playback URLs to an encoded MP4.
+async function resolveDownloadSource(url: string, signal: AbortSignal): Promise<{ url: string; size?: number }> {
+  if (!/\\/playlist\\.m3u8(?:$|[?#])/i.test(url)) return { url };
+  const base = url.replace(/\\/playlist\\.m3u8(?:[?#].*)?$/i, '');
+  const resolutions = ['1080p', '720p', '480p', '360p', '240p'];
+  for (const resolution of resolutions) {
+    const candidate = base + '/play_' + resolution + '.mp4';
+    try {
+      const response = await fetch(candidate, { method: 'HEAD', signal, cache: 'no-store' });
+      if (response.ok) {
+        const size = Number(response.headers.get('content-length') || 0);
+        return { url: candidate, size: size > 0 ? size : undefined };
+      }
+    } catch (error: any) {
+      if (error?.name === 'AbortError') throw error;
+    }
+  }
+  throw new Error('Bunny bado haijakamilisha MP4 ya video hii au CDN haijaruhusu download. Jaribu tena baada ya video kumaliza kuchakatwa.');
+}
 let currentDownloadUserId: string | null = null;
 
 export const downloadManager = {
@@ -63,7 +85,10 @@ export const downloadManager = {
       const existingChunks = await getDownloadChunks(item.id);
       let offset = existingChunks.reduce((sum, chunk) => sum + chunk.blob.size, 0);
       job.loaded = offset;
-      let response = await fetch(job.url, {
+      const resolvedSource = await resolveDownloadSource(job.url, controller.signal);
+      const sourceUrl = resolvedSource.url;
+      if (resolvedSource.size) job.total = resolvedSource.size;
+      let response = await fetch(sourceUrl, {
         signal: controller.signal,
         headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined,
         cache: 'no-store',
@@ -75,7 +100,7 @@ export const downloadManager = {
         offset = 0;
         job.loaded = 0;
         await saveDownloadJob(job);
-        response = await fetch(job.url, { signal: controller.signal, cache: 'no-store' });
+        response = await fetch(sourceUrl, { signal: controller.signal, cache: 'no-store' });
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       if (!response.body) throw new Error('Browser haiwezi kusoma stream ya faili hii');
