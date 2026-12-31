@@ -16,17 +16,9 @@ function VideoDurationThumb({ post, onClick, onMouseDown, onMouseUp, onMouseLeav
   onTouchStart?: () => void; onTouchEnd?: () => void;
   children?: React.ReactNode;
 }) {
-  const [duration, setDuration] = useState<string>('');
-  const videoRef = useRef<HTMLVideoElement>(null);
   const mediaUrl = post.media_url || post.media_urls?.[0] || '';
   const isVid = isVideoFile(mediaUrl);
   const thumb = post.thumbnail_url;
-
-  function formatDur(s: number) {
-    if (!s || isNaN(s) || !isFinite(s)) return '';
-    const m = Math.floor(s / 60); const sec = Math.floor(s % 60);
-    return `${m}:${sec.toString().padStart(2, '0')}`;
-  }
 
   return (
     <div className="relative cursor-pointer active:opacity-80" style={{ aspectRatio: '9/16' }}
@@ -52,11 +44,6 @@ function VideoDurationThumb({ post, onClick, onMouseDown, onMouseUp, onMouseLeav
         {isVid && <span className="text-white text-[10px]">▶</span>}
         <span className="text-white text-xs font-bold">{post.views || 0}</span>
       </div>
-      {duration && (
-        <div className="absolute bottom-1 right-1 bg-black/70 rounded px-1 py-0.5">
-          <span className="text-white text-[9px] font-bold">{duration}</span>
-        </div>
-      )}
       {children}
     </div>
   );
