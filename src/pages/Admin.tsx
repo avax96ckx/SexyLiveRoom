@@ -12,6 +12,7 @@ import BlueTick from '@/components/features/BlueTick';
 import HomeThemesPanel from '@/components/features/HomeThemesPanel';
 import StorageSettingsPanel from '@/components/features/StorageSettingsPanel';
 import StripchatAdminPanel from '@/components/features/StripchatAdminPanel';
+import EventsChallenges from '@/pages/EventsChallenges';
 
 function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   progress: number; fileName?: string; fileSize?: number; uploadedBytes?: number;
@@ -36,7 +37,7 @@ function DetailedProgress({ progress, fileName, fileSize, uploadedBytes }: {
   );
 }
 
-type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo' | 'homethemes' | 'storage' | 'stripchat';
+type AdminTab = 'switchpay' | 'members' | 'transactions' | 'malaya' | 'video' | 'live' | 'livestreams' | 'settings' | 'notifications' | 'services' | 'theme' | 'sounds' | 'withdrawals' | 'uploads' | 'giftcards' | 'gifts' | 'savecodes' | 'adminservices' | 'tikposts' | 'security' | 'homeedit' | 'xcodes' | 'seo' | 'homethemes' | 'storage' | 'stripchat' | 'challenges';
 
 function WhatsAppBlastPanel({ members }: { members: UserProfile[] }) {
   const [waMsg, setWaMsg] = useState('');
@@ -1291,6 +1292,7 @@ export default function Admin() {
 
   const tabs: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
     { id: 'livestreams', label: 'Live Sessions', icon: <Radio className="w-4 h-4" /> },
+    { id: 'challenges', label: 'Events & Challenges', icon: <span className="text-sm">🏆</span> },
     { id: 'members', label: 'Members', icon: <Users className="w-4 h-4" /> },
     { id: 'transactions', label: 'Malipo', icon: <DollarSign className="w-4 h-4" /> },
     { id: 'switchpay', label: 'Switch Pay', icon: <DollarSign className="w-4 h-4" /> },
@@ -1359,6 +1361,7 @@ export default function Admin() {
 
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
+        {tab === 'challenges' && <EventsChallenges adminMode />}
         {tab === 'homethemes' && <HomeThemesPanel />}
         {tab === 'storage' && <StorageSettingsPanel />}
 
