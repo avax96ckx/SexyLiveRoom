@@ -5,7 +5,7 @@ import { useApp } from '@/contexts/AppContext';
 import { supabase, globalUploadTracker, deviceManagementRpc } from '@/lib/supabase';
 import { AppSettings } from '@/types';
 import BlueTick from '@/components/features/BlueTick';
-import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package, Monitor, Smartphone, Tablet, Shield, ShieldOff, Trash2, Clock, MapPin } from 'lucide-react';
+import { ArrowLeft, User, Crown, Briefcase, CheckCircle, Download, Globe, Bell, Moon, Sun, HelpCircle, LogOut, BookMarked, Trophy, ChevronRight, Images, UploadCloud, Video, Image, PauseCircle, PlayCircle, RefreshCw, Phone, Gift, QrCode, Upload, X, Package, Monitor, Smartphone, Tablet, Shield, ShieldOff, Trash2, Clock, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import { getDeviceDisplay } from '@/lib/deviceManager';
 
@@ -298,6 +298,7 @@ export default function Settings() {
     { icon: CheckCircle, label: 'Blue Tick', color: 'text-blue-400', action: () => navigate('/services') },
     { icon: Briefcase, label: 'Business Account', color: 'text-purple-400', action: () => navigate('/services') },
     { icon: BookMarked, label: language === 'sw' ? 'Zilizohifadhiwa' : 'Saved Items', color: 'text-green-400', action: () => navigate('/saved') },
+    { icon: Trophy, label: language === 'sw' ? 'Challenges na Matukio' : 'Challenges & Events', color: 'text-yellow-400', action: () => navigate('/events-challenges') },
     { icon: Images, label: '🖼️ Gallery & Downloads', color: 'text-purple-400', action: () => navigate('/downloads') },
     { icon: Phone, label: '📞 Historia ya Simu', color: 'text-green-400', action: () => { setShowCallHistory(true); fetchCallHistory(); } },
     ...(user ? [{ icon: Monitor, label: 'Vifaa Vyangu', color: 'text-cyan-400', action: () => { setShowDevices(true); void loadMyDevices(); } }] : []),
