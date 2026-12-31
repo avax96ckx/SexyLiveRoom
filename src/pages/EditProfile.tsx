@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
 import { BLUE_TICK_STYLES, AppSettings, VipPlan } from '@/types';
 import { toast } from 'sonner';
-import { ArrowLeft, Eye, EyeOff, Share2, X, Crown, Lock, QrCode, Download, MessageSquare, Smartphone, Plus, Trash2, RefreshCw, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Share2, X, Crown, Lock, QrCode, Download, MessageSquare, Smartphone, Plus, Trash2, RefreshCw, ZoomIn, Camera } from 'lucide-react';
 
 // ── Image Crop Modal ──────────────────────────────────────────────────────────
 function ImageCropModal({ src, type, onConfirm, onCancel }: {
