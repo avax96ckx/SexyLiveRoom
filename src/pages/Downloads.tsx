@@ -26,8 +26,8 @@ const DOWNLOAD_CHUNK_SIZE = 1024 * 1024;
 // HLS playlists are not a single video file, so the chunk downloader cannot
 // resume them as byte ranges. Resolve Bunny playback URLs to an encoded MP4.
 async function resolveDownloadSource(url: string, signal: AbortSignal): Promise<{ url: string; size?: number }> {
-  if (!/\\/playlist\\.m3u8(?:$|[?#])/i.test(url)) return { url };
-  const base = url.replace(/\\/playlist\\.m3u8(?:[?#].*)?$/i, '');
+  if (!url.toLowerCase().includes('/playlist.m3u8')) return { url };
+  const base = url.slice(0, url.toLowerCase().indexOf('/playlist.m3u8'));
   const resolutions = ['1080p', '720p', '480p', '360p', '240p'];
   for (const resolution of resolutions) {
     const candidate = base + '/play_' + resolution + '.mp4';
