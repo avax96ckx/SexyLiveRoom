@@ -621,6 +621,8 @@ export default function ViewProfile() {
   const { profile: myProfile, user, requireAuth } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState('');
+  const profileFetchInFlight = useRef(false);
   const [showCallOptions, setShowCallOptions] = useState(false);
   const [showVideoOptions, setShowVideoOptions] = useState(false);
   const [activeCall, setActiveCall] = useState<{ type: 'audio' | 'video'; isAnswering?: boolean } | null>(null);
@@ -761,9 +763,27 @@ export default function ViewProfile() {
   }, [id, user, profile]);
 
   async function fetchProfile() {
-    const { data } = await supabase.from('user_profiles').select('id,username,whatsapp,phone,phone_visible,cover_url,avatar_url,blue_tick,is_vip,is_business,is_admin').eq('id', id).single();
-    setProfile(data as UserProfile);
-    setLoading(false);
+    if (!id || profileFetchInFlight.current) return;
+    profileFetchInFlight.current = true;
+    let timedOut = false;
+    const timeout = new Promise<never>((_, reject) => {
+      window.setTimeout(() => { timedOut = true; reject(new Error('Muda wa kupakia profaili umeisha. Angalia intaneti kisha jaribu tena.')); }, 12000);
+    });
+    try {
+      setProfileLoadError('');
+      const request = supabase.from('user_profiles')
+        .select('id,username,whatsapp,phone,phone_visible,cover_url,avatar_url,blue_tick,is_vip,is_business,is_admin')
+        .eq('id', id).maybeSingle();
+      const { data, error } = await Promise.race([request, timeout]);
+      if (error) throw error;
+      if (!timedOut) setProfile(data as UserProfile | null);
+    } catch (error: any) {
+      console.error('[ViewProfile] Failed to load profile:', error);
+      if (!profile) setProfileLoadError(error?.message || 'Imeshindwa kupakia profaili.');
+    } finally {
+      profileFetchInFlight.current = false;
+      setLoading(false);
+    }
   }
 
   const profileShareLink = `${window.location.origin}/share/profile/${encodeURIComponent(id)}`;
@@ -952,14 +972,19 @@ export default function ViewProfile() {
   }
 
   if (loading) return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3 px-5">
       <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      <p className="text-sm text-gray-400">Inapakia profaili...</p>
     </div>
   );
 
   if (!profile) return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
-      <p className="text-gray-400">Profaili haipatikani</p>
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-5 text-center">
+      <p className="text-gray-300">{profileLoadError || 'Profaili haipatikani.'}</p>
+      <div className="flex gap-3">
+        <button onClick={() => { setLoading(true); void fetchProfile(); }} className="rounded-xl bg-primary px-5 py-2.5 text-white font-semibold">Jaribu tena</button>
+        <button onClick={handleProfileBack} className="rounded-xl border border-white/20 px-5 py-2.5 text-white">Rudi nyuma</button>
+      </div>
     </div>
   );
 
