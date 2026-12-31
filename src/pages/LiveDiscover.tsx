@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
-import { Search, Radio, Eye, X, Clock, Swords, Download } from 'lucide-react';
+import { Search, Radio, Eye, X, Clock, Swords, Download, Trophy } from 'lucide-react';
 import BlueTick from '@/components/features/BlueTick';
 import { toast } from 'sonner';
 import { triggerDownload } from '@/pages/Downloads';
@@ -68,7 +68,7 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
   const [replays, setReplays] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [viewTab, setViewTab] = useState<'live' | 'replay'>('live');
+  const [viewTab, setViewTab] = useState<'live' | 'replay' | 'ranking'>('live');
 
   const [totalViewers, setTotalViewers] = useState(0);
 
@@ -126,6 +126,12 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
     s.title?.toLowerCase().includes(search.toLowerCase()) ||
     s.host?.username?.toLowerCase().includes(search.toLowerCase())
   );
+
+  // Live ranking uses metrics already stored on live_sessions; no schema migration required.
+  const rankedSessions = [...sessions].sort((a, b) => {
+    const score = (s: any) => (Number(s.viewer_count) || 0) * 3 + (Number(s.like_count) || 0) + (Number(s.gift_coin_earned) || 0) * 2;
+    return score(b) - score(a);
+  }).slice(0, 20);
 
   const containerClass = inline
     ? 'flex-1 min-h-0 flex flex-col overflow-hidden bg-black'
@@ -194,6 +200,10 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
             className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all ${viewTab === 'replay' ? 'gradient-pink text-white' : 'bg-white/10 text-gray-400'}`}>
             <Clock className="w-3 h-3" />
             Replay {replays.length > 0 && <span className="bg-white/20 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">{replays.length}</span>}
+          </button>
+          <button onClick={() => setViewTab('ranking')}
+            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-bold transition-all ${viewTab === 'ranking' ? 'gradient-pink text-white' : 'bg-white/10 text-gray-400'}`}>
+            <Trophy className="w-3 h-3" /> Ranking
           </button>
         </div>
       </div>
@@ -323,6 +333,36 @@ export default function LiveDiscover({ inline, onNavigate }: LiveDiscoverProps =
                   </div>
                 ))}
               </div>
+            </div>
+          )
+        ) : viewTab === 'ranking' ? (
+          rankedSessions.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
+              <Trophy className="w-14 h-14 text-yellow-400/40 mb-4" />
+              <p className="text-white font-bold text-xl mb-2">Ranking itapatikana LIVE ikianza</p>
+              <p className="text-gray-500 text-sm">Watangazaji wataorodheshwa kwa watazamaji, likes na zawadi wanazopata sasa.</p>
+            </div>
+          ) : (
+            <div className="w-full max-w-3xl mx-auto px-3 sm:px-4 pt-4 pb-8 space-y-2">
+              <div className="rounded-2xl p-4 mb-3 border border-yellow-400/20 bg-yellow-400/5">
+                <div className="flex items-center gap-2 text-yellow-300 font-black"><Trophy className="w-5 h-5" /> LIVE TOP CREATORS</div>
+                <p className="text-gray-400 text-xs mt-1">Mpangilio wa muda huu kulingana na watazamaji, likes na zawadi.</p>
+              </div>
+              {rankedSessions.map((s, index) => (
+                <button key={s.id} onClick={() => requireAuth(() => goTo(`/live/${s.id}`))}
+                  className="w-full flex items-center gap-3 rounded-2xl p-3 bg-[#160b18] border border-white/5 text-left hover:bg-white/10 transition-colors">
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm ${index === 0 ? 'bg-yellow-400 text-black' : index === 1 ? 'bg-gray-300 text-black' : index === 2 ? 'bg-amber-700 text-white' : 'bg-white/10 text-gray-300'}`}>{index + 1}</div>
+                  <div className="w-11 h-11 rounded-full overflow-hidden border border-primary/40 flex-shrink-0">
+                    {s.host?.avatar_url ? <img src={s.host.avatar_url} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full gradient-pink flex items-center justify-center text-white font-bold">{s.host?.username?.[0] || '?'}</div>}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1"><span className="text-white font-bold text-sm truncate">{s.host?.username || 'Creator'}</span>{s.host?.blue_tick && <BlueTick tickId={s.host.blue_tick} size={13} />}</div>
+                    <p className="text-gray-400 text-xs truncate">{s.title || 'Live Session'}</p>
+                    <div className="flex gap-3 mt-1 text-[10px] text-gray-400"><span>👁 {formatNum(s.viewer_count || 0)}</span><span>❤️ {formatNum(s.like_count || 0)}</span><span>🎁 {formatNum(s.gift_coin_earned || 0)}</span></div>
+                  </div>
+                  <span className="text-red-400 text-[10px] font-black px-2 py-1 rounded-full bg-red-500/10">LIVE</span>
+                </button>
+              ))}
             </div>
           )
         ) : (
