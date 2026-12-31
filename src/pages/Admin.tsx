@@ -508,7 +508,7 @@ async function approvePaymentMetadataFallback(tx: Transaction, metadata: any) {
     if (error) throw error;
   }
   const { data: updated, error: updateError } = await supabase.from('transactions')
-    .update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+    .update({ status: 'approved', plan_name: metadata.planName || tx.plan_name || null }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
   if (updateError || !updated) {
     if (Object.keys(patch).length) {
       const rollback: Record<string, any> = {};
