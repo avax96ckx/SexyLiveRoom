@@ -34,6 +34,7 @@ const Gift = lazy(() => import("./pages/Gift"));
 const TikSexy = lazy(() => import("./pages/TikSexy"));
 const AdminServices = lazy(() => import("./pages/AdminServices"));
 const EventsChallenges = lazy(() => import("./pages/EventsChallenges"));
+const Stories = lazy(() => import("./pages/Stories"));
 const LiveSetup = lazy(() => import("./pages/LiveSetup"));
 const LiveStream = lazy(() => import("./pages/LiveStream"));
 const LiveDiscover = lazy(() => import("./pages/LiveDiscover"));
@@ -920,6 +921,7 @@ function AppRoutes() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/events-challenges" element={<EventsChallenges />} />
+            <Route path="/stories" element={<Stories />} />
             <Route path="/malaya" element={<MalayaSection />} />
             <Route path="/video" element={<VideoSection />} />
             <Route path="/live" element={<LiveSection />} />
