@@ -755,7 +755,7 @@ export default function LiveStream() {
       }
       if (!isHost && msg.type === 'cohost_accepted' && msg.to === user?.id) { setReqSent(false); guestAbortRef.current = false; doGuestJoin(0); }
       if (isHost && msg.type === 'battle_req' && msg.to === user?.id) setShowBattleInvite({ from: msg.from, name: msg.username, avatar: msg.avatar });
-      if (isHost && msg.type === 'battle_gift' && battle) setBattle((prev: any) => prev ? { ...prev, theirScore: prev.theirScore + (msg.coins || 0) } : prev);
+      if (msg.type === 'battle_gift' && msg.to === user?.id) setBattle((prev: any) => prev?.active ? { ...prev, theirScore: prev.theirScore + Math.max(0, Number(msg.coins) || 0) } : prev);
       if (!isHost && msg.type === 'battle_start' && msg.to === user?.id) { setBattle({ active: true, opponentId: msg.from, opponentName: msg.hostName, opponentAvatar: msg.hostAvatar, myScore: 0, theirScore: 0, timer: BATTLE_DURATION }); startBattleTimer(); }
     });
     ch.subscribe(status => { if (status === 'SUBSCRIBED') { channelRef.current = ch; channelReadyRef.current = true; } });
