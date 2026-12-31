@@ -449,6 +449,7 @@ export default function ChatDetail() {
   const [showPlanPicker, setShowPlanPicker] = useState(false);
   const [swipedMsgId, setSwipedMsgId] = useState<string | null>(null);
   const [isOtherOnline, setIsOtherOnline] = useState(false);
+  const [isPeerTyping, setIsPeerTyping] = useState(false);
   const [lastSeen, setLastSeen] = useState<string | null>(null);
   const [isBlocked, setIsBlocked] = useState(false);
   const [blockedByOther, setBlockedByOther] = useState(false);
@@ -460,6 +461,8 @@ export default function ChatDetail() {
 
   const autoReplyCalled = useRef(false);
   const lastTypingSent = useRef(0);
+  const typingChannelRef = useRef<any>(null);
+  const typingStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -484,6 +487,14 @@ export default function ChatDetail() {
 
   useEffect(() => {
     if (!user || !userId) { navigate('/chat'); return; }
+    const typingTopic = `chat-typing-${[user.id, userId].sort().join('-')}`;
+    const typingChannel = supabase.channel(typingTopic)
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (payload?.senderId !== userId) return;
+        setIsPeerTyping(!!payload.typing);
+      })
+      .subscribe();
+    typingChannelRef.current = typingChannel;
     fetchOtherUser();
     fetchMessages();
     fetchSettings();
@@ -524,6 +535,10 @@ export default function ChatDetail() {
     return () => {
       clearInterval(msgInterval);
       clearInterval(onlineCheckInterval);
+      if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+      setIsPeerTyping(false);
+      typingChannelRef.current = null;
+      supabase.removeChannel(typingChannel);
       if (onlineIntervalRef.current) clearInterval(onlineIntervalRef.current);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
@@ -531,6 +546,14 @@ export default function ChatDetail() {
       // Do not force OFFLINE on unmount; another app route may already be active.
     };
   }, [userId, user?.id]);
+
+  function broadcastTyping(typing: boolean) {
+    if (!user) return;
+    typingChannelRef.current?.send({
+      type: 'broadcast', event: 'typing',
+      payload: { senderId: user.id, typing },
+    }).catch(() => {});
+  }
 
   async function registerSession() {
     if (!user) return;
@@ -926,6 +949,9 @@ export default function ChatDetail() {
                 <span className="text-[9px] font-black text-blue-400 bg-blue-400/20 px-1.5 py-0.5 rounded-full">BIZ</span>
               )}
             </div>
+            <span className="text-[10px] leading-tight mt-0.5 truncate" style={{ color: isPeerTyping ? '#FF69B4' : isOtherOnline ? '#4ade80' : '#9ca3af' }}>
+              {isPeerTyping ? 'anaandika...' : isOtherOnline ? 'Online' : formatLastSeen(lastSeen)}
+            </span>
           </div>
         </button>
         <button onClick={() => setShowContactOptions(true)} className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 shadow-lg" style={{ background: 'rgba(37,211,102,0.90)', backdropFilter: 'blur(10px)' }}>
@@ -1172,6 +1198,14 @@ export default function ChatDetail() {
               if (now - lastTypingSent.current > 3000) {
                 lastTypingSent.current = now;
                 supabase.from('user_profiles').update({ is_online: true, last_seen: new Date().toISOString() }).eq('id', user!.id);
+              }
+              if (e.target.value.trim()) {
+                broadcastTyping(true);
+                if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+                typingStopTimerRef.current = setTimeout(() => broadcastTyping(false), 1600);
+              } else {
+                if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+                broadcastTyping(false);
               }
             }}
             placeholder={canSend ? 'Andika ujumbe...' : 'Unaweza kusoma ujumbe tu...'}
