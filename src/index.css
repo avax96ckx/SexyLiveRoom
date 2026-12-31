@@ -533,8 +533,13 @@ input, textarea, select {
 
 
 /* TikSexy: desktop app shell and TikTok-style creator navigation */
-.tiksexy-shell { min-width:0; }
+.tiksexy-shell { min-width:0; height:100dvh; min-height:100dvh; }
 .tiksexy-main-area { flex:1 1 auto; min-width:0; min-height:0; height:100%; display:flex; flex-direction:column; position:relative; overflow:hidden; }
+/* Immersive feed: media fills the space behind the floating top controls. */
+.tiksexy-main-area > .tiksexy-topbar { transition: background .2s ease; }
+.tiksexy-mobile-nav { min-height:64px; height:64px; padding-bottom:env(safe-area-inset-bottom); box-sizing:content-box; background:#050505; border-top:1px solid rgba(255,255,255,.12); }
+.tiksexy-mobile-nav button { min-height:54px; justify-content:center; }
+.tiksexy-feed-stage { overscroll-behavior-y:contain; }
 .tiksexy-desktop-nav { display:none; }
 .tiksexy-mobile-nav { display:flex; padding-bottom:env(safe-area-inset-bottom); }
 .tiksexy-topbar { flex-shrink:0; }
