@@ -462,6 +462,64 @@ function readPaymentMetadata(description?: string | null): any | null {
   } catch { return null; }
 }
 
+async function approvePaymentMetadataFallback(tx: Transaction, metadata: any) {
+  if (tx.status !== 'pending') throw new Error('Ombi hili tayari limeshughulikiwa.');
+  if (!metadata?.provider || !metadata?.senderName?.trim() || !metadata?.senderAccount?.trim()) {
+    throw new Error('Taarifa za mtumaji hazijakamilika. Hakikisha mtumiaji ametuma jina, mtandao na namba sahihi.');
+  }
+  if (!tx.user_id || !Number(tx.amount) || Number(tx.amount) <= 0) throw new Error('Taarifa za muamala si sahihi.');
+
+  const { data: profile, error: profileError } = await supabase.from('user_profiles')
+    .select('balance,is_vip,vip_plan,vip_expires_at,is_business,blue_tick').eq('id', tx.user_id).single();
+  if (profileError) throw profileError;
+
+  const patch: Record<string, any> = {};
+  if (tx.type === 'vip') {
+    const { data: plan, error } = await supabase.from('vip_plans').select('price,duration_days')
+      .eq('name', metadata.planName || tx.plan_name).eq('is_active', true).maybeSingle();
+    if (error) throw error;
+    if (!plan || Number(plan.price) !== Number(tx.amount)) throw new Error('Kifurushi cha VIP au bei yake haifanani na ombi.');
+    const currentExpiry = profile.vip_expires_at && new Date(profile.vip_expires_at) > new Date()
+      ? new Date(profile.vip_expires_at) : new Date();
+    currentExpiry.setDate(currentExpiry.getDate() + (Number(plan.duration_days) || 30));
+    Object.assign(patch, { is_vip: true, vip_plan: metadata.planName || tx.plan_name, vip_expires_at: currentExpiry.toISOString(), blue_tick: profile.blue_tick || 'gold' });
+  } else if (tx.type === 'business') {
+    const { data: setting, error } = await supabase.from('app_settings').select('value').eq('key', 'business_price_monthly').maybeSingle();
+    if (error) throw error;
+    if (!setting || Number(setting.value) !== Number(tx.amount)) throw new Error('Bei ya Business Account haifanani na ombi.');
+    Object.assign(patch, { is_business: true, blue_tick: profile.blue_tick || 'blue' });
+  } else if (tx.type === 'blue_tick') {
+    const { data: setting, error } = await supabase.from('app_settings').select('value').eq('key', 'blue_tick_price').maybeSingle();
+    if (error) throw error;
+    if (!setting || Number(setting.value) !== Number(tx.amount)) throw new Error('Bei ya Blue Tick haifanani na ombi.');
+    patch.blue_tick = 'blue';
+  } else if (tx.type === 'admin_service') {
+    const serviceName = metadata.planName || tx.plan_name;
+    const { data: service, error } = await supabase.from('services').select('name,price,is_active')
+      .eq('name', serviceName).eq('type', 'admin_service').eq('is_active', true).maybeSingle();
+    if (error) throw error;
+    if (!service || Number(service.price) !== Number(tx.amount)) throw new Error('Huduma haipo tena au bei yake imebadilika.');
+  } else {
+    throw new Error('Aina hii ya malipo haiwezi kuthibitishwa kupitia utaratibu huu.');
+  }
+
+  if (Object.keys(patch).length) {
+    const { error } = await supabase.from('user_profiles').update(patch).eq('id', tx.user_id);
+    if (error) throw error;
+  }
+  const { data: updated, error: updateError } = await supabase.from('transactions')
+    .update({ status: 'approved' }).eq('id', tx.id).eq('status', 'pending').select('id').maybeSingle();
+  if (updateError || !updated) {
+    if (Object.keys(patch).length) {
+      const rollback: Record<string, any> = {};
+      Object.keys(patch).forEach(key => { rollback[key] = (profile as any)[key] ?? null; });
+      await supabase.from('user_profiles').update(rollback).eq('id', tx.user_id);
+    }
+    if (updateError) throw updateError;
+    throw new Error('Ombi limekwisha shughulikiwa na Admin mwingine.');
+  }
+}
+
 async function notifyPaymentDecision(tx: Transaction, approved: boolean, reason?: string) {
   const metadata = readPaymentMetadata(tx.description);
   const serviceName = metadata?.planName || (tx.type === 'deposit' ? 'Kuongeza salio' : 'Huduma');
@@ -992,8 +1050,16 @@ export default function Admin() {
           const { data, error } = await supabase.rpc('approve_manual_payment', {
             p_transaction_id: tx.id, p_admin_note: null,
           });
-          if (error) throw error;
-          if (!data?.ok) throw new Error('Huduma haijawezeshwa. Kagua usanidi wa malipo wa OnSpace.');
+          if (error) {
+            const missingRpc = error.code === 'PGRST202' || error.code === '42883'
+              || /could not find the function|function .* does not exist/i.test(error.message || '');
+            if (!missingRpc) throw error;
+            // Backward-compatible, guarded approval for PAYMENT_META requests
+            // while the production OnSpace RPC is being brought back in sync.
+            await approvePaymentMetadataFallback(tx, metadata);
+          } else if (!data?.ok) {
+            throw new Error('Huduma haijawezeshwa. Kagua taarifa za ombi.');
+          }
         } else {
           const { data: profile, error: profileError } = await supabase.from('user_profiles').select('balance').eq('id', tx.user_id).single();
           if (profileError) throw profileError;
