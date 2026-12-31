@@ -103,6 +103,7 @@ export default function PaymentFlow({ settings, type, amount: fixedAmount, planN
         amount,
         type,
         status: 'pending',
+        plan_name: planName || null,
         description,
       }).select('id').single();
       if (insertError) throw insertError;
