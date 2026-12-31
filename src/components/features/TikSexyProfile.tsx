@@ -217,8 +217,7 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
   const [following, setFollowing] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
-  const [likeCount, setLikeCount] = useState(0);
-  const [showFollowersList, setShowFollowersList] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);  const [showFollowersList, setShowFollowersList] = useState(false);
   const [showFollowingList, setShowFollowingList] = useState(false);
   const [followersList, setFollowersList] = useState<any[]>([]);
   const [followingList, setFollowingList] = useState<any[]>([]);
@@ -236,7 +235,7 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
   }, [userId, user]);
 
   async function loadProfile() {
-    const { data } = await supabase.from('user_profiles').select('id,username,avatar_url,blue_tick,is_vip,is_admin,is_business').eq('id', userId).single();
+    const { data } = await supabase.from('user_profiles').select('id,username,avatar_url,cover_url,blue_tick,is_vip,is_admin,is_business').eq('id', userId).single();
     setProfile(data); setLoading(false);
   }
 
@@ -338,6 +337,13 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
         )}
       </div>
 
+      <div className="relative mx-4 mt-2 h-28 overflow-hidden rounded-2xl border border-white/10 bg-[#1a0a1a]">
+        {profile?.cover_url
+          ? <img src={profile.cover_url} alt="Cover ya mtengenezaji" className="w-full h-full object-cover" />
+          : <div className="w-full h-full" style={{ background: 'linear-gradient(135deg, rgba(255,20,147,0.55), rgba(120,40,190,0.55))' }} />}
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.35), transparent)' }} />
+      </div>
+
       <div className="px-4 pt-4 pb-4 text-center">
         <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-primary mx-auto mb-3">
           {profile?.avatar_url ? <img src={profile.avatar_url} className="w-full h-full object-cover" alt="" /> :
@@ -437,8 +443,7 @@ export function TikSexyProfile({ onOpenProfile, onOpenPost, saveData, setSaveDat
   const [likeCount, setLikeCount] = useState(0);
   const [showFollowersList, setShowFollowersList] = useState(false);
   const [showFollowingList, setShowFollowingList] = useState(false);
-  const [showLikesList, setShowLikesList] = useState(false);
-  const [followersList, setFollowersList] = useState<any[]>([]);
+  const [showLikesList, setShowLikesList] = useState(false);  const [followersList, setFollowersList] = useState<any[]>([]);
   const [followingList, setFollowingList] = useState<any[]>([]);
   const [likersList, setLikersList] = useState<any[]>([]);
   const [inlinePostViewer, setInlinePostViewer] = useState<{ idx: number } | null>(null);
