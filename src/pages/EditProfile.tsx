@@ -1,12 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
-import QRCode from 'qrcode';
-import jsQR from 'jsqr';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, uploadFile } from '@/lib/supabase';
 import { BLUE_TICK_STYLES, AppSettings, VipPlan } from '@/types';
 import { toast } from 'sonner';
-import { ArrowLeft, Camera, Eye, EyeOff, Share2, X, Crown, Lock, QrCode, Download, MessageSquare, Smartphone, Plus, Trash2, RefreshCw, ZoomIn } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Share2, X, Crown, Lock, QrCode, Download, MessageSquare, Smartphone, Plus, Trash2, RefreshCw, ZoomIn } from 'lucide-react';
 
 // ── Image Crop Modal ──────────────────────────────────────────────────────────
 function ImageCropModal({ src, type, onConfirm, onCancel }: {
@@ -144,102 +142,17 @@ export default function EditProfile() {
   const [coverSize, setCoverSize] = useState(0);
   const avatarRef = useRef<HTMLInputElement>(null);
   const coverRef = useRef<HTMLInputElement>(null);
-  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
-  const qrScannerVideoRef = useRef<HTMLVideoElement>(null);
-  const [showQrScanner, setShowQrScanner] = useState(false);
-  const [qrScannerError, setQrScannerError] = useState('');
-  const [qrScannerBusy, setQrScannerBusy] = useState(false);
   const [cropModal, setCropModal] = useState<{ src: string; type: 'avatar' | 'cover'; originalBlob: Blob } | null>(null);
 
   const isBusinessOrAdmin = profile?.is_business || profile?.is_admin;
   const profileUrl = `${window.location.origin}/profile/${user?.id}`;
   const [devices, setDevices] = useState<any[]>([]);
   const [showDevices, setShowDevices] = useState(false);
-  const [deviceQR, setDeviceQR] = useState('');
-  const [deviceQRExpiry, setDeviceQRExpiry] = useState(0);
-  const [deviceQRLoading, setDeviceQRLoading] = useState(false);
-  const deviceQRInterval = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => () => {
-    if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
-  }, []);
-
   useEffect(() => {
     if (!user) navigate('/login');
     fetchSettings();
     if (user) fetchDevices();
   }, [user]);
-
-  useEffect(() => {
-    if (!showQrScanner || !user) return;
-    let active = true;
-    let stream: MediaStream | null = null;
-    let frameId = 0;
-    let processing = false;
-    const stop = () => {
-      active = false;
-      if (frameId) cancelAnimationFrame(frameId);
-      stream?.getTracks().forEach(track => track.stop());
-      if (qrScannerVideoRef.current) qrScannerVideoRef.current.srcObject = null;
-    };
-    const scan = async () => {
-      if (!active) return;
-      const video = qrScannerVideoRef.current;
-      const canvas = qrCanvasRef.current;
-      if (!processing && video && canvas && video.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA) {
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const result = jsQR(pixels.data, pixels.width, pixels.height, { inversionAttempts: 'attemptBoth' });
-          if (result?.data) {
-            processing = true;
-            const sessionToken = result.data.trim();
-            if (!/^[a-f0-9]{64}$/i.test(sessionToken)) {
-              setQrScannerError('QR si ya kuunganisha kifaa hiki. Elekeza kamera kwenye QR ya Login.');
-              processing = false;
-            } else {
-              setQrScannerBusy(true);
-              stop();
-              try {
-                const { data, error } = await supabase.rpc('approve_qr_login_session', { p_session_token: sessionToken });
-                if (error) throw error;
-                if (data !== true) throw new Error('QR imeisha muda au tayari imetumika. Tengeneza QR mpya kwenye kompyuta.');
-                setShowQrScanner(false);
-                setQrScannerError('');
-                toast.success('Umefanikiwa kuunganisha kifaa! Unaweza kuendelea kutumia akaunti yako.');
-              } catch (error: any) {
-                setQrScannerError(error?.message || 'Imeshindikana kuidhinisha QR. Jaribu tena.');
-                toast.error(error?.message || 'Imeshindikana kuunganisha kifaa.');
-              } finally {
-                setQrScannerBusy(false);
-              }
-              return;
-            }
-          }
-        }
-      }
-      if (active) frameId = requestAnimationFrame(scan);
-    };
-    const start = async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kamera haiwezi kufunguliwa. Tumia tovuti kupitia HTTPS.');
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-        if (!active) { stream.getTracks().forEach(track => track.stop()); return; }
-        if (qrScannerVideoRef.current) {
-          qrScannerVideoRef.current.srcObject = stream;
-          await qrScannerVideoRef.current.play();
-          scan();
-        }
-      } catch (error: any) {
-        setQrScannerError(error?.name === 'NotAllowedError' ? 'Ruhusu kamera kwenye kivinjari kisha ujaribu tena.' : (error?.message || 'Imeshindikana kuwasha kamera.'));
-      }
-    };
-    void start();
-    return stop;
-  }, [showQrScanner, user]);
 
   async function fetchDevices() {
     if (!user) return;
@@ -251,45 +164,6 @@ export default function EditProfile() {
     await supabase.from('user_sessions').update({ is_active: false }).eq('id', sessionId);
     fetchDevices();
     toast.success('Device imeondolewa!');
-  }
-
-  async function generateDeviceQR() {
-    if (!user || deviceQRLoading) return;
-    setDeviceQRLoading(true);
-    setDeviceQR('');
-    setDeviceQRExpiry(0);
-    if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
-    try {
-      const { data, error } = await supabase.rpc('create_qr_login_session');
-      const session = Array.isArray(data) ? data[0] : data;
-      if (error || !session?.session_token || !session?.expires_at) {
-        throw new Error(error?.message || 'Database haikurudisha QR session.');
-      }
-      const remainingSeconds = Math.max(0, Math.floor((new Date(session.expires_at).getTime() - Date.now()) / 1000));
-      if (remainingSeconds <= 0) throw new Error('QR imekwisha muda kabla ya kuonyeshwa. Jaribu tena.');
-      const qrImage = await QRCode.toDataURL(session.session_token, {
-        width: 280, margin: 2, errorCorrectionLevel: 'H',
-        color: { dark: '#0a030f', light: '#ffffff' },
-      });
-      setDeviceQR(qrImage);
-      setDeviceQRExpiry(remainingSeconds);
-      deviceQRInterval.current = setInterval(() => {
-        setDeviceQRExpiry(previous => {
-          if (previous <= 1) {
-            if (deviceQRInterval.current) clearInterval(deviceQRInterval.current);
-            deviceQRInterval.current = null;
-            setDeviceQR('');
-            return 0;
-          }
-          return previous - 1;
-        });
-      }, 1000);
-    } catch (error: any) {
-      console.error('[Device QR] Session creation failed:', error?.message || error);
-      toast.error('Imeshindikana kutengeneza QR: ' + (error?.message || 'Jaribu tena.'));
-    } finally {
-      setDeviceQRLoading(false);
-    }
   }
 
   // Generate QR code using free QR API
@@ -854,7 +728,7 @@ export default function EditProfile() {
               <button onClick={() => { setShowDevices(true); fetchDevices(); }} className="text-xs text-blue-400 font-semibold">Angalia Zote</button>
             </div>
             <p className="text-gray-400 text-xs">Ongeza kifaa kipya au angalia vifaa vyote vilivyoingia kwenye akaunti yako</p>
-            <button onClick={() => { setShowDevices(true); fetchDevices(); generateDeviceQR(); }}
+            <button onClick={() => { setShowDevices(true); fetchDevices(); }}
               className="w-full py-3 rounded-xl flex items-center justify-center gap-2 font-bold text-sm"
               style={{ background: 'linear-gradient(135deg,#1565C0,#1976D2)' }}>
               <Plus className="w-4 h-4 text-white" />
@@ -972,64 +846,11 @@ export default function EditProfile() {
       {showDevices && (
         <div className="fixed inset-0 z-50 bg-background flex flex-col">
           <div className="top-bar px-4 py-3 flex items-center gap-3 sticky top-0 z-40">
-            <button onClick={() => { setShowDevices(false); if (deviceQRInterval.current) clearInterval(deviceQRInterval.current); }} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
+            <button onClick={() => setShowDevices(false)} className="text-gray-400"><ArrowLeft className="w-6 h-6" /></button>
             <h1 className="text-white font-bold text-xl flex-1">📱 Vifaa Vyangu</h1>
-            <button onClick={() => { generateDeviceQR(); fetchDevices(); }} className="text-gray-400 p-2"><RefreshCw className="w-4 h-4" /></button>
+            <button onClick={fetchDevices} className="text-gray-400 p-2"><RefreshCw className="w-4 h-4" /></button>
           </div>
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-            <div className="content-box p-4 space-y-3">
-              <div>
-                <h3 className="text-white font-bold">Link a Device / Scan QR</h3>
-                <p className="text-gray-400 text-xs mt-1">Tumia simu hii iliyoingia tayari kuscan QR inayoonekana kwenye kompyuta.</p>
-              </div>
-              {!showQrScanner ? (
-                <button type="button" onClick={() => { setQrScannerError(''); setShowQrScanner(true); }} className="btn-primary w-full flex items-center justify-center gap-2">
-                  <Camera className="w-4 h-4" /> Scan QR ya Kompyuta
-                </button>
-              ) : (
-                <div className="space-y-3">
-                  <video ref={qrScannerVideoRef} muted playsInline className="w-full aspect-video rounded-xl bg-black object-cover" />
-                  <canvas ref={qrCanvasRef} className="hidden" />
-                  <div className="flex gap-2">
-                    <button type="button" disabled={qrScannerBusy} onClick={() => setShowQrScanner(false)} className="btn-secondary flex-1">Funga Kamera</button>
-                    {qrScannerBusy && <span className="text-pink-300 text-xs self-center">Inathibitisha...</span>}
-                  </div>
-                  {qrScannerError && <p role="alert" className="text-red-300 text-xs">{qrScannerError}</p>}
-                </div>
-              )}
-            </div>
-
-            {/* QR Code for adding new device */}
-            <div className="content-box p-5 text-center">
-              <h3 className="text-white font-bold mb-2">Ongeza Device Mpya</h3>
-              <p className="text-gray-400 text-xs mb-3">Fungua Profile kwenye simu iliyoingia tayari, chagua Link a Device / Scan QR, kisha scan QR hii.</p>
-              {deviceQR ? (
-                <div className="relative inline-block">
-                  <div className="bg-white p-3 rounded-2xl inline-block">
-                    <img src={deviceQR} alt="Device QR" className="w-48 h-48" />
-                  </div>
-                  {/* Profile photo overlay */}
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full border-2 border-white overflow-hidden">
-                    {avatarUrl ? <img src={avatarUrl} className="w-full h-full object-cover" alt="" /> :
-                      <div className="w-full h-full gradient-pink flex items-center justify-center"><span className="text-white font-black text-lg">{username?.[0]?.toUpperCase()}</span></div>}
-                  </div>
-                </div>
-              ) : (
-                <button onClick={generateDeviceQR} disabled={deviceQRLoading} className="btn-primary w-full disabled:opacity-60">{deviceQRLoading ? "Inatengeneza QR..." : "Tengeneza QR Code"}</button>
-              )}
-              {deviceQRExpiry > 0 && (
-                <div className="mt-3">
-                  <div className="flex items-center justify-center gap-2">
-                    <div className={`w-2 h-2 rounded-full ${deviceQRExpiry > 10 ? 'bg-green-400' : 'bg-red-400 animate-pulse'}`} />
-                    <span className={`text-sm font-mono font-bold ${deviceQRExpiry > 10 ? 'text-green-400' : 'text-red-400'}`}>
-                      {deviceQRExpiry}s
-                    </span>
-                  </div>
-                  <p className="text-gray-500 text-xs mt-1">QR hii ni ya matumizi moja na itaisha baada ya dakika 2.</p>
-                </div>
-              )}
-            </div>
-
             {/* Device list */}
             <div className="space-y-2">
               <h3 className="text-white font-bold">Vifaa Vilivyoingia ({devices.length})</h3>
