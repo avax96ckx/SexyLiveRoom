@@ -158,6 +158,9 @@ export default function BottomNav() {
       gift_card: '/gift', live: '/sexyroom', follow: '/settings', like: '/tiksexy',
       tiksexy: '/tiksexy', upload: '/tiksexy', new_upload: '/tiksexy',
       malaya: '/malaya', video: '/video',
+      challenge: '/events-challenges', challenge_joined: '/events-challenges',
+      challenge_completed: '/events-challenges', event: '/events-challenges',
+      event_reminder: '/events-challenges',
     };
     const checkNewNotifs = async () => {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
