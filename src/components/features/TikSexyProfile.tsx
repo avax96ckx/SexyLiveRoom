@@ -45,19 +45,8 @@ function VideoDurationThumb({ post, onClick, onMouseDown, onMouseUp, onMouseLeav
           <Video className="w-6 h-6 text-gray-500" />
         </div>
       )}
-      {/* Hidden video to load duration */}
-      {isVid && !duration && (
-        <video
-          ref={videoRef}
-          src={mediaUrl}
-          className="hidden"
-          preload="metadata"
-          onLoadedMetadata={e => {
-            const d = (e.target as HTMLVideoElement).duration;
-            if (d && isFinite(d)) setDuration(formatDur(d));
-          }}
-        />
-      )}
+      {/* Do not create hidden video metadata requests for every grid tile.
+          Use the saved thumbnail so profile posts render immediately. */}
       <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.6) 0%, transparent 50%)' }} />
       <div className="absolute bottom-1 left-1 flex items-center gap-1">
         {isVid && <span className="text-white text-[10px]">▶</span>}
@@ -240,9 +229,17 @@ export function TikSexyUserProfile({ userId, onClose, onOpenPost }: {
   }
 
   async function loadPosts() {
-    const { data } = await supabase.from('content_posts')
-      .select('*, uploader:uploader_id(username,avatar_url,blue_tick,is_admin,is_business)')
-      .eq('uploader_id', userId).order('created_at', { ascending: false });
+    // Keep the first profile paint fast: fetch only fields used by the grid/viewer
+    // and cap the initial page instead of downloading every post and joined profile.
+    const { data, error } = await supabase.from('content_posts')
+      .select('id,type,media_url,media_urls,thumbnail_url,title,description,views,price,is_free,uploader_id,created_at,source')
+      .eq('uploader_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(36);
+    if (error) {
+      console.warn('[TikSexy profile] posts load failed:', error.message);
+      return;
+    }
     setPosts((data || []) as TikPost[]);
   }
 
