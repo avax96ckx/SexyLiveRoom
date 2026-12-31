@@ -44,6 +44,8 @@ const ICONS: Record<string, string> = {
   withdrawal_request: '💸', sale: '💰', gift: '🎁', gift_card: '🎫', live: '🔴',
   follow: '👤', like: '❤️', comment: '💬', upload: '📤', new_upload: '📤',
   tiksexy: '🎬', malaya: '💋', video: '🎬',
+  challenge: '🏆', challenge_joined: '🏆', challenge_completed: '🥇',
+  event: '📅', event_reminder: '⏰',
 };
 const ROUTES: Record<string, string> = {
   payment_approved: '/wallet', payment_rejected: '/wallet', bonus: '/wallet',
@@ -52,6 +54,9 @@ const ROUTES: Record<string, string> = {
   gift_card: '/gift', live: '/sexyroom', follow: '/settings', like: '/tiksexy',
   tiksexy: '/tiksexy', upload: '/tiksexy', new_upload: '/tiksexy',
   malaya: '/malaya', video: '/video',
+  challenge: '/events-challenges', challenge_joined: '/events-challenges',
+  challenge_completed: '/events-challenges', event: '/events-challenges',
+  event_reminder: '/events-challenges',
 };
 const COLORS: Record<string, string> = {
   payment_approved: 'border-green-400/40 bg-green-500/5',
@@ -72,6 +77,11 @@ const COLORS: Record<string, string> = {
   like: 'border-red-400/40 bg-red-500/5',
   upload: 'border-blue-400/40 bg-blue-500/5',
   new_upload: 'border-blue-400/40 bg-blue-500/5',
+  challenge: 'border-yellow-400/40 bg-yellow-500/5',
+  challenge_joined: 'border-yellow-400/40 bg-yellow-500/5',
+  challenge_completed: 'border-green-400/40 bg-green-500/5',
+  event: 'border-pink-400/40 bg-pink-500/5',
+  event_reminder: 'border-pink-400/40 bg-pink-500/5',
 };
 
 // ─── localStorage helpers ─────────────────────────────────────────────────────
