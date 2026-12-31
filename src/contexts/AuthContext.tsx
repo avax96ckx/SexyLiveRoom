@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User } from '@supabase/supabase-js';
-import { supabase, deviceManagementRpc } from '@/lib/supabase';
+import { supabase, isAdminEmail, deviceManagementRpc } from '@/lib/supabase';
 import { UserProfile } from '@/types';
 import { getDeviceInfo } from '@/lib/deviceManager';
 
@@ -19,10 +19,16 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-function checkIsAdmin(profile: any): boolean {
-  // Admin authority must come from the persisted profile role, never from
-  // user-editable phone/email metadata in the browser.
-  return profile?.is_admin === true;
+function checkIsAdmin(profile: any, authUser?: User | null): boolean {
+  // Keep the persisted role as the normal source of authority, and retain
+  // the explicitly allowlisted, verified owner email as a recovery path.
+  // Do not grant admin from profile phone/email fields, which are editable.
+  if (profile?.is_admin === true) return true;
+  return !!(
+    authUser?.email &&
+    authUser.email_confirmed_at &&
+    isAdminEmail(authUser.email)
+  );
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -31,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
-  const isAdmin = checkIsAdmin(profile);
+  const isAdmin = checkIsAdmin(profile, user);
 
   const fetchAndSetProfile = useCallback(async (userId: string, authUser?: User | null): Promise<UserProfile | null> => {
     try {
@@ -43,6 +49,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.is_blocked || data.account_status === 'blocked') {
           setProfile(data as UserProfile);
           return data as UserProfile;
+        }
+        // Recover the owner role only from the verified, explicitly allowlisted auth email.
+        // This reverses the regression that hid Admin after the role-only check was introduced.
+        if (authUser?.email && authUser.email_confirmed_at && isAdminEmail(authUser.email) && data.is_admin !== true) {
+          const { error: roleError } = await supabase.from('user_profiles').update({ is_admin: true }).eq('id', userId);
+          if (!roleError) data.is_admin = true;
+          else console.warn('[Admin] Could not persist allowlisted owner role:', roleError.message);
         }
         // Auto-sync Google user metadata
         if (authUser?.app_metadata?.provider === 'google') {
@@ -69,7 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const username = meta?.full_name || meta?.name || meta?.username || authUser.email?.split('@')[0] || 'User';
         const avatar = meta?.avatar_url || meta?.picture;
         const googleEmail = isGoogle ? authUser.email : null;
-        const adminFlag = false;
+        const adminFlag = !!(authUser.email && authUser.email_confirmed_at && isAdminEmail(authUser.email));
 
         const { data: newProf } = await supabase.from('user_profiles').upsert({
           id: userId,
