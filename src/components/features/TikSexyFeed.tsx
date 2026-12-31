@@ -1200,8 +1200,6 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   const [posts, setPosts] = useState<TikPost[]>([]);
   const [followingPosts, setFollowingPosts] = useState<TikPost[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [exploreCategory, setExploreCategory] = useState<'all' | 'video' | 'malaya' | 'live' | 'services'>('all');
-  const [trendingMode, setTrendingMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -1319,18 +1317,7 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
   }
 
   const sourcePosts = feedTab === 'foryou' ? posts : followingPosts;
-  const categoryPosts = sourcePosts.filter(post => {
-    if (exploreCategory === 'all') return true;
-    if (exploreCategory === 'live') return ['live', 'live_room', 'video_call'].includes(String(post.type));
-    if (exploreCategory === 'video') return !['malaya', 'live', 'live_room', 'video_call', 'services', 'admin_service'].includes(String(post.type));
-    return String(post.type) === exploreCategory || (exploreCategory === 'services' && post.type === 'admin_service');
-  });
-  const activePosts = trendingMode
-    ? [...categoryPosts].sort((a: any, b: any) => {
-        const score = (post: any) => (Number(post.views) || 0) + (Number(post.like_count) || Number(post.likes_count) || 0) * 4;
-        return score(b) - score(a) || new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
-      })
-    : categoryPosts;
+  const activePosts = sourcePosts;
 
   const goNext = useCallback(() => {
     setActiveIdx(i => { const next = Math.min(i + 1, activePosts.length - 1); saveFeedPosition(next, feedTab); return next; });
@@ -1415,18 +1402,6 @@ export function TikSexyHome({ onTabChange, onOpenProfile, saveData, feedTab, set
 
   return (
     <div ref={containerRef} tabIndex={0} aria-label="TikSexy video feed" onTouchStartCapture={handleFeedTouchStart} onTouchEndCapture={handleFeedTouchEnd} className="tiksexy-feed-stage flex-1 relative overflow-hidden bg-black" style={{ touchAction: 'pan-x' }}>
-      <div data-overlay="true" className="absolute top-[58px] md:top-2 left-0 right-0 z-30 px-3 flex flex-col gap-2 pointer-events-none">
-        <div className="flex items-center gap-2 pointer-events-auto">
-          <button onClick={() => { setTrendingMode(false); setExploreCategory('all'); }} className={`px-3 py-1.5 rounded-full text-xs font-black border ${!trendingMode ? 'bg-white text-black border-white' : 'bg-black/60 text-white border-white/20'}`}>Kwa Ajili Yako</button>
-          <button onClick={() => setTrendingMode(true)} className={`px-3 py-1.5 rounded-full text-xs font-black border ${trendingMode ? 'bg-primary text-white border-primary' : 'bg-black/60 text-white border-white/20'}`}>🔥 Trending</button>
-          <span className="ml-auto text-[10px] text-white/70 bg-black/50 rounded-full px-2 py-1">{activePosts.length} posts</span>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1 pointer-events-auto" style={{ scrollbarWidth: 'none' }}>
-          {([{id:'all',label:'Zote'},{id:'video',label:'Video'},{id:'live',label:'LIVE'},{id:'malaya',label:'Posts'},{id:'services',label:'Huduma'}] as const).map(item => (
-            <button key={item.id} onClick={() => setExploreCategory(item.id)} className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold border ${exploreCategory === item.id ? 'bg-primary/90 text-white border-primary' : 'bg-black/55 text-white/90 border-white/20'}`}>{item.label}</button>
-          ))}
-        </div>
-      </div>
       {activePosts.length === 0 ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
           <TikSexyLogo size={64} />
