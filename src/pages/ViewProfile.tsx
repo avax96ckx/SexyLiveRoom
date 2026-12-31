@@ -622,6 +622,7 @@ export default function ViewProfile() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileLoadError, setProfileLoadError] = useState('');
+  const [creatorStats, setCreatorStats] = useState({ followers: 0, following: 0, posts: 0 });
   const profileFetchInFlight = useRef(false);
   const [showCallOptions, setShowCallOptions] = useState(false);
   const [showVideoOptions, setShowVideoOptions] = useState(false);
@@ -741,6 +742,25 @@ export default function ViewProfile() {
       window.removeEventListener('storage', storageListener);
       clearInterval(profileInterval);
     };
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    const loadCreatorStats = async () => {
+      const [followers, following, posts] = await Promise.all([
+        supabase.from('tik_follows').select('id', { count: 'exact', head: true }).eq('following_id', id),
+        supabase.from('tik_follows').select('id', { count: 'exact', head: true }).eq('follower_id', id),
+        supabase.from('content_posts').select('id', { count: 'exact', head: true }).eq('uploader_id', id),
+      ]);
+      if (active) setCreatorStats({
+        followers: followers.count || 0,
+        following: following.count || 0,
+        posts: posts.count || 0,
+      });
+    };
+    void loadCreatorStats();
+    return () => { active = false; };
   }, [id]);
 
   useEffect(() => {
@@ -1062,6 +1082,21 @@ export default function ViewProfile() {
               {profile.is_vip && <span className="vip-badge">👑 VIP Member</span>}
               {profile.is_business && <span className="text-xs bg-blue-600/30 text-blue-300 px-2 py-1 rounded-full font-semibold">💼 Business</span>}
               {profile.is_admin && <span className="text-xs bg-primary/20 text-primary px-2 py-1 rounded-full font-semibold">⚡ Admin</span>}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 mt-4 mb-2 rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+              <div className="text-center">
+                <p className="text-white font-black text-lg">{creatorStats.followers.toLocaleString()}</p>
+                <p className="text-gray-400 text-[11px]">Wafuasi</p>
+              </div>
+              <div className="text-center border-x border-white/10">
+                <p className="text-white font-black text-lg">{creatorStats.following.toLocaleString()}</p>
+                <p className="text-gray-400 text-[11px]">Anafuata</p>
+              </div>
+              <div className="text-center">
+                <p className="text-white font-black text-lg">{creatorStats.posts.toLocaleString()}</p>
+                <p className="text-gray-400 text-[11px]">Machapisho</p>
+              </div>
             </div>
           </div>
           {isOwnProfile && (
