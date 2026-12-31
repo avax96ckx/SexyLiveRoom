@@ -34,7 +34,7 @@ function VideoDurationThumb({ post, onClick, onMouseDown, onMouseUp, onMouseLeav
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}>
       {thumb ? (
-        <img src={thumb} alt={post.title} className="w-full h-full object-cover" />
+        <img src={thumb} alt={post.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
       ) : !isVid ? (
         <img src={mediaUrl} alt={post.title} className="w-full h-full object-cover" />
       ) : (
