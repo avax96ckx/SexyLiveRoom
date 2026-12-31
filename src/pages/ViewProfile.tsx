@@ -765,9 +765,9 @@ export default function ViewProfile() {
   async function fetchProfile() {
     if (!id || profileFetchInFlight.current) return;
     profileFetchInFlight.current = true;
-    let timedOut = false;
+    let timeoutId = 0;
     const timeout = new Promise<never>((_, reject) => {
-      window.setTimeout(() => { timedOut = true; reject(new Error('Muda wa kupakia profaili umeisha. Angalia intaneti kisha jaribu tena.')); }, 12000);
+      timeoutId = window.setTimeout(() => reject(new Error('Muda wa kupakia profaili umeisha. Angalia intaneti kisha jaribu tena.')), 12000);
     });
     try {
       setProfileLoadError('');
@@ -776,11 +776,12 @@ export default function ViewProfile() {
         .eq('id', id).maybeSingle();
       const { data, error } = await Promise.race([request, timeout]);
       if (error) throw error;
-      if (!timedOut) setProfile(data as UserProfile | null);
+      setProfile(data as UserProfile | null);
     } catch (error: any) {
       console.error('[ViewProfile] Failed to load profile:', error);
       if (!profile) setProfileLoadError(error?.message || 'Imeshindwa kupakia profaili.');
     } finally {
+      window.clearTimeout(timeoutId);
       profileFetchInFlight.current = false;
       setLoading(false);
     }
